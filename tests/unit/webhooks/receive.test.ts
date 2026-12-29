@@ -44,6 +44,13 @@ describe('verifyStripeWebhook', () => {
     expect(event.type).toBe('invoice.finalized');
   });
 
+  it('accepts the header in the forms Node.js gives it', () => {
+    const { payload, signature } = signed(invoiceFinalized());
+    const event = verifyStripeWebhook({ stripe, payload, signature: [signature], secret });
+    expect(event.type).toBe('invoice.finalized');
+    expect(() => verifyStripeWebhook({ stripe, payload, signature: [], secret })).toThrow();
+  });
+
   it('refuses a payload that was changed, or parsed and serialized again', () => {
     const { payload, signature } = signed(invoiceFinalized());
     const reserialized = JSON.stringify(JSON.parse(payload), null, 2);
