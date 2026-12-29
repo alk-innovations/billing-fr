@@ -10,3 +10,4 @@ holds is not rewritten: a new one replaces it and links back.
 | [0003](0003-toolchain.md) | Toolchain and its version constraints |
 | [0004](0004-structural-stripe-types.md) | Structural types instead of the Stripe SDK types |
 | [0005](0005-webhook-inbox-without-payloads.md) | A webhook inbox that stores no payload |
+| [0006](0006-tax-rules-as-dated-data.md) | Tax rules as dated data |
