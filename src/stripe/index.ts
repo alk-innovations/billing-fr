@@ -1,0 +1,32 @@
+export type { Issue } from '../core/issues.ts';
+export { assertOneTaxSystem, type TaxManagement, taxManagementOf } from './configuration.ts';
+export { type CustomerTaxFacts, toTaxCustomer } from './customer.ts';
+export {
+  type PlanSubscriptionTaxOptions,
+  SubscriptionTax,
+  type SubscriptionTaxClient,
+  type SubscriptionTaxIssueCode,
+  type SubscriptionTaxOptions,
+  type SubscriptionTaxPlan,
+  type SubscriptionTaxUpdateParams,
+} from './subscription-tax.ts';
+export {
+  isTaxRateFor,
+  StripeTaxRates,
+  type StripeTaxRatesClient,
+  type StripeTaxRatesOptions,
+  TAX_RATE_METADATA_KEY,
+  TAX_TREATMENT_METADATA_KEY,
+  type TaxBehavior,
+  type TaxRateLookup,
+  type TaxRateParams,
+} from './tax-rates.ts';
+export type {
+  StripeAddressLike,
+  StripeCustomerLike,
+  StripeRequestOptionsLike,
+  StripeSubscriptionItemLike,
+  StripeSubscriptionLike,
+  StripeTaxIdLike,
+  StripeTaxRateLike,
+} from './types.ts';
