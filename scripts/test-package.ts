@@ -148,6 +148,19 @@ export const customerCountry = async () => {
   const customer = await stripe.customers.retrieve('cus_1', { expand: ['tax_ids'] });
   return customer.deleted ? null : stripe_.toTaxCustomer(customer).address.country;
 };
+export const invoice = async () => {
+  const document = await invoicing_.loadStripeInvoice(stripe, 'in_1');
+  await invoicing_.loadStripeCreditNote(stripe, 'cn_1');
+  const provider = new superpdp_.SuperPdpProvider({
+    clientId: 'id',
+    clientSecret: 'secret',
+    environment: 'sandbox',
+  });
+  return new invoicing_.InvoiceSubmitter({
+    provider,
+    store: new invoicing_.InMemorySubmissionStore(),
+  }) && document.invoice.number;
+};
 export const rate: number | null = decision.status === 'determined' ? decision.rate : null;
 `;
   write('types.mts', withStripe);
@@ -173,13 +186,18 @@ export const rate: number | null = decision.status === 'determined' ? decision.r
 try {
   const existing = process.argv[2];
   const tarball = existing ? resolve(existing) : await pack();
-  await Promise.all([
+  const results = await Promise.allSettled([
     checkContent(tarball),
     checkExports(tarball),
     // The oldest and the newest major versions the peer dependency range allows.
     checkConsumer(tarball, 'npm', '^23.0.0'),
     checkConsumer(tarball, 'pnpm', '^18.0.0'),
   ]);
+  for (const result of results) {
+    if (result.status === 'fulfilled') continue;
+    process.exitCode = 1;
+    console.error(result.reason);
+  }
 } finally {
   rmSync(workspace, { recursive: true, force: true });
 }
