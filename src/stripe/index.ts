@@ -1,3 +1,9 @@
+/**
+ * Tax rates, customers and subscriptions in Stripe.
+ *
+ * @module stripe
+ */
+
 export type { Issue } from '../core/issues.ts';
 export { assertOneTaxSystem, type TaxManagement, taxManagementOf } from './configuration.ts';
 export { type CustomerTaxFacts, toTaxCustomer } from './customer.ts';

@@ -114,6 +114,7 @@
   },
   "files": [
     "dist",
+    "skills",
     "CHANGELOG.md",
     "README.fr.md"
   ],
@@ -128,7 +129,7 @@
   },
   "scripts": {
     "build": "tsdown",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p examples",
     "lint": "biome check .",
     "format": "biome check --write .",
     "test": "vitest run --project unit",
@@ -138,6 +139,9 @@
     "test:stripe-mock": "vitest run --project stripe-mock",
     "test:sandbox": "vitest run --project sandbox",
     "test:package": "node scripts/test-package.ts",
+    "test:docs": "node scripts/check-snippets.ts",
+    "docs:dev": "pnpm -C docs dev",
+    "docs:build": "pnpm -C docs build",
     "validate:cii": "node scripts/validate-cii.ts"
   },
   "peerDependencies": {

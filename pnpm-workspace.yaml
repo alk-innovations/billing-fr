@@ -1,3 +1,9 @@
+packages:
+  - docs
+  - examples
+# esbuild works without its install script, which only makes it start faster.
+allowBuilds:
+  esbuild: false
 permissions:
   tsdown:
     skills: false

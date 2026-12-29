@@ -1,3 +1,9 @@
+/**
+ * Electronic invoices made from Stripe documents: mapping, checks and submission.
+ *
+ * @module invoicing
+ */
+
 export type { CalendarDate } from '../core/dates.ts';
 export type { Issue } from '../core/issues.ts';
 export { toCii } from './cii.ts';

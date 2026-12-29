@@ -1,12 +1,26 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+
+const source = (path: string) => fileURLToPath(new URL(`./src/${path}`, import.meta.url));
+
+/** Examples import the package by its name. Tests run them against the sources. */
+const alias = [
+  { find: /^@alk-innovations\/stripe-france$/, replacement: source('index.ts') },
+  {
+    find: /^@alk-innovations\/stripe-france\/superpdp$/,
+    replacement: source('providers/superpdp/index.ts'),
+  },
+  { find: /^@alk-innovations\/stripe-france\/(\w+)$/, replacement: source('$1/index.ts') },
+];
 
 export default defineConfig({
   test: {
     projects: [
       {
+        resolve: { alias },
         test: {
           name: 'unit',
-          include: ['tests/{unit,integration,contracts}/**/*.test.ts', 'examples/**/*.test.ts'],
+          include: ['tests/{unit,contracts,agent-tasks}/**/*.test.ts', 'examples/**/*.test.ts'],
           typecheck: {
             enabled: true,
             include: ['tests/types/**/*.test-d.ts'],
@@ -16,6 +30,7 @@ export default defineConfig({
       },
       {
         // Needs DATABASE_URL pointing at a disposable PostgreSQL database.
+        resolve: { alias },
         test: {
           name: 'postgres',
           include: ['tests/postgres/**/*.test.ts'],
@@ -28,6 +43,7 @@ export default defineConfig({
       },
       {
         // Needs SUPER PDP sandbox credentials. Never runs in CI by default.
+        resolve: { alias },
         test: { name: 'sandbox', include: ['tests/sandbox/**/*.test.ts'], testTimeout: 60_000 },
       },
     ],

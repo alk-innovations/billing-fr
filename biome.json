@@ -12,12 +12,25 @@
       "style": { "useImportType": "error", "useNodejsImportProtocol": "error" }
     }
   },
-  "javascript": { "formatter": { "quoteStyle": "single" } },
+  "javascript": {
+    "formatter": { "quoteStyle": "single" },
+    "parser": { "unsafeParameterDecoratorsEnabled": true }
+  },
   "assist": { "enabled": true, "actions": { "source": { "organizeImports": "on" } } },
   "overrides": [
     {
-      "includes": ["scripts/**", "examples/**", "tests/consumer/**"],
+      "includes": ["scripts/**", "docs/scripts/**", "examples/**", "tests/consumer/**"],
       "linter": { "rules": { "suspicious": { "noConsole": "off" } } }
+    },
+    {
+      "includes": ["**/*.vue"],
+      "linter": {
+        "rules": { "correctness": { "noUnusedVariables": "off", "noUnusedImports": "off" } }
+      }
+    },
+    {
+      "includes": ["examples/webhooks/nestjs.ts"],
+      "linter": { "rules": { "complexity": { "noStaticOnlyClass": "off" } } }
     }
   ]
 }

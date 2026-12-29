@@ -1,7 +1,7 @@
 import type { Issue } from '../core/issues.ts';
 
 /** `[severity, message, remediation]` of each code. */
-const ISSUES = {
+export const ISSUES = {
   NOT_FINALIZED: [
     'error',
     'The invoice is a draft: it has no number yet.',

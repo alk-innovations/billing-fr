@@ -12,6 +12,7 @@ import {
 } from '../../../src/providers/superpdp/index.ts';
 import { toReportedTransaction } from '../../../src/reporting/index.ts';
 import {
+  directoryEntries,
   FakeSuperPdp,
   failure,
   invoiceEvent,
@@ -335,21 +336,9 @@ describe('events', () => {
 describe('directory', () => {
   const ENTRIES = 'GET /v1.beta/french_directory/entries';
   const COMPANIES = 'GET /v1.beta/french_directory/companies';
-  const company = {
-    address: '2 avenue du Modèle',
-    city: 'Lyon',
-    country: 'FR',
-    formal_name: 'Cliente Exemple SARL',
-    number: '200000008',
-    postcode: '69001',
-  };
-  const entries = (...found: [string, boolean][]) => ({
-    data: found.map(([identifier, is_active]) => ({ company, identifier, is_active })),
-  });
-
   it('proposes the plain SIREN first', async () => {
     const api = new FakeSuperPdp().always(ENTRIES, () =>
-      entries(
+      directoryEntries(
         ['0225:200000008_ACHATS', true],
         ['0225:200000008', true],
         ['0225:200000008_X', false],
@@ -367,7 +356,7 @@ describe('directory', () => {
 
   it('proposes the only address, and does not choose among several', async () => {
     const lookup = (...found: [string, boolean][]) =>
-      connect(new FakeSuperPdp().always(ENTRIES, () => entries(...found))).lookupCompany(
+      connect(new FakeSuperPdp().always(ENTRIES, () => directoryEntries(...found))).lookupCompany(
         '200000008',
       );
     expect(await lookup(['0225:200000008_A', true])).toMatchObject({
@@ -383,10 +372,11 @@ describe('directory', () => {
     const lookup = (data: object[]) =>
       connect(
         new FakeSuperPdp()
-          .always(ENTRIES, () => entries(['0225:200000008', false]))
+          .always(ENTRIES, () => directoryEntries(['0225:200000008', false]))
           .always(COMPANIES, () => ({ data, has_more: false })),
       ).lookupCompany('200000008');
-    expect(await lookup([company])).toEqual({ status: 'no_platform' });
+    const [listed] = directoryEntries(['0225:200000008', true]).data;
+    expect(await lookup([listed?.company ?? {}])).toEqual({ status: 'no_platform' });
     expect(await lookup([])).toEqual({ status: 'absent' });
   });
 });

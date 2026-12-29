@@ -1,3 +1,9 @@
+/**
+ * Stripe webhooks: verification, storage and processing.
+ *
+ * @module webhooks
+ */
+
 export type { BackoffOptions } from '../core/backoff.ts';
 export {
   mayAffectTax,

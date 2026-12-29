@@ -185,7 +185,7 @@ const requestOptions = (options: LoadStripeDocumentOptions): StripeRequestOption
  * @example
  * ```ts
  * const document = await loadStripeInvoice(stripe, 'in_123');
- * const result = mapStripeDocument(document, { seller });
+ * const result = mapStripeDocument(document, { seller, scope: 'B2B' });
  * ```
  */
 export async function loadStripeInvoice(

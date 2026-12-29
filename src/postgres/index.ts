@@ -1,3 +1,9 @@
+/**
+ * PostgreSQL stores, for production.
+ *
+ * @module postgres
+ */
+
 import { randomUUID } from 'node:crypto';
 import { StripeFranceError } from '../core/errors.ts';
 import type {
