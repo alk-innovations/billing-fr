@@ -7,3 +7,10 @@ allowBuilds:
 permissions:
   tsdown:
     skills: false
+  '@alk-innovations/stripe-france':
+    skills: false
+# Versions without known vulnerabilities, until VitePress and TypeDoc ask for them themselves.
+overrides:
+  'vitepress>vite': ^6.4.6
+  '@vitejs/plugin-vue>vite': ^6.4.6
+  'typedoc>minimatch': ^11.0.8
