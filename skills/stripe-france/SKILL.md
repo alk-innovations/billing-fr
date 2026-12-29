@@ -1,0 +1,171 @@
+---
+name: stripe-france
+description: Integrate @alk-innovations/stripe-france into an application that bills with Stripe. Use when a French SaaS seller needs the right VAT for customers in France, Monaco, Guadeloupe, Martinique, Réunion, French Guiana, Mayotte, New Caledonia, the EU or elsewhere, when replacing or completing Stripe Tax, or when sending Stripe invoices as French electronic invoices (facturation électronique, e-reporting, SUPER PDP).
+license: MIT
+compatibility: Node.js 22 or later, server side only, with the Stripe SDK 18 to 23.
+---
+
+# Integrate stripe-france
+
+The library decides VAT, writes Stripe tax rates and prepares electronic invoices. A mistake here
+charges people wrongly, so work in this order and stop where a person must answer.
+
+Full documentation: <https://alk-innovations.github.io/stripe-france/llms.txt>. The types in the
+package are the reference: if a name is not exported, it does not exist. Do not invent it.
+
+## Rules that always apply
+
+- A decision has a rate only when `status` is `'determined'`. For `missing_information`,
+  `manual_review` and `unsupported`, stop the sale or ask. Never use 0% or 20% instead.
+- A missing VAT number does not make a customer a consumer. An association is not always outside VAT.
+  Pass what is known, and let the library ask.
+- Never use production keys, live customers or live invoices while you integrate. `sk_live_` in the
+  environment means stop.
+- Never apply a change to existing subscriptions yourself. Produce the plans, and let a person read them.
+- One tax system per subscription: `automatic_tax` or tax rates, never both.
+- Never log an invoice, a customer or a webhook body.
+
+## 1. Inspect the application
+
+Find and write down, before changing anything:
+
+- Where the Stripe client is created, and the SDK version. Below 18, upgrade first.
+- Every place that creates a subscription, a Checkout session, an invoice, a price or a tax rate.
+  Search for `subscriptions.create`, `checkout.sessions.create`, `invoiceItems.create`,
+  `automatic_tax`, `default_tax_rates`, `tax_behavior`.
+- The webhook endpoint, and whether it reads the raw body.
+- Where customers are stored: address, legal form, VAT number.
+- The database, its migrations, and what runs in the background (queue, cron, worker).
+
+Then choose with the person:
+
+| Goal | Read |
+|---|---|
+| Right VAT on new and existing subscriptions | Steps 2 to 6 |
+| Electronic invoices or e-reporting, with or without Stripe Tax | Steps 2 to 4, then [references/invoicing.md](references/invoicing.md) |
+
+## 2. Ask what only the seller knows
+
+- Established in metropolitan France, and charging VAT? Otherwise the library does not apply: stop.
+- What is sold: `saas`, `electronic`, `consulting` or another `ServiceType`?
+- Consumers in other member states? Then `seller.euConsumerSales` must say where they are taxed.
+- Do the prices contain the VAT (`inclusive`) or not (`exclusive`)?
+
+Never guess these answers from the code.
+
+## 3. Install and configure
+
+Use the package manager of the project: `npm install @alk-innovations/stripe-france`. `stripe` must be
+installed too. Create one shared instance, next to the Stripe client:
+
+```ts
+import { StripeFrance } from '@alk-innovations/stripe-france';
+import { ViesVatNumberValidator } from '@alk-innovations/stripe-france/tax';
+
+export const billing = new StripeFrance({
+  stripe,
+  seller: { country: 'FR', vatStatus: 'taxable' },
+  tax: { managedBy: 'library', vatNumberValidator: new ViesVatNumberValidator() },
+});
+```
+
+`managedBy` is `'stripe_tax'` when Stripe Tax stays in charge, and `'external'` for another engine.
+The library never reads the environment: pass secrets from the configuration of the application.
+
+## 4. Map the customers
+
+`toTaxCustomer` reads the address and the tax IDs of a Stripe customer. The application adds what
+Stripe does not know: the type, and the VAT status when it is known.
+
+```ts
+import { type CustomerTaxFacts, toTaxCustomer } from '@alk-innovations/stripe-france/stripe';
+
+export async function decideVat(customerId: string, facts: CustomerTaxFacts, date: Date) {
+  const customer = await stripe.customers.retrieve(customerId, { expand: ['tax_ids'] });
+  if (customer.deleted) throw new Error('This customer was deleted.');
+  return billing.tax.resolve({
+    customer: toTaxCustomer(customer, facts),
+    serviceType: 'saas',
+    transactionDate: date,
+  });
+}
+```
+
+`facts.type` is one of `company`, `sole_trader`, `association`, `non_profit`, `public_entity`,
+`individual`. If the application does not know it, add a question to the sign-up or billing form and a
+column in the database. Do not derive it from the name of the customer.
+
+When `status` is `missing_information`, `missing` names the fields to ask, such as
+`customer.address.postalCode` or `customer.vatStatus`. Show that question to the customer.
+
+Store the decision with the invoice. It explains the VAT later, and a credit note must reuse it.
+
+## 5. New subscriptions
+
+```ts
+import { assertOneTaxSystem } from '@alk-innovations/stripe-france/stripe';
+
+export async function subscribe(customerId: string, priceId: string) {
+  const taxRate = await billing.taxRates.ensure(decision, 'exclusive');
+  return stripe.subscriptions.create(
+    assertOneTaxSystem({
+      customer: customerId,
+      items: [{ price: priceId }],
+      default_tax_rates: [taxRate.id],
+    }),
+  );
+}
+```
+
+For Checkout, the rate goes in `subscription_data.default_tax_rates`, and the address must be known
+before the session is created. `ensure` reuses a rate that exists: never call `taxRates.create`.
+
+## 6. Existing subscriptions
+
+Nothing is migrated: the subscriptions stay, only their tax rate changes. Write a script that prints
+plans and changes nothing:
+
+```ts
+for await (const plan of billing.subscriptions.planAll(decide)) {
+  if (plan.status === 'up_to_date') continue;
+  const rate = plan.decision.status === 'determined' ? plan.decision.rate : null;
+  console.log(plan.subscriptionId, plan.status, plan.current.percentages, '->', rate);
+  for (const { code, remediation } of plan.issues) console.log(' ', code, remediation);
+}
+```
+
+To leave Stripe Tax, pass `{ replaceStripeTax: true }` as second argument. Give the output to a person.
+Only after their agreement, a second script calls `billing.subscriptions.apply(plan)`, first in test
+mode. Existing invoices never change.
+
+An address change must not change a subscription silently: on `customer.updated`, plan and notify.
+
+## 7. Webhooks
+
+Use `billing.webhooks.receive` in the endpoint, with the **raw** body, and `billing.webhooks.process` in
+a worker. Never call Stripe or a platform from the endpoint. Setup, PostgreSQL tables and handlers are
+in [references/webhooks.md](references/webhooks.md).
+
+## 8. Test
+
+Write these tests with invented data, then run the test suite and the typecheck of the project. Ready
+examples are in [references/testing.md](references/testing.md).
+
+- A company in Guadeloupe whose address says `FR`: 8.5%.
+- A company in Monaco: 20%, no reverse charge.
+- An association in another member state without a VAT status: `missing_information`.
+- A business in another member state without a valid VAT number: no reverse charge.
+- The same webhook delivered twice: processed once.
+- A decision that is not determined: no subscription is created.
+
+## 9. Before you finish
+
+- [ ] Typecheck and tests pass.
+- [ ] No fallback rate anywhere: search for `?? 0`, `|| 0`, `?? 20` near `rate`.
+- [ ] No in-memory store outside of tests.
+- [ ] No new secret in the code or in the logs.
+- [ ] Only test keys were used, and no subscription was changed without agreement.
+
+Report what you changed, the questions the seller still has to answer, the plans to approve, and that
+the configuration must be confirmed by an accountant. SUPER PDP support is experimental: say so if you
+used it.
