@@ -5,7 +5,7 @@ description: Envoyer chaque facture une seule fois, suivre ce qu’elle devient,
 
 # Envoi et cycle de vie
 
-## Envoyer
+## Envoyer {#send}
 
 ```ts
 export async function send(stripeId: string) {

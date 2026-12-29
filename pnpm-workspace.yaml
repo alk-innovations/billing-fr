@@ -9,8 +9,8 @@ permissions:
     skills: false
   "@alk-innovations/stripe-france":
     skills: false
-# Versions without known vulnerabilities, until VitePress and TypeDoc ask for them themselves.
+# Versions without known vulnerabilities, until VitePress asks for them itself. TypeDoc does not work with
+# the fixed minimatch 11: it only reads the patterns of docs/typedoc.json, so nobody can attack it.
 overrides:
   "vitepress>vite": ^6.4.6
   "@vitejs/plugin-vue>vite": ^6.4.6
-  "typedoc>minimatch": ^11.0.8
