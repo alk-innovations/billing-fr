@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or idea
+    url: https://github.com/alk-innovations/stripe-france/discussions
+    about: Ask the community.
+  - name: Security vulnerability
+    url: https://github.com/alk-innovations/stripe-france/security/advisories/new
+    about: Report it privately. Never open a public issue.
