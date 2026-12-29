@@ -9,8 +9,9 @@ coverage/
 docs/.vitepress/cache/
 docs/.vitepress/dist/
 docs/reference/api/
-docs/public/llms.txt
-docs/public/llms-full.txt
+docs/fr/reference/api/
+docs/.generated/
+.snippets/
 
 # Secrets and local environment
 .env

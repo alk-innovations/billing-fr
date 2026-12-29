@@ -16,8 +16,20 @@
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    // Examples and documentation import the package by its name.
+    "paths": {
+      "@alk-innovations/stripe-france": ["./src/index.ts"],
+      "@alk-innovations/stripe-france/superpdp": ["./src/providers/superpdp/index.ts"],
+      "@alk-innovations/stripe-france/*": ["./src/*/index.ts"]
+    }
   },
-  "include": ["src", "tests", "scripts", "examples", "*.config.ts", "docs/.vitepress/*.ts"],
-  "exclude": ["tests/consumer", "dist"]
+  "include": [
+    "src",
+    "tests",
+    "scripts",
+    "docs/scripts/generate.ts",
+    "docs/scripts/check-links.ts",
+    "*.config.ts"
+  ]
 }

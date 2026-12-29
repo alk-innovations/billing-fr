@@ -156,7 +156,8 @@ export type TaxEvidence =
       readonly type: 'vat_number_validation';
       readonly status: 'valid' | 'invalid';
       readonly source: string;
-      readonly checkedAt: string;
+      /** `null` when the source does not say when it checked, as Stripe. */
+      readonly checkedAt: string | null;
       readonly consultationNumber: string | null;
     }
   | {

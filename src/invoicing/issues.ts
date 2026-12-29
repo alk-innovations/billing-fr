@@ -1,7 +1,7 @@
 import type { Issue } from '../core/issues.ts';
 
 /** `[severity, message, remediation]` of each code. */
-const ISSUES = {
+export const ISSUES = {
   NOT_FINALIZED: [
     'error',
     'The invoice is a draft: it has no number yet.',
@@ -73,6 +73,11 @@ const ISSUES = {
     'error',
     'The due date is before the issue date.',
     'Check the effective date of the invoice.',
+  ],
+  SIREN_REQUIRED: [
+    'error',
+    'The SIREN is missing. It identifies a French business on the invoice and in the directory.',
+    'Ask the customer, or look it up on https://annuaire-entreprises.data.gouv.fr.',
   ],
   SIREN_INVALID: [
     'error',

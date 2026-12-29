@@ -103,7 +103,12 @@ export interface StripeRefundLike {
 export interface StripePaymentsClient {
   readonly invoicePayments: {
     list(
-      params: { invoice: string; status: 'paid'; limit: number },
+      params: {
+        invoice?: string;
+        payment?: { type: 'payment_intent'; payment_intent: string };
+        status: 'paid';
+        limit: number;
+      },
       options?: StripeRequestOptionsLike,
     ): AsyncIterable<StripeInvoicePaymentLike>;
   };
@@ -130,8 +135,10 @@ const idOf = (value: Expandable) => (typeof value === 'string' ? value : value.i
  *
  * What Stripe does not record as a payment is not returned: money received outside Stripe, the
  * credit balance of the customer, and disputes, including a SEPA direct debit returned by the bank.
- * Add those yourself. When one payment intent pays several invoices, its refunds are returned for each
- * of them: keep them for one.
+ * Add those yourself.
+ *
+ * When one payment intent pays several invoices, Stripe does not say which one a refund is for. It is
+ * returned for the invoice that was paid first, and for no other, so that it is counted once.
  */
 export async function loadStripePayments(
   stripe: StripePaymentsClient,
@@ -157,15 +164,39 @@ export async function loadStripePayments(
         ? { charge: idOf(charge) }
         : undefined;
     if (!source) continue;
+    const refunds: StripePayment[] = [];
     for await (const refund of stripe.refunds.list({ ...source, limit: 100 }, request)) {
       if (refund.status !== 'succeeded') continue;
-      found.push({
+      refunds.push({
         type: 'refund',
         id: refund.id,
         date: calendarDateFromUnixSeconds(refund.created),
         amount: -refund.amount,
       });
     }
+    if (refunds.length === 0) continue;
+    if (intent && !(await isFirstPaymentOf(idOf(intent), item, stripe, request))) continue;
+    found.push(...refunds);
   }
   return found.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+
+/** Whether an invoice is the first one its payment intent paid. */
+async function isFirstPaymentOf(
+  paymentIntent: string,
+  payment: StripeInvoicePaymentLike,
+  stripe: StripePaymentsClient,
+  request: StripeRequestOptionsLike,
+): Promise<boolean> {
+  const params = {
+    payment: { type: 'payment_intent', payment_intent: paymentIntent },
+    status: 'paid',
+    limit: 100,
+  } as const;
+  const orderOf = ({ id, status_transitions: { paid_at: paidAt } }: StripeInvoicePaymentLike) =>
+    `${String(paidAt ?? 0).padStart(12, '0')} ${id}`;
+  for await (const other of stripe.invoicePayments.list(params, request)) {
+    if (orderOf(other) < orderOf(payment)) return false;
+  }
+  return true;
 }

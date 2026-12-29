@@ -97,7 +97,7 @@ describe('validateInvoice', () => {
 
   it('checks the identifiers of the buyer', () => {
     expect(buyer({ name: ' ' })).toEqual(['buyer.name: REQUIRED']);
-    expect(buyer({ siren: null })).toEqual(['buyer.siren: SIREN_INVALID']);
+    expect(buyer({ siren: null })).toEqual(['buyer.siren: SIREN_REQUIRED']);
     expect(buyer({ siren: '20000000' })).toContain('buyer.siren: SIREN_INVALID');
     expect(buyer({ siret: '10000000900017' })).toEqual(['buyer.siret: SIRET_INVALID']);
     expect(buyer({ siret: '2000' })).toEqual(['buyer.siret: SIRET_INVALID']);

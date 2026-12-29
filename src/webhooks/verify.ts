@@ -21,8 +21,8 @@ export interface VerifyStripeWebhookOptions<Event extends StripeEventLike = Stri
    * serialized again does not match its signature.
    */
   readonly payload: string | Uint8Array;
-  /** Value of the `stripe-signature` header. */
-  readonly signature: string | null | undefined;
+  /** Value of the `stripe-signature` header, as your framework gives it. */
+  readonly signature: string | readonly string[] | null | undefined;
   /** Signing secret of the endpoint (`whsec_...`). Pass several while rotating a secret. */
   readonly secret: string | readonly string[];
   /**
@@ -50,7 +50,8 @@ export interface VerifyStripeWebhookOptions<Event extends StripeEventLike = Stri
 export function verifyStripeWebhook<Event extends StripeEventLike>(
   options: VerifyStripeWebhookOptions<Event>,
 ): Event {
-  const { payload, signature } = options;
+  const { payload } = options;
+  const signature = [options.signature ?? []].flat().join(',');
   if (typeof payload !== 'string' && !(payload instanceof Uint8Array)) {
     throw new StripeFranceError(
       'WEBHOOK_SIGNATURE_INVALID',

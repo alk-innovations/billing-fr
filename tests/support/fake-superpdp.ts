@@ -190,3 +190,19 @@ export const page = (data: object[], more: { before?: boolean; after?: boolean }
   has_before: more.before ?? false,
   has_after: more.after ?? false,
 });
+
+/** Entries of the French directory, with whether they are active. */
+export const directoryEntries = (...found: [identifier: string, isActive: boolean][]) => ({
+  data: found.map(([identifier, is_active]) => ({
+    company: {
+      address: '2 avenue du Modèle',
+      city: 'Lyon',
+      country: 'FR',
+      formal_name: 'Cliente Exemple SARL',
+      number: '200000008',
+      postcode: '69001',
+    },
+    identifier,
+    is_active,
+  })),
+});

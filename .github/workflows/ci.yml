@@ -93,11 +93,24 @@ jobs:
       - run: pnpm build
       - run: pnpm test:package
 
+  docs:
+    name: Documentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm build
+      - run: pnpm test:docs
+      - run: pnpm docs:build
+
   all-checks:
     # The only check the branch ruleset requires, so that jobs can be renamed or added freely.
     name: All checks
     if: always()
-    needs: [static, test, postgres, stripe-mock, package]
+    needs: [static, test, postgres, stripe-mock, package, docs]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

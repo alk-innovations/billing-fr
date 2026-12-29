@@ -68,8 +68,11 @@ export type SubscriptionTaxIssueCode =
 /** Choices the library never makes for you. */
 export interface PlanSubscriptionTaxOptions {
   /**
-   * Whether the prices contain the VAT. Read from `price.tax_behavior` by default, then from the
-   * tax rates in use. Needed when neither says it, or when they disagree.
+   * Whether the prices contain the VAT. Leave it out: it is read from `price.tax_behavior` and from
+   * the tax rates in use. Needed only when neither says it, or to choose when they disagree.
+   *
+   * It never overrides them: the plan is blocked with `PRICE_TAX_BEHAVIOR_CONFLICT` when it says
+   * something else, because the customer would then pay another price.
    */
   readonly taxBehavior?: TaxBehavior;
   /** Turn Stripe Tax off on the subscription. Defaults to `false`: the plan is then blocked. */
@@ -163,8 +166,8 @@ const MESSAGES: Readonly<Record<SubscriptionTaxIssueCode, readonly [string, stri
   ],
   PRICE_TAX_BEHAVIOR_CONFLICT: [
     'items',
-    'A price and the tax rate in use disagree on whether the price contains the VAT.',
-    "Look at a past invoice, then pass taxBehavior: 'inclusive' or 'exclusive'. The wrong one changes what the customer pays.",
+    'The price, the tax rate in use and taxBehavior do not agree on whether the price contains the VAT.',
+    'Look at a past invoice to see what the customer pays. Pass taxBehavior only to choose between the price and the tax rate.',
   ],
 };
 
@@ -218,8 +221,16 @@ export class SubscriptionTax<Subscription extends StripeSubscriptionLike = Strip
       item.tax_rates && item.tax_rates.length > 0 ? item.tax_rates : defaultRates;
 
     const issues: Issue<SubscriptionTaxIssueCode>[] = [];
-    const behaviorOf = (item: StripeSubscriptionItemLike): TaxBehavior | undefined =>
-      options.taxBehavior ?? priceTaxBehavior(item) ?? rateTaxBehavior(ratesOf(item));
+    const { taxBehavior: chosen } = options;
+    /** What Stripe says about an item: nothing, one answer, or two that disagree. */
+    const statedBy = (item: StripeSubscriptionItemLike) =>
+      new Set([priceTaxBehavior(item) ?? [], ratesOf(item).map(behaviorOfRate)].flat());
+    // The option answers an open question. It never overrides what Stripe says.
+    const behaviorOf = (item: StripeSubscriptionItemLike): TaxBehavior | undefined => {
+      const stated = statedBy(item);
+      if (chosen && (stated.size === 0 || stated.has(chosen))) return chosen;
+      return priceTaxBehavior(item) ?? (stated.size === 1 ? [...stated][0] : undefined);
+    };
     const behaviors = new Set(items.map(behaviorOf));
     const taxBehavior = behaviors.size === 1 ? ([...behaviors][0] ?? null) : null;
     const isCurrent =
@@ -247,9 +258,10 @@ export class SubscriptionTax<Subscription extends StripeSubscriptionLike = Strip
     } else if (!isCurrent && behaviors.size > 1) {
       issues.push(issue('PRICE_TAX_BEHAVIOR_MIXED'));
     } else if (
-      managedBy === 'tax_rates' &&
-      !options.taxBehavior &&
-      items.some((item) => ratesOf(item).some((rate) => behaviorOfRate(rate) !== behaviorOf(item)))
+      !isCurrent &&
+      items.some((item) =>
+        chosen ? behaviorOf(item) !== chosen : managedBy === 'tax_rates' && statedBy(item).size > 1,
+      )
     ) {
       issues.push(issue('PRICE_TAX_BEHAVIOR_CONFLICT'));
     }
@@ -390,11 +402,6 @@ function priceTaxBehavior({ price }: StripeSubscriptionItemLike): TaxBehavior | 
 
 const behaviorOfRate = (rate: StripeTaxRateLike): TaxBehavior =>
   rate.inclusive ? 'inclusive' : 'exclusive';
-
-function rateTaxBehavior(rates: readonly StripeTaxRateLike[]): TaxBehavior | undefined {
-  const behaviors = new Set(rates.map(behaviorOfRate));
-  return behaviors.size === 1 ? [...behaviors][0] : undefined;
-}
 
 /** Whether tax rates are exactly the one a decision calls for. */
 function fits(

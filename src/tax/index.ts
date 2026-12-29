@@ -1,3 +1,9 @@
+/**
+ * VAT decisions, VAT numbers and territories. Works alone, without Stripe.
+ *
+ * @module tax
+ */
+
 export type { CalendarDate, DateInput } from '../core/dates.ts';
 export {
   type ClassificationBasis,

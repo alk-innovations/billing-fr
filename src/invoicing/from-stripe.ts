@@ -452,9 +452,11 @@ export function mapStripeDocument(
   const vats = drafts.map((draft, index) => {
     const isFree = draft.netAmount === 0 && !draft.source.taxes?.length;
     const vat = isFree ? (largest?.vat ?? draft.vat) : draft.vat;
-    if (!vat) issues.push(invoiceIssue('VAT_TREATMENT_UNKNOWN', `lines[${index}].vat`));
-    else if (taxDecision && !isFree && contradicts(vat, taxDecision)) {
+    if (taxDecision && !isFree && (!vat || contradicts(vat, taxDecision))) {
+      // Without a VAT here, the decision asks for one: any other decision says why there is none.
       issues.push(invoiceIssue('VAT_DIFFERS_FROM_DECISION', `lines[${index}].vat`));
+    } else if (!vat) {
+      issues.push(invoiceIssue('VAT_TREATMENT_UNKNOWN', `lines[${index}].vat`));
     }
     return vat;
   });

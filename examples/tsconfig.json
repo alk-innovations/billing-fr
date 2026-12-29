@@ -1,0 +1,9 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    // NestJS uses the decorators TypeScript had before the standard ones.
+    "experimentalDecorators": true
+  },
+  "include": ["."],
+  "exclude": []
+}

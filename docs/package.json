@@ -1,0 +1,22 @@
+{
+  "name": "stripe-france-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "node scripts/generate.ts && typedoc && node scripts/copy-api-reference.ts",
+    "dev": "pnpm generate && vitepress dev",
+    "build": "pnpm generate && vitepress build && node scripts/publish-markdown.ts && node scripts/check-links.ts",
+    "preview": "vitepress preview"
+  },
+  "devDependencies": {
+    "@alk-innovations/stripe-france": "workspace:*",
+    "@fontsource/ibm-plex-mono": "^5.2.7",
+    "@fontsource/ibm-plex-sans": "^5.2.8",
+    "typedoc": "0.28.20",
+    "typedoc-plugin-markdown": "4.14.2",
+    "typedoc-vitepress-theme": "1.1.4",
+    "typescript": "6.0.3",
+    "vitepress": "1.6.4",
+    "vue": "^3.5.48"
+  }
+}

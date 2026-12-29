@@ -1,3 +1,9 @@
+/**
+ * What the French reform requires for each sale, and the data to report.
+ *
+ * @module reporting
+ */
+
 export { type ReportingPeriod, reportingPeriod, type VatRegime } from './periods.ts';
 export type { ReportingProvider } from './provider.ts';
 export {
