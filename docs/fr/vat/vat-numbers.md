@@ -58,7 +58,7 @@ export const cached: VatNumberValidator = {
 };
 ```
 
-## Laisser Stripe vérifier
+## Laisser Stripe vérifier {#let-stripe-check}
 
 Stripe interroge aussi VIES quand un numéro de TVA est ajouté à un client. Il ne refait pas la vérification, et
 ne donne ni date ni numéro de consultation. Pour accepter sa réponse, indiquez-le :
@@ -68,6 +68,15 @@ import { toTaxCustomer } from '@alk-innovations/stripe-france/stripe';
 
 export const taxCustomer = toTaxCustomer(customer, { useStripeVerification: true });
 ```
+
+| Statut dans Stripe | Validation |
+|---|---|
+| `verified` | `valid` |
+| `unverified` | `invalid` |
+| `pending`, `unavailable` ou aucun | `unavailable` |
+
+Sans validateur et sans cette option, une entreprise d’un autre État membre reste à
+`VAT_NUMBER_NOT_VALIDATED`. La bibliothèque ne suppose jamais qu’un numéro est valide.
 
 ## Numéros français
 

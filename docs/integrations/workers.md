@@ -18,9 +18,9 @@ answer, and it stays there until its handler has succeeded.
 ## The handlers
 
 They send invoices and credit notes, report payments and refunds, and show the subscriptions to review
-when a customer moves.
+when a customer moves. `resume` sends a sale that someone has settled, with its payments.
 
-<<< ../../examples/app/handlers.ts
+<<< ../../examples/app/workflow.ts
 
 ## What the application stores
 
@@ -60,5 +60,5 @@ after `receive`, and call `process` when it arrives. A lost message then only me
 |---|---|
 | `abandoned` above 0 | An event failed 10 times. Someone has to look. |
 | The oldest pending event is old | The worker is stopped, or too slow. |
-| Sales in `review` | A customer to ask, or a decision to make. |
+| Sales in `review` | A customer to ask, or a decision to make. Then call `resume`: their payments wait too. |
 | Finalized invoices without a sale | Events were lost. [Reconcile](../invoicing/submission.md#reconcile). |

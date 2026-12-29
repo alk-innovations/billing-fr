@@ -50,8 +50,15 @@ export async function work() {
 }
 ```
 
+One call takes at most `batchSize` events, 10 by default, and returns how many it `claimed`. Call it again
+until that is 0.
+
 Run it from a [worker](../integrations/workers.md). Several can run together: each event belongs to one
 of them for the length of its lease.
+
+A worker that only processes events needs neither the signing secret nor the rest of the configuration:
+`processWebhookInbox({ inbox, handlers })`, in `/webhooks`, does the same. `receiveStripeWebhook` is its
+counterpart for the endpoint.
 
 ## What is guaranteed
 
@@ -76,7 +83,7 @@ event that arrives late does no harm.
 | Workflow | Events |
 |---|---|
 | Send invoices and credit notes | `invoice.finalized`, `credit_note.created` |
-| Report payments | `invoice_payment.paid`, `refund.created`, `refund.updated` |
+| Report payments | `invoice_payment.paid`, `refund.created`, `refund.updated`, `refund.failed` |
 | Watch the VAT of customers | `customer.updated`, `customer.tax_id.created`, `customer.tax_id.updated`, `customer.tax_id.deleted` |
 
 `invoice.voided` and `credit_note.voided` need a person: a document already sent cannot be withdrawn.

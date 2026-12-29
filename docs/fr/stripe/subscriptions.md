@@ -48,9 +48,14 @@ export async function correct(subscriptionId: string) {
 | `STRIPE_TAX_ENABLED` | Stripe Tax est activé | [Migrez](./migration.md) avec `replaceStripeTax: true` |
 | `CUSTOMER_TAX_EXEMPT` | `tax_exempt` empêche toute TVA | Mettez-le à `none` |
 | `ITEM_TAX_RATES_WOULD_BE_REPLACED` | Un élément de l’abonnement a son propre taux | Vérifiez pourquoi, puis passez `replaceItemTaxRates: true` |
-| `PRICE_TAX_BEHAVIOR_UNKNOWN`, `_MIXED`, `_CONFLICT` | Les prix ne disent pas s’ils sont HT ou TTC, ou se contredisent | Passez `taxBehavior`, ou corrigez les prix |
+| `PRICE_TAX_BEHAVIOR_UNKNOWN` | Rien ne dit si les prix sont HT ou TTC | Passez `taxBehavior` |
+| `PRICE_TAX_BEHAVIOR_CONFLICT` | Le prix, le taux en place et `taxBehavior` se contredisent | Regardez une facture passée, puis choisissez entre le prix et le taux avec `taxBehavior` |
+| `PRICE_TAX_BEHAVIOR_MIXED` | Certains prix sont TTC, d’autres HT | Passez à des prix du même type |
 | `SUBSCRIPTION_HAS_SCHEDULE` | Un calendrier (`schedule`) écraserait le changement | Modifiez les phases du calendrier |
 | `SUBSCRIPTION_INCOMPLETE`, `SUBSCRIPTION_ENDED` | Stripe refuse les modifications, ou il n’y a rien à faire | Attendez, ou ignorez |
+
+Ne passez pas `taxBehavior` tant que rien ne le demande. Il répond à une question ouverte, et ne l’emporte
+jamais sur un prix : un taux ajouté à un prix TTC facturerait la TVA deux fois.
 
 ## Contrôler tous les abonnements {#review-every-subscription}
 

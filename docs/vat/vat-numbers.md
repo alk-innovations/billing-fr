@@ -69,6 +69,15 @@ import { toTaxCustomer } from '@alk-innovations/stripe-france/stripe';
 export const taxCustomer = toTaxCustomer(customer, { useStripeVerification: true });
 ```
 
+| Status in Stripe | Validation |
+|---|---|
+| `verified` | `valid` |
+| `unverified` | `invalid` |
+| `pending`, `unavailable` or none | `unavailable` |
+
+Without a validator and without this option, a business of another member state stays at
+`VAT_NUMBER_NOT_VALIDATED`. The library never assumes that a number is valid.
+
 ## French numbers
 
 `frenchVatNumberFromSiren`, `isValidSiren` and `isValidSiret` check the format and the key. They do not

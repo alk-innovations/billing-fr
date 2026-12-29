@@ -27,9 +27,7 @@ fois.
 
 ```ts
 export async function reportPayments(stripeId: string) {
-  const prepared = await billing.invoices.prepare(stripeId, { decision });
-  if (prepared.status !== 'ready') return;
-  const { providerReference } = await invoices.load(stripeId);
+  const { prepared, providerReference } = await invoices.load(stripeId);
 
   for (const payment of await billing.invoices.payments(stripeId)) {
     await billing.invoices.reportPayment(prepared, payment, providerReference);
@@ -40,8 +38,12 @@ export async function reportPayments(stripeId: string) {
 Appelez cette fonction sur `invoice_payment.paid`, `refund.created` et `refund.updated`. L’appeler deux
 fois est sans conséquence.
 
-Si vous encaissez plusieurs factures avec un seul paiement Stripe, ses remboursements apparaissent sur chacune
-d’elles. Ne les déclarez que pour une seule facture.
+Prenez le `prepared` que vous avez
+[enregistré en envoyant la facture](../invoicing/submission.md#send). Si vous la préparez de nouveau, le client a
+pu entrer dans l’annuaire entre-temps, et le paiement suivrait une autre voie que sa facture.
+
+Quand un seul paiement Stripe règle plusieurs factures, Stripe ne dit pas laquelle concerne un remboursement.
+`payments` le donne pour la facture payée en premier, et pour aucune autre.
 
 ## Quel jour retenir
 
@@ -73,19 +75,25 @@ est alors négative.
 
 - Un remboursement est un paiement négatif, avec le motif « Remboursement ».
 - Un paiement qui échoue avant que l’argent soit reçu n’est pas déclaré.
+- Un remboursement peut réussir, puis échouer des jours plus tard : Stripe envoie `refund.failed`. Si vous
+  l’aviez déclaré, déclarez le montant opposé avec un identifiant à part, comme `re_123_failed`.
 - Un prélèvement que la banque reprend plus tard, ou un litige perdu, est de l’argent rendu : déclarez-le
   vous-même, comme ci-dessous.
 
 ## L’argent que Stripe ne connaît pas {#money-stripe-does-not-know-about}
 
 Un virement reçu ailleurs, le solde client, un litige : Stripe ne les liste pas parmi les paiements de la
-facture. Déclarez-les avec votre propre identifiant.
+facture. Déclarez-les avec un identifiant et une date qui ne changent jamais : un autre appel avec le même
+identifiant et une autre date répond `conflict`, et ne déclare rien. Testez le `status` de la réponse.
 
 ```ts
-export async function lostDispute(stripeId: string, amount: number) {
-  await billing.invoices.reportPayment(
+import type { Stripe } from 'stripe';
+
+export async function lostDispute(stripeId: string, dispute: Stripe.Dispute, lostOn: Date) {
+  const { prepared, providerReference } = await invoices.load(stripeId);
+  return billing.invoices.reportPayment(
     prepared,
-    { id: `dispute_${stripeId}`, date: new Date(), amount: -amount, reason: 'Impayé' },
+    { id: dispute.id, date: lostOn, amount: -dispute.amount, reason: 'Impayé' },
     providerReference,
   );
 }

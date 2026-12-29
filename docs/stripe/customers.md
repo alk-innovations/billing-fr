@@ -31,6 +31,9 @@ tell a customer without a VAT number from a customer whose numbers were not load
 
 When a customer has several VAT numbers, the one you checked comes first, then the one of its country.
 
+To accept the check Stripe made of a European VAT number, add `useStripeVerification: true`. See
+[VAT numbers](../vat/vat-numbers.md#let-stripe-check).
+
 ## The address
 
 Collect the country and the postal code before the first payment. In Checkout, set

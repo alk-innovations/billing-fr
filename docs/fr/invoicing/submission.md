@@ -14,19 +14,24 @@ export async function send(stripeId: string) {
 
   const result = await billing.invoices.submit(prepared);
   if (result.status === 'submitted') {
-    await invoices.save(stripeId, { providerReference: result.providerReference });
+    await invoices.save(stripeId, { prepared, providerReference: result.providerReference });
+  } else if (result.status === 'reported') {
+    await invoices.save(stripeId, { prepared });
   }
   return result;
 }
 ```
+
+Gardez `prepared` avec la facture : ses [paiements](../reporting/payments.md) en ont besoin. C’est du JSON
+ordinaire, qui contient le nom et l’adresse du client.
 
 `submit(prepared, { dryRun: true })` vérifie tout et n’envoie rien.
 
 | Résultat | Signification | Que faire |
 |---|---|---|
 | `submitted` | La plateforme a la facture. | Enregistrez `providerReference`, et suivez les événements. |
-| `reported` | La vente est dans les totaux par jour. Aucune facture n’a été envoyée. | Rien |
-| `in_progress` | Un autre worker est en train de l’envoyer, ou le sort d’une tentative précédente n’est pas encore connu. | Réessayez plus tard. |
+| `reported` | La vente est dans les totaux par jour. Aucune facture n’a été envoyée, donc il n’y a pas de référence. `prepared.route.channel` vaut `daily_totals` : vous pouvez le savoir avant. | Rien |
+| `in_progress` | Un autre worker est en train de l’envoyer, ou le sort d’une tentative précédente n’est pas encore connu. | Rappelez `submit` plus tard. Une fois la facture envoyée, il répond `submitted` avec la même référence. |
 | `conflict` | Le même document Stripe a déjà été envoyé avec un autre contenu. | Comparez les deux. Rien n’a été envoyé. |
 | `invalid` | Une vérification locale a échoué. | Corrigez `issues`. |
 | `ready` | Simulation seulement. | |

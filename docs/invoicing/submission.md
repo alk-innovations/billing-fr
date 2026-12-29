@@ -14,19 +14,24 @@ export async function send(stripeId: string) {
 
   const result = await billing.invoices.submit(prepared);
   if (result.status === 'submitted') {
-    await invoices.save(stripeId, { providerReference: result.providerReference });
+    await invoices.save(stripeId, { prepared, providerReference: result.providerReference });
+  } else if (result.status === 'reported') {
+    await invoices.save(stripeId, { prepared });
   }
   return result;
 }
 ```
+
+Keep `prepared` with the invoice: its [payments](../reporting/payments.md) need it. It is plain JSON, and holds
+the name and the address of the customer.
 
 `submit(prepared, { dryRun: true })` checks everything and sends nothing.
 
 | Result | Meaning | What to do |
 |---|---|---|
 | `submitted` | The platform has the invoice. | Store `providerReference`, and follow the events. |
-| `reported` | The sale is in the daily totals. No invoice was sent. | Nothing |
-| `in_progress` | Another worker is sending it, or an earlier attempt is not settled. | Try again later. |
+| `reported` | The sale is in the daily totals. No invoice was sent, so there is no reference. `prepared.route.channel` is `daily_totals`: you can know it before. | Nothing |
+| `in_progress` | Another worker is sending it, or an earlier attempt is not settled. | Call `submit` again later. Once sent, it answers `submitted` with the same reference. |
 | `conflict` | The same Stripe document was sent before with other content. | Look at both. Nothing was sent. |
 | `invalid` | A local check failed. | Correct `issues`. |
 | `ready` | Dry run only. | |

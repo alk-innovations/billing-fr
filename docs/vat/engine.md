@@ -34,11 +34,12 @@ if (decision.status === 'determined') {
 | `customer.type`, `customer.vatStatus` | See [customers](./customers.md). |
 | `customer.vatNumber`, `customer.vatNumberValidation` | See [VAT numbers](./vat-numbers.md). |
 | `serviceType` | `saas` for an automated service, `professional_service` for work done by people. |
-| `transactionDate` | The date the VAT is due on. It selects the rules and the rates. |
+| `transactionDate` | The date the VAT is due on. It selects the rules and the rates. The date of the invoice gives the same answer, unless a rule changed between the two. |
 
 ## The four answers
 
-Test `status` first. Only `determined` has a rate.
+Test `status` first. Only `determined` has a rate. `reasonCode` says why, with a
+[stable code](../reference/errors.md#decisions).
 
 | Status | Meaning | What to do |
 |---|---|---|

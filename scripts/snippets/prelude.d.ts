@@ -44,8 +44,11 @@ declare global {
   const reviews: { add(plan: StripeAdapters.SubscriptionTaxPlan): Promise<void> };
   const facts: { of(customerId: string): Promise<StripeAdapters.CustomerTaxFacts> };
   const invoices: {
-    save(stripeId: string, values: { providerReference: string }): Promise<void>;
-    load(stripeId: string): Promise<{ providerReference: string }>;
+    save(
+      stripeId: string,
+      values: { prepared: typeof prepared; providerReference?: string },
+    ): Promise<void>;
+    load(stripeId: string): Promise<{ prepared: typeof prepared; providerReference: string }>;
     addEvent(providerReference: string, event: Invoicing.InvoiceEvent): Promise<void>;
   };
   const cursors: { load(): Promise<string | null>; save(cursor: string | null): Promise<void> };

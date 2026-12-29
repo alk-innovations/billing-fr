@@ -8,7 +8,7 @@ adapter, and it is **experimental**: it follows the published API and was never 
 - Is the seller registered with the platform, with sandbox credentials?
 - Company size, for the date the reform applies: `large`, `mid_size`, `small` (up to
   250 people) or `micro`.
-- VAT due when payments are received (`receipt`, usual for services) or on invoices (`invoice`)?
+- VAT due when payments are received (`receipt`, usual for services) or on invoices (`debit`)?
 - The legal sentences of their invoices: legal form, capital, RCS, late payment, early payment.
 
 ## Configure
@@ -53,9 +53,10 @@ export async function send(stripeId: string) {
   const result = await billing.invoices.submit(prepared);
   switch (result.status) {
     case 'submitted':
-      await invoices.save(stripeId, { providerReference: result.providerReference });
+      await invoices.save(stripeId, { prepared, providerReference: result.providerReference });
       return { done: true };
     case 'reported': // only the amounts were due
+      await invoices.save(stripeId, { prepared });
       return { done: true };
     case 'in_progress': // another worker is sending it: let the webhook run again
       throw new Error('Submission in progress.');
@@ -74,7 +75,8 @@ export async function send(stripeId: string) {
 ## Report
 
 Consumers and customers abroad are reported to the administration. Payments are reported when VAT is due
-on receipts. The application keeps the records and calls the library on time: periods, deadlines and
+on receipts: pass `reportPayment` the `prepared` stored above, never a new one. The application keeps the
+records and calls the library on time: periods, deadlines and
 corrections are in <https://alk-innovations.github.io/stripe-france/reporting/periods.md>.
 
 Complete application, with its database and its tests:

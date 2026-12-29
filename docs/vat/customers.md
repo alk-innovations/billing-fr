@@ -26,7 +26,7 @@ activity, even though they charge no VAT.
 | `company` or `sole_trader` | Taxable, unless it states otherwise |
 | `association` or `public_body` without a VAT status | Unknown: ask |
 | `individual` | Not taxable |
-| `individual` with a valid VAT number | Contradictory: ask |
+| `individual` with a VAT number, or with a VAT status of a taxable person | Contradictory: ask |
 
 `unknown` only blocks the decision when the answer changes the VAT. In metropolitan France the rate is
 the same for everyone:
@@ -63,7 +63,7 @@ An association can be on either side:
 - with only members' dues and donations, it is not.
 
 Ask the question at sign-up, in plain words: *"Does your association have an activity subject to VAT,
-even if it charges none?"* The status also decides whether the sale needs an
+even if it charges none?"* Yes is `taxable`, no is `non_taxable`. The status also decides whether the sale needs an
 [electronic invoice](../invoicing/routing.md).
 
 ```ts

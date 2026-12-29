@@ -35,11 +35,12 @@ if (decision.status === 'determined') {
 | `customer.type`, `customer.vatStatus` | Voir [les clients](./customers.md). |
 | `customer.vatNumber`, `customer.vatNumberValidation` | Voir [les numéros de TVA](./vat-numbers.md). |
 | `serviceType` | `saas` pour un service automatisé, `professional_service` pour un travail fait par des personnes. |
-| `transactionDate` | La date d’exigibilité de la TVA. Elle détermine les règles et les taux. |
+| `transactionDate` | La date d’exigibilité de la TVA. Elle détermine les règles et les taux. La date de la facture donne la même réponse, sauf si une règle a changé entre les deux. |
 
 ## Les quatre réponses
 
-Testez d’abord `status`. Seul `determined` donne un taux.
+Testez d’abord `status`. Seul `determined` donne un taux. `reasonCode` dit pourquoi, avec un
+[code stable](../reference/errors.md#decisions).
 
 | Statut | Signification | Que faire |
 |---|---|---|

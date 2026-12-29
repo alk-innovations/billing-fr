@@ -33,6 +33,9 @@ dont les numéros n’ont pas été chargés.
 Quand un client a plusieurs numéros de TVA, celui que vous avez vérifié passe en premier, puis celui de
 son pays.
 
+Pour accepter la vérification faite par Stripe d’un numéro de TVA européen, ajoutez
+`useStripeVerification: true`. Voir [les numéros de TVA](../vat/vat-numbers.md#let-stripe-check).
+
 ## L’adresse
 
 Recueillez le pays et le code postal avant le premier paiement. Dans Checkout, utilisez

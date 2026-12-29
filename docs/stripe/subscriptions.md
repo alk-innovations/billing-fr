@@ -47,9 +47,14 @@ export async function correct(subscriptionId: string) {
 | `STRIPE_TAX_ENABLED` | Stripe Tax is on | [Migrate](./migration.md) with `replaceStripeTax: true` |
 | `CUSTOMER_TAX_EXEMPT` | `tax_exempt` prevents any VAT | Set it to `none` |
 | `ITEM_TAX_RATES_WOULD_BE_REPLACED` | An item has its own rate | Check why, then pass `replaceItemTaxRates: true` |
-| `PRICE_TAX_BEHAVIOR_UNKNOWN`, `_MIXED`, `_CONFLICT` | Prices do not say whether they contain the VAT, or disagree | Pass `taxBehavior`, or fix the prices |
+| `PRICE_TAX_BEHAVIOR_UNKNOWN` | Nothing says whether the prices contain the VAT | Pass `taxBehavior` |
+| `PRICE_TAX_BEHAVIOR_CONFLICT` | The price, the rate in use and `taxBehavior` disagree | Look at a past invoice, then choose between the price and the rate with `taxBehavior` |
+| `PRICE_TAX_BEHAVIOR_MIXED` | Some prices contain the VAT, others do not | Move to prices of the same kind |
 | `SUBSCRIPTION_HAS_SCHEDULE` | A schedule would overwrite the change | Change the phases of the schedule |
 | `SUBSCRIPTION_INCOMPLETE`, `SUBSCRIPTION_ENDED` | Stripe refuses changes, or there is nothing to do | Wait, or ignore |
+
+Leave `taxBehavior` out as long as nothing asks for it. It answers an open question, and never overrides a
+price: a rate added on top of a price that contains the VAT would charge it twice.
 
 ## Review every subscription
 

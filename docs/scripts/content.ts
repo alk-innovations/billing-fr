@@ -1,4 +1,11 @@
 import type { StripeFranceErrorCode } from '../../src/core/errors.ts';
+import type { ReportingReviewCode } from '../../src/reporting/index.ts';
+import type {
+  DeterminedReasonCode,
+  ManualReviewReasonCode,
+  MissingReasonCode,
+  UnsupportedReasonCode,
+} from '../../src/tax/index.ts';
 
 export type Locale = 'en' | 'fr';
 
@@ -102,10 +109,148 @@ export const ERRORS: Record<StripeFranceErrorCode, Record<Locale, string>> = {
   },
 };
 
+/** What each decision code means, by status. The compiler checks that no code is missing. */
+export const DECISIONS: {
+  determined: Record<DeterminedReasonCode, Record<Locale, string>>;
+  missing_information: Record<MissingReasonCode, Record<Locale, string>>;
+  manual_review: Record<ManualReviewReasonCode, Record<Locale, string>>;
+  unsupported: Record<UnsupportedReasonCode, Record<Locale, string>>;
+} = {
+  determined: {
+    DOMESTIC_SALE: {
+      en: 'Sale in metropolitan France.',
+      fr: 'Vente en France métropolitaine.',
+    },
+    MONACO_TREATED_AS_FRANCE: {
+      en: 'Monaco follows the VAT rules of France.',
+      fr: 'Monaco suit les règles de TVA de la France.',
+    },
+    OVERSEAS_RATE: {
+      en: 'Rate of Guadeloupe, Martinique and Réunion.',
+      fr: 'Taux de la Guadeloupe, de la Martinique et de La Réunion.',
+    },
+    VAT_NOT_APPLICABLE_IN_TERRITORY: {
+      en: 'French VAT does not apply in this territory.',
+      fr: 'La TVA française ne s’applique pas dans ce territoire.',
+    },
+    EU_REVERSE_CHARGE: {
+      en: 'The business of another member state pays the VAT itself.',
+      fr: 'L’entreprise d’un autre État membre paie elle-même la TVA.',
+    },
+    EU_CONSUMER_TAXED_IN_FRANCE: {
+      en: 'Consumer of another member state, taxed in France as you chose.',
+      fr: 'Particulier d’un autre État membre, taxé en France selon votre choix.',
+    },
+    EU_CONSUMER_TAXED_AT_DESTINATION: {
+      en: 'Consumer taxed at the rate of their member state.',
+      fr: 'Particulier taxé au taux de son État membre.',
+    },
+    OUTSIDE_EU: {
+      en: 'Customer outside the Union: no French VAT.',
+      fr: 'Client hors de l’Union : pas de TVA française.',
+    },
+  },
+  missing_information: {
+    ADDRESS_INCOMPLETE: {
+      en: 'The country or the postal code is missing.',
+      fr: 'Le pays ou le code postal manque.',
+    },
+    ADDRESS_INVALID: {
+      en: 'The country or the postal code does not exist.',
+      fr: 'Le pays ou le code postal n’existe pas.',
+    },
+    ADDRESS_CONTRADICTORY: {
+      en: 'The country and the postal code name two different territories.',
+      fr: 'Le pays et le code postal désignent deux territoires différents.',
+    },
+    CUSTOMER_STATUS_UNKNOWN: {
+      en: 'Whether the customer is a taxable person changes the VAT here.',
+      fr: 'Le statut du client, assujetti ou non, change ici la TVA.',
+    },
+    CUSTOMER_STATUS_CONTRADICTORY: {
+      en: 'The type of the customer contradicts its VAT status or its VAT number.',
+      fr: 'Le type du client contredit son statut de TVA ou son numéro de TVA.',
+    },
+    VAT_NUMBER_REQUIRED: {
+      en: 'A business of another member state needs a VAT number.',
+      fr: 'Une entreprise d’un autre État membre doit donner un numéro de TVA.',
+    },
+    VAT_NUMBER_INVALID: {
+      en: 'The VAT number does not exist.',
+      fr: 'Le numéro de TVA n’existe pas.',
+    },
+    VAT_NUMBER_NOT_VALIDATED: {
+      en: 'Nobody checked the VAT number. Use a validator.',
+      fr: 'Personne n’a vérifié le numéro de TVA. Utilisez un validateur.',
+    },
+    VAT_NUMBER_VALIDATION_UNAVAILABLE: {
+      en: 'The service did not answer. This proves nothing: try again later.',
+      fr: 'Le service n’a pas répondu. Cela ne prouve rien : réessayez plus tard.',
+    },
+    EU_CONSUMER_SALES_NOT_CONFIGURED: {
+      en: 'Say in `seller.euConsumerSales` where your sales to European consumers are taxed.',
+      fr: 'Indiquez dans `seller.euConsumerSales` où sont taxées vos ventes aux particuliers européens.',
+    },
+  },
+  manual_review: {
+    VAT_NUMBER_FROM_ANOTHER_COUNTRY: {
+      en: 'The VAT number is valid, and is not from the member state of the address.',
+      fr: 'Le numéro de TVA est valide, mais ne vient pas de l’État membre de l’adresse.',
+    },
+    LOCATION_EVIDENCE_CONTRADICTORY: {
+      en: 'The evidence of location contradicts the address of the consumer.',
+      fr: 'Les éléments de localisation contredisent l’adresse du particulier.',
+    },
+    REGIONAL_RATE_POSSIBLE: {
+      en: 'This part of the member state may have its own rate.',
+      fr: 'Cette partie de l’État membre peut avoir son propre taux.',
+    },
+  },
+  unsupported: {
+    SELLER_NOT_SUPPORTED: {
+      en: 'The seller is not established in metropolitan France, or charges no VAT.',
+      fr: 'Le vendeur n’est pas établi en France métropolitaine, ou ne facture pas de TVA.',
+    },
+    SERVICE_NOT_SUPPORTED: {
+      en: 'This kind of sale has rules of its own.',
+      fr: 'Ce type de vente a ses propres règles.',
+    },
+    SERVICE_NOT_SUPPORTED_FOR_CUSTOMER: {
+      en: 'Professional service to a consumer outside metropolitan France and Monaco.',
+      fr: 'Prestation à un particulier hors de France métropolitaine et de Monaco.',
+    },
+    DATE_NOT_SUPPORTED: {
+      en: 'The rules of the library do not go back that far.',
+      fr: 'Les règles de la bibliothèque ne remontent pas si loin.',
+    },
+  },
+};
+
+/** Why a sale needs a person to say how to report it. */
+export const ROUTES: Record<ReportingReviewCode, Record<Locale, string>> = {
+  MONACO_BUSINESS: {
+    en: 'No official text says how to report a business in Monaco.',
+    fr: 'Aucun texte officiel ne dit comment déclarer une entreprise de Monaco.',
+  },
+  EU_CONSUMER_TAXED_AT_DESTINATION: {
+    en: 'Consumer taxed in another member state: the French texts do not settle the case.',
+    fr: 'Particulier taxé dans un autre État membre : les textes français ne tranchent pas.',
+  },
+  PUBLIC_BODY: {
+    en: 'Public bodies receive their invoices through Chorus Pro.',
+    fr: 'Les organismes publics reçoivent leurs factures par Chorus Pro.',
+  },
+  TREATMENT_NOT_COVERED: {
+    en: 'Exempt sale: whether to report it depends on the article that exempts it.',
+    fr: 'Vente exonérée : la déclaration dépend de l’article qui l’exonère.',
+  },
+};
+
 export const TEXT = {
   en: {
     code: 'Code',
     meaning: 'Meaning',
+    status: 'Status',
     severity: 'Severity',
     remediation: 'What to do',
     rule: 'Rule',
@@ -129,6 +274,7 @@ export const TEXT = {
   fr: {
     code: 'Code',
     meaning: 'Signification',
+    status: 'Statut',
     severity: 'Gravité',
     remediation: 'Que faire',
     rule: 'Règle',

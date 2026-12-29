@@ -37,7 +37,31 @@ export async function look(stripeId: string) {
 It accepts an invoice (`in_…`) or a credit note (`cn_…`).
 
 The `decision` is the one you stored when the sale was made. If Stripe charged another VAT, the invoice
-is refused with `VAT_DIFFERS_FROM_DECISION`.
+is refused with `VAT_DIFFERS_FROM_DECISION`, also when it charged none.
+
+### Invoices older than your decisions
+
+For an invoice made before you stored decisions, decide from what is printed on it. The customer of today
+may have moved since.
+
+```ts
+import { toTaxCustomer } from '@alk-innovations/stripe-france/stripe';
+
+export async function decideForPastInvoice(invoiceId: string, customerId: string) {
+  const invoice = await stripe.invoices.retrieve(invoiceId);
+  const taxIds = invoice.customer_tax_ids ?? [];
+  const printed = {
+    id: customerId,
+    address: invoice.customer_address,
+    tax_ids: { data: taxIds.flatMap(({ type, value }) => (value ? { type, value } : [])) },
+  };
+  return billing.tax.resolve({
+    customer: toTaxCustomer(printed, await facts.of(customerId)),
+    serviceType: 'saas',
+    transactionDate: new Date((invoice.status_transitions.finalized_at ?? 0) * 1000),
+  });
+}
+```
 
 ## What Stripe does not know
 
@@ -116,10 +140,29 @@ An electronic invoice only exists for the administration once an approved platfo
 with another platform or to test your data:
 
 ```ts
-import { loadStripeInvoice, mapStripeDocument } from '@alk-innovations/stripe-france/invoicing';
+import { loadStripeInvoice, mapStripeDocument, toCii } from '@alk-innovations/stripe-france/invoicing';
+import { routeSale } from '@alk-innovations/stripe-france/reporting';
 
-export async function check(invoiceId: string) {
+export async function convert(invoiceId: string) {
   const document = await loadStripeInvoice(stripe, invoiceId);
-  return mapStripeDocument(document, { seller, scope: 'B2B', taxDecision: decision }).issues;
+  const route = routeSale({
+    decision,
+    seller: { companySize: 'small', vatDueOn: 'receipt' },
+    directory: 'reachable',
+  });
+  if (route.status !== 'determined') return null;
+
+  const options = { seller, scope: route.scope, taxDecision: decision };
+  const siren = mapStripeDocument(document, options).invoice?.buyer.siren;
+  const mapping = mapStripeDocument(document, {
+    ...options,
+    buyer: { electronicAddress: siren ? { scheme: '0225', value: siren } : null },
+  });
+  return mapping.status === 'valid' ? toCii(mapping.invoice) : mapping.issues;
 }
 ```
+
+- `scope` comes from the [route](./routing.md) of the sale. A wrong one is not detected.
+- The electronic address comes from the directory of your platform. `mapStripeDocument` makes no request, so
+  it cannot find it. The example takes the SIREN, which is the address of many businesses, not of all.
+- The first pass reads the SIREN: `invoice` is there even when something is missing.

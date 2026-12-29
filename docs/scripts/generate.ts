@@ -18,7 +18,7 @@ import {
   TAX_RULES,
   TAX_RULES_VERSION,
 } from '../../src/tax/index.ts';
-import { ERRORS, type Locale, TEXT } from './content.ts';
+import { DECISIONS, ERRORS, type Locale, ROUTES, TEXT } from './content.ts';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const output = `${root}docs/.generated`;
@@ -63,6 +63,26 @@ function write(locale: Locale) {
     table(
       [text.code, text.meaning],
       STRIPE_FRANCE_ERROR_CODES.map((code) => [`\`${code}\``, ERRORS[code][locale]]),
+    ),
+  );
+  save(
+    'decision-codes',
+    table(
+      [text.status, text.code, text.meaning],
+      Object.entries(DECISIONS).flatMap(([status, codes]) =>
+        Object.entries(codes).map(([code, meaning]) => [
+          `\`${status}\``,
+          `\`${code}\``,
+          meaning[locale],
+        ]),
+      ),
+    ),
+  );
+  save(
+    'route-codes',
+    table(
+      [text.code, text.meaning],
+      Object.entries(ROUTES).map(([code, meaning]) => [`\`${code}\``, meaning[locale]]),
     ),
   );
   save(

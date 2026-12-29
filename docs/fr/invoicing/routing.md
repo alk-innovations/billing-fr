@@ -72,10 +72,11 @@ plateforme :
 | Réponse | Signification |
 |---|---|
 | `reachable` | Le client a une plateforme. `defaultAddress` est l’adresse où envoyer. |
-| `no_platform` | Il est dans l’annuaire, mais n’a pas encore de plateforme. Il reçoit quand même une facture électronique. |
+| `no_platform` | Il est dans l’annuaire, mais n’a pas encore de plateforme. Il reçoit quand même une facture électronique, à l’adresse `{ scheme: '0225', value: siren }`. |
 | `absent` | Il n’est pas dans l’annuaire. Déclarez la vente comme une vente à un particulier. |
 
-`billing.invoices.prepare` fait cette recherche pour vous.
+`billing.invoices.prepare` fait cette recherche et remplit l’adresse pour vous. Pour éviter la recherche, passez-lui la
+réponse dans `directory`, et l’adresse dans `buyer.electronicAddress`.
 
 ## Paiements
 

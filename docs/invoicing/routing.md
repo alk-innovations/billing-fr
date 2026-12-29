@@ -69,10 +69,11 @@ For a business in France, the answer depends on the directory. `lookupCompany` a
 | Answer | Meaning |
 |---|---|
 | `reachable` | The customer has a platform. `defaultAddress` is where to send. |
-| `no_platform` | It is in the directory, without a platform yet. It still gets an electronic invoice. |
+| `no_platform` | It is in the directory, without a platform yet. It still gets an electronic invoice, at the address `{ scheme: '0225', value: siren }`. |
 | `absent` | It is not in the directory. Report the sale like a sale to a consumer. |
 
-`billing.invoices.prepare` does the lookup for you.
+`billing.invoices.prepare` does the lookup and sets the address for you. To skip the lookup, pass it the answer in
+`directory`, and the address in `buyer.electronicAddress`.
 
 ## Payments
 

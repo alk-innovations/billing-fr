@@ -18,9 +18,10 @@ que Stripe reçoive sa réponse, et il y reste jusqu’à ce que son handler ait
 ## Les handlers
 
 Ils envoient les factures et les avoirs, déclarent les paiements et les remboursements, et signalent les
-abonnements à revoir quand un client déménage.
+abonnements à revoir quand un client déménage. `resume` envoie une vente que quelqu’un a réglée, avec ses
+paiements.
 
-<<< ../../../examples/app/handlers.ts
+<<< ../../../examples/app/workflow.ts
 
 ## Ce que l’application enregistre
 
@@ -61,5 +62,5 @@ cause alors qu’un retard.
 |---|---|
 | `abandoned` supérieur à 0 | Un événement a échoué 10 fois. Quelqu’un doit regarder. |
 | Le plus ancien événement en attente est vieux | Le worker est arrêté, ou trop lent. |
-| Des ventes en `review` | Un client à interroger, ou une décision à prendre. |
+| Des ventes en `review` | Un client à interroger, ou une décision à prendre. Appelez ensuite `resume` : leurs paiements attendent aussi. |
 | Des factures finalisées sans vente | Des événements ont été perdus. [Faites le rapprochement](../invoicing/submission.md#reconcile). |

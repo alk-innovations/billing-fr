@@ -25,9 +25,7 @@ some must still be reported.
 
 ```ts
 export async function reportPayments(stripeId: string) {
-  const prepared = await billing.invoices.prepare(stripeId, { decision });
-  if (prepared.status !== 'ready') return;
-  const { providerReference } = await invoices.load(stripeId);
+  const { prepared, providerReference } = await invoices.load(stripeId);
 
   for (const payment of await billing.invoices.payments(stripeId)) {
     await billing.invoices.reportPayment(prepared, payment, providerReference);
@@ -37,8 +35,12 @@ export async function reportPayments(stripeId: string) {
 
 Call it on `invoice_payment.paid`, `refund.created` and `refund.updated`. Calling it twice does no harm.
 
-If you collect several invoices with one payment intent, its refunds are listed for each of them. Report
-them for one invoice only.
+Use the `prepared` you [stored when you sent the invoice](../invoicing/submission.md#send). If you prepare it
+again, the customer may have joined the directory since, and the payment would go another way than its
+invoice.
+
+When one payment intent pays several invoices, Stripe does not say which one a refund is for. `payments` lists
+it for the invoice paid first, and for no other.
 
 ## Which day
 
@@ -67,19 +69,25 @@ An invoice may hold a credit at another rate, for example after a customer moved
 
 - A refund is a negative payment, with the reason "Remboursement".
 - A payment that fails before any money is received is not reported.
+- A refund can succeed, then fail days later: Stripe sends `refund.failed`. If you reported it, report the
+  opposite amount with an identifier of its own, such as `re_123_failed`.
 - A direct debit that the bank takes back later, or a lost dispute, is money given back: report it
   yourself, as below.
 
 ## Money Stripe does not know about
 
 A bank transfer received elsewhere, the customer balance, a dispute: Stripe does not list them as
-payments of the invoice. Report them with your own identifier.
+payments of the invoice. Report them with an identifier and a date that never change: another call with the
+same identifier and another date answers `conflict`, and reports nothing. Test the `status` of the answer.
 
 ```ts
-export async function lostDispute(stripeId: string, amount: number) {
-  await billing.invoices.reportPayment(
+import type { Stripe } from 'stripe';
+
+export async function lostDispute(stripeId: string, dispute: Stripe.Dispute, lostOn: Date) {
+  const { prepared, providerReference } = await invoices.load(stripeId);
+  return billing.invoices.reportPayment(
     prepared,
-    { id: `dispute_${stripeId}`, date: new Date(), amount: -amount, reason: 'Impayé' },
+    { id: dispute.id, date: lostOn, amount: -dispute.amount, reason: 'Impayé' },
     providerReference,
   );
 }

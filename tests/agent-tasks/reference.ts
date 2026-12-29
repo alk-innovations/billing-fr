@@ -91,10 +91,7 @@ export async function reviewSubscription(
 ) {
   const { subscriptions } = billingFor(stripe);
   const decision = await decide(stripe, record, new Date());
-  const plan = await subscriptions.plan(subscriptionId, decision, {
-    replaceStripeTax: true,
-    taxBehavior: 'exclusive',
-  });
+  const plan = await subscriptions.plan(subscriptionId, decision, { replaceStripeTax: true });
   if (options.apply && plan.status === 'change') await subscriptions.apply(plan);
   return plan.status;
 }

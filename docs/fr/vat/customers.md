@@ -26,7 +26,7 @@ exerce une activité économique ? La bibliothèque ne déduit jamais la répon
 | `company` ou `sole_trader` | Assujetti, sauf déclaration contraire |
 | `association` ou `public_body` sans statut de TVA | Inconnu : posez la question |
 | `individual` | Non assujetti |
-| `individual` avec un numéro de TVA valide | Contradictoire : posez la question |
+| `individual` avec un numéro de TVA, ou avec un statut d’assujetti | Contradictoire : posez la question |
 
 `unknown` ne bloque la décision que si la réponse change la TVA. En France métropolitaine, le taux est le même
 pour tout le monde :
@@ -64,7 +64,7 @@ Une association peut être d’un côté ou de l’autre :
 - si elle ne reçoit que les cotisations de ses membres et des dons, elle ne l’est pas.
 
 Posez la question à l’inscription, avec des mots simples : *« Votre association a-t-elle une activité soumise
-à la TVA, même si elle n’en facture pas ? »* Ce statut détermine aussi si la vente nécessite une
+à la TVA, même si elle n’en facture pas ? »* Oui correspond à `taxable`, non à `non_taxable`. Ce statut détermine aussi si la vente nécessite une
 [facture électronique](../invoicing/routing.md).
 
 ```ts

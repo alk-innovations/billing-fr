@@ -37,7 +37,31 @@ export async function look(stripeId: string) {
 Il accepte une facture (`in_…`) ou un avoir (`cn_…`).
 
 La `decision` est celle que vous avez enregistrée au moment de la vente. Si Stripe a facturé une autre
-TVA, la facture est refusée avec `VAT_DIFFERS_FROM_DECISION`.
+TVA, ou aucune, la facture est refusée avec `VAT_DIFFERS_FROM_DECISION`.
+
+### Factures antérieures à vos décisions
+
+Pour une facture émise avant que vous n’enregistriez les décisions, décidez d’après ce qui y est imprimé. Le
+client a pu déménager depuis.
+
+```ts
+import { toTaxCustomer } from '@alk-innovations/stripe-france/stripe';
+
+export async function decideForPastInvoice(invoiceId: string, customerId: string) {
+  const invoice = await stripe.invoices.retrieve(invoiceId);
+  const taxIds = invoice.customer_tax_ids ?? [];
+  const printed = {
+    id: customerId,
+    address: invoice.customer_address,
+    tax_ids: { data: taxIds.flatMap(({ type, value }) => (value ? { type, value } : [])) },
+  };
+  return billing.tax.resolve({
+    customer: toTaxCustomer(printed, await facts.of(customerId)),
+    serviceType: 'saas',
+    transactionDate: new Date((invoice.status_transitions.finalized_at ?? 0) * 1000),
+  });
+}
+```
 
 ## Ce que Stripe ne sait pas
 
@@ -118,10 +142,30 @@ agréée.
 exemple avec une autre plateforme ou pour tester vos données :
 
 ```ts
-import { loadStripeInvoice, mapStripeDocument } from '@alk-innovations/stripe-france/invoicing';
+import { loadStripeInvoice, mapStripeDocument, toCii } from '@alk-innovations/stripe-france/invoicing';
+import { routeSale } from '@alk-innovations/stripe-france/reporting';
 
-export async function check(invoiceId: string) {
+export async function convert(invoiceId: string) {
   const document = await loadStripeInvoice(stripe, invoiceId);
-  return mapStripeDocument(document, { seller, scope: 'B2B', taxDecision: decision }).issues;
+  const route = routeSale({
+    decision,
+    seller: { companySize: 'small', vatDueOn: 'receipt' },
+    directory: 'reachable',
+  });
+  if (route.status !== 'determined') return null;
+
+  const options = { seller, scope: route.scope, taxDecision: decision };
+  const siren = mapStripeDocument(document, options).invoice?.buyer.siren;
+  const mapping = mapStripeDocument(document, {
+    ...options,
+    buyer: { electronicAddress: siren ? { scheme: '0225', value: siren } : null },
+  });
+  return mapping.status === 'valid' ? toCii(mapping.invoice) : mapping.issues;
 }
 ```
+
+- `scope` vient de la [route](./routing.md) de la vente. Une valeur fausse n’est pas détectée.
+- L’adresse électronique vient de l’annuaire de votre plateforme. `mapStripeDocument` ne fait aucune requête,
+  et ne peut donc pas la trouver. L’exemple prend le SIREN, qui est l’adresse de beaucoup d’entreprises, mais
+  pas de toutes.
+- Le premier passage lit le SIREN : `invoice` est là même quand il manque quelque chose.

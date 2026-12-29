@@ -50,8 +50,15 @@ export async function work() {
 }
 ```
 
+Un appel prend au plus `batchSize` événements, 10 par défaut, et renvoie dans `claimed` combien il en a pris.
+Rappelez-le jusqu’à obtenir 0.
+
 Lancez-le depuis un [worker](../integrations/workers.md). Plusieurs peuvent tourner ensemble : chaque
 événement appartient à l’un d’eux pendant la durée de son bail.
+
+Un worker qui ne fait que traiter les événements n’a besoin ni du secret de signature ni du reste de la
+configuration : `processWebhookInbox({ inbox, handlers })`, dans `/webhooks`, fait la même chose. Son pendant
+pour le point de réception est `receiveStripeWebhook`.
 
 ## Ce qui est garanti
 
@@ -76,7 +83,7 @@ dans Stripe : un vieil événement qui arrive en retard ne fait donc aucun dég
 | Besoin | Événements |
 |---|---|
 | Envoyer les factures et les avoirs | `invoice.finalized`, `credit_note.created` |
-| Déclarer les paiements | `invoice_payment.paid`, `refund.created`, `refund.updated` |
+| Déclarer les paiements | `invoice_payment.paid`, `refund.created`, `refund.updated`, `refund.failed` |
 | Surveiller la TVA des clients | `customer.updated`, `customer.tax_id.created`, `customer.tax_id.updated`, `customer.tax_id.deleted` |
 
 `invoice.voided` et `credit_note.voided` demandent l’intervention d’une personne : un document déjà

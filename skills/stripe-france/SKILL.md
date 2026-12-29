@@ -47,9 +47,11 @@ Then choose with the person:
 ## 2. Ask what only the seller knows
 
 - Established in metropolitan France, and charging VAT? Otherwise the library does not apply: stop.
-- What is sold: `saas`, `electronic`, `consulting` or another `ServiceType`?
+- What is sold: an automated service (`saas`), or work done by people (`professional_service`)? The library
+  covers nothing else.
 - Consumers in other member states? Then `seller.euConsumerSales` must say where they are taxed.
-- Do the prices contain the VAT (`inclusive`) or not (`exclusive`)?
+- Do the prices contain the VAT (`inclusive`) or not (`exclusive`)? Use the answer for new tax rates. Do not pass
+  `taxBehavior` to a plan unless it asks for it.
 
 Never guess these answers from the code.
 
@@ -91,9 +93,26 @@ export async function decideVat(customerId: string, facts: CustomerTaxFacts, dat
 }
 ```
 
-`facts.type` is one of `company`, `sole_trader`, `association`, `non_profit`, `public_entity`,
-`individual`. If the application does not know it, add a question to the sign-up or billing form and a
-column in the database. Do not derive it from the name of the customer.
+If the application does not know `facts.type`, add a question to the sign-up or billing form and a column in
+the database, with these values. Do not derive it from the name of the customer.
+
+```ts
+import type { CustomerType, CustomerVatStatus } from '@alk-innovations/stripe-france/tax';
+
+export const customerTypes: Record<CustomerType, string> = {
+  company: 'Company',
+  sole_trader: 'Sole trader',
+  association: 'Association or other non-profit',
+  public_body: 'Public body',
+  individual: 'Consumer',
+};
+export const vatStatuses: Record<CustomerVatStatus, string> = {
+  taxable: 'Subject to VAT',
+  small_business_exemption: 'Small business exempt from VAT (franchise en base)',
+  exempt_activity: 'Economic activity exempt from VAT',
+  non_taxable: 'No economic activity',
+};
+```
 
 When `status` is `missing_information`, `missing` names the fields to ask, such as
 `customer.address.postalCode` or `customer.vatStatus`. Show that question to the customer.
