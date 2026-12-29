@@ -1,4 +1,4 @@
-import { StripeFranceError } from '../core/errors.ts';
+import { BillingFRError } from '../core/errors.ts';
 import type { StripeSubscriptionLike } from './types.ts';
 
 /**
@@ -59,7 +59,7 @@ export function assertOneTaxSystem<Params extends object>(params: Params): Param
   };
   const path = automaticTax?.enabled ? firstTaxRatePath(params) : undefined;
   if (path) {
-    throw new StripeFranceError(
+    throw new BillingFRError(
       'INCOMPATIBLE_TAX_CONFIGURATION',
       'Stripe Tax and tax rates cannot be used together.',
       {

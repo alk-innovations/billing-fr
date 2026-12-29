@@ -1,5 +1,5 @@
 import { toCalendarDate } from '../core/dates.ts';
-import { StripeFranceError } from '../core/errors.ts';
+import { BillingFRError } from '../core/errors.ts';
 import type { Issue } from '../core/issues.ts';
 import type { DeterminedTaxDecision, TaxDecision } from '../tax/decision.ts';
 import { type TaxManagement, taxManagementOf } from './configuration.ts';
@@ -341,14 +341,14 @@ export class SubscriptionTax<Subscription extends StripeSubscriptionLike = Strip
       plan.decision.status !== 'determined' ||
       plan.taxBehavior === null
     ) {
-      throw new StripeFranceError('TAX_DECISION_NOT_APPLICABLE', 'This plan is blocked.', {
+      throw new BillingFRError('TAX_DECISION_NOT_APPLICABLE', 'This plan is blocked.', {
         remediation: 'Solve the issues of the plan, then plan again.',
         details: { issues: plan.issues.map(({ code }) => code).join(', ') },
       });
     }
     const { effectiveTo } = plan.decision;
     if (effectiveTo !== null && toCalendarDate(new Date()) > effectiveTo) {
-      throw new StripeFranceError(
+      throw new BillingFRError(
         'TAX_PLAN_STALE',
         'The tax rule this plan rests on has ended since the plan was made.',
         { remediation: 'Decide again with the current date, then plan again.' },
@@ -356,7 +356,7 @@ export class SubscriptionTax<Subscription extends StripeSubscriptionLike = Strip
     }
     const current = await this.#read(plan.subscriptionId);
     if (fingerprint(current, await this.#items(current)) !== plan.basedOn) {
-      throw new StripeFranceError(
+      throw new BillingFRError(
         'TAX_PLAN_STALE',
         'The tax settings of the subscription changed since the plan was made.',
         { remediation: 'Plan again and review the new plan.' },

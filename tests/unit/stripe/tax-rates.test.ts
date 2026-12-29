@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { isTaxRateFor, StripeTaxRates } from '../../../src/stripe/index.ts';
 import {
   type DeterminedTaxDecision,
-  resolveTax,
+  resolveVat,
   type SellerTaxProfile,
   type TaxCustomer,
 } from '../../../src/tax/index.ts';
@@ -16,7 +16,7 @@ const seller: SellerTaxProfile = {
 
 function decide(country: string, type: TaxCustomer['type'] = 'company'): DeterminedTaxDecision {
   const postalCode = country === 'FR' ? '75001' : undefined;
-  const decision = resolveTax({
+  const decision = resolveVat({
     seller,
     customer: { type, address: { country, postalCode } },
     serviceType: 'saas',
@@ -48,8 +48,8 @@ describe('StripeTaxRates', () => {
       jurisdiction: 'France',
       tax_type: 'vat',
       metadata: {
-        stripe_france_rate: 'v1:taxable:FR:20:exclusive',
-        stripe_france_treatment: 'taxable',
+        billing_fr_rate: 'v1:taxable:FR:20:exclusive',
+        billing_fr_treatment: 'taxable',
       },
     });
   });
@@ -83,7 +83,7 @@ describe('StripeTaxRates', () => {
     const taxRates = new StripeTaxRates({ stripe });
     const outside = await taxRates.ensure(decide('US'), 'exclusive');
     expect((await taxRates.ensure(decide('YT'), 'exclusive')).id).toBe(outside.id);
-    const reverseCharge = resolveTax({
+    const reverseCharge = resolveVat({
       seller,
       customer: {
         type: 'company',
@@ -104,12 +104,12 @@ describe('StripeTaxRates', () => {
       {
         display_name: 'TVA non applicable',
         percentage: 0,
-        metadata: { stripe_france_treatment: 'outside_scope' },
+        metadata: { billing_fr_treatment: 'outside_scope' },
       },
       {
         display_name: 'Autoliquidation',
         percentage: 0,
-        metadata: { stripe_france_treatment: 'reverse_charge' },
+        metadata: { billing_fr_treatment: 'reverse_charge' },
       },
     ]);
     expect([...stripe.rates.values()][0]?.params).not.toHaveProperty('country');
@@ -176,14 +176,14 @@ describe('StripeTaxRates', () => {
       { stripeAccount: 'acct_1' },
       {
         stripeAccount: 'acct_1',
-        idempotencyKey: expect.stringMatching(/^stripe-france-tax-rate-[0-9a-f]{32}$/),
+        idempotencyKey: expect.stringMatching(/^billing-fr-tax-rate-[0-9a-f]{32}$/),
       },
     ]);
   });
 
   it('refuses a decision that is not determined, or that would charge 0% as a tax', async () => {
     const taxRates = new StripeTaxRates({ stripe: new FakeStripe() });
-    const undecided = resolveTax({
+    const undecided = resolveVat({
       seller,
       customer: { address: { country: 'BE' } },
       serviceType: 'saas',

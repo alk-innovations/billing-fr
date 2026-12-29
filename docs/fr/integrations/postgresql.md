@@ -14,13 +14,13 @@ partager.
 La bibliothèque ne modifie jamais votre schéma. Affichez le SQL, et copiez-le dans une migration :
 
 ```ts run
-import { postgresSchemaSql } from '@alk-innovations/stripe-france/postgres';
+import { postgresSchemaSql } from '@alk-innovations/billing-fr/postgres';
 
 const sql = postgresSchemaSql({ schema: 'billing' });
 console.log(sql.match(/CREATE TABLE IF NOT EXISTS \S+/g));
 // [
-//   'CREATE TABLE IF NOT EXISTS "billing".stripe_france_webhook_inbox',
-//   'CREATE TABLE IF NOT EXISTS "billing".stripe_france_submissions'
+//   'CREATE TABLE IF NOT EXISTS "billing".billing_fr_webhook_inbox',
+//   'CREATE TABLE IF NOT EXISTS "billing".billing_fr_submissions'
 // ]
 ```
 
@@ -30,7 +30,7 @@ console.log(sql.match(/CREATE TABLE IF NOT EXISTS \S+/g));
 [`pg`](https://node-postgres.com/) convient tel quel.
 
 ```ts
-import { PostgresSubmissionStore, PostgresWebhookInbox } from '@alk-innovations/stripe-france/postgres';
+import { PostgresSubmissionStore, PostgresWebhookInbox } from '@alk-innovations/billing-fr/postgres';
 import { Pool } from 'pg';
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -53,7 +53,7 @@ Les événements abandonnés :
 
 ```sql
 SELECT key, type, object_id, error_code, attempts
-  FROM stripe_france_webhook_inbox
+  FROM billing_fr_webhook_inbox
  WHERE status = 'failed';
 ```
 
@@ -67,7 +67,7 @@ Les envois dont l’issue n’est pas connue :
 
 ```sql
 SELECT key, attempts, updated_at
-  FROM stripe_france_submissions
+  FROM billing_fr_submissions
  WHERE status = 'sending' AND lease_expires_at < now();
 ```
 

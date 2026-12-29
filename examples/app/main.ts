@@ -1,4 +1,4 @@
-import { postgresSchemaSql } from '@alk-innovations/stripe-france/postgres';
+import { postgresSchemaSql } from '@alk-innovations/billing-fr/postgres';
 import { Pool } from 'pg';
 import Stripe from 'stripe';
 import { createExpressApp } from '../webhooks/express.ts';

@@ -32,7 +32,7 @@ exerce une activité économique ? La bibliothèque ne déduit jamais la répon
 pour tout le monde :
 
 ```ts run
-import { classifyCustomer, resolveTax } from '@alk-innovations/stripe-france/tax';
+import { classifyCustomer, resolveVat } from '@alk-innovations/billing-fr/tax';
 
 console.log(classifyCustomer({ type: 'association' }));
 // { status: 'unknown' }
@@ -40,14 +40,14 @@ console.log(classifyCustomer({ type: 'association' }));
 const seller = { country: 'FR', vatStatus: 'taxable' } as const;
 const sale = { seller, serviceType: 'saas', transactionDate: '2026-12-29' } as const;
 
-const lyon = resolveTax({
+const lyon = resolveVat({
   ...sale,
   customer: { type: 'association', address: { country: 'FR', postalCode: '69001' } },
 });
 console.log(lyon.status);
 // determined
 
-const brussels = resolveTax({
+const brussels = resolveVat({
   ...sale,
   customer: { type: 'association', address: { country: 'BE' } },
 });
@@ -68,7 +68,7 @@ Posez la question à l’inscription, avec des mots simples : *« Votre associ
 [facture électronique](../invoicing/routing.md).
 
 ```ts
-import { toTaxCustomer } from '@alk-innovations/stripe-france/stripe';
+import { toTaxCustomer } from '@alk-innovations/billing-fr/stripe';
 
 export const association = toTaxCustomer(customer, {
   type: 'association',

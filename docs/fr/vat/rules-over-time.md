@@ -9,10 +9,10 @@ Chaque règle et chaque taux a une période. C’est la date de la vente qui les
 toujours traitée avec les règles de 2024, quelle que soit la version de la bibliothèque.
 
 ```ts run
-import { resolveTax } from '@alk-innovations/stripe-france/tax';
+import { resolveVat } from '@alk-innovations/billing-fr/tax';
 
 const sale = (transactionDate: string) =>
-  resolveTax({
+  resolveVat({
     seller: { country: 'FR', vatStatus: 'taxable' },
     customer: { type: 'individual', address: { country: 'GP' } },
     serviceType: 'saas',

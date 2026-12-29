@@ -14,7 +14,7 @@ calcule pas leur taxe, et leurs factures n’ont pas de TVA.
 ## 1. Regarder, sans rien changer
 
 ```ts
-import { toTaxCustomer } from '@alk-innovations/stripe-france/stripe';
+import { toTaxCustomer } from '@alk-innovations/billing-fr/stripe';
 
 export async function report() {
   const plans = billing.subscriptions.planAll(

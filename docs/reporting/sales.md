@@ -30,8 +30,8 @@ The administration wants totals by day. A platform can add them up itself: SUPER
 hands over each sale with a stable identifier, and a sale handed over twice counts once.
 
 ```ts
-import type { ElectronicInvoice } from '@alk-innovations/stripe-france/invoicing';
-import { toReportedTransaction } from '@alk-innovations/stripe-france/reporting';
+import type { ElectronicInvoice } from '@alk-innovations/billing-fr/invoicing';
+import { toReportedTransaction } from '@alk-innovations/billing-fr/reporting';
 
 export async function report(invoice: ElectronicInvoice) {
   const transaction = toReportedTransaction(invoice, 'TPS1');
@@ -42,7 +42,7 @@ export async function report(invoice: ElectronicInvoice) {
 For a platform that expects totals, or to compare with your accounts:
 
 ```ts
-import { totalTransactionsByDay } from '@alk-innovations/stripe-france/reporting';
+import { totalTransactionsByDay } from '@alk-innovations/billing-fr/reporting';
 
 export async function totals(from: string, to: string) {
   return totalTransactionsByDay(await transactions.between(from, to));
@@ -61,7 +61,7 @@ A sale reported by mistake is cancelled by its opposite. Then report the right o
 own identifier.
 
 ```ts
-import { type ReportedTransaction, reverseRecord } from '@alk-innovations/stripe-france/reporting';
+import { type ReportedTransaction, reverseRecord } from '@alk-innovations/billing-fr/reporting';
 
 export async function replace(wrong: ReportedTransaction, right: ReportedTransaction) {
   await provider.reportTransactions([

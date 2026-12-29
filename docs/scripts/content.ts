@@ -1,4 +1,4 @@
-import type { StripeFranceErrorCode } from '../../src/core/errors.ts';
+import type { BillingFRErrorCode } from '../../src/core/errors.ts';
 import type { ReportingReviewCode } from '../../src/reporting/index.ts';
 import type {
   DeterminedReasonCode,
@@ -10,7 +10,7 @@ import type {
 export type Locale = 'en' | 'fr';
 
 /** What each error means and what to do. The compiler checks that no code is missing. */
-export const ERRORS: Record<StripeFranceErrorCode, Record<Locale, string>> = {
+export const ERRORS: Record<BillingFRErrorCode, Record<Locale, string>> = {
   INVALID_ARGUMENT: {
     en: 'A value passed to the library makes no sense here. Fix the call.',
     fr: 'Une valeur passée à la bibliothèque n’a pas de sens ici. Corrigez l’appel.',

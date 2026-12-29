@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   type DeterminedTaxDecision,
   LEGAL_REFERENCES,
-  resolveTax,
+  resolveVat,
   type SellerTaxProfile,
   TAX_RULES,
   type TaxCustomer,
@@ -21,7 +21,7 @@ const today = '2026-12-29';
 const nextYear = '2027-01-01';
 
 function resolve(customer: TaxCustomer, overrides: Partial<TaxInput> = {}): TaxDecision {
-  return resolveTax({
+  return resolveVat({
     seller,
     serviceType: 'saas',
     transactionDate: today,

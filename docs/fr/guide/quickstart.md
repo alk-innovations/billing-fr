@@ -10,12 +10,12 @@ clé du [mode test de Stripe](https://docs.stripe.com/test-mode).
 
 ## 1. Décider de la TVA
 
-`resolveTax` est une fonction pure. Elle n’a besoin d’aucun compte et ne fait aucune requête.
+`resolveVat` est une fonction pure. Elle n’a besoin d’aucun compte et ne fait aucune requête.
 
 ```ts run
-import { resolveTax } from '@alk-innovations/stripe-france/tax';
+import { resolveVat } from '@alk-innovations/billing-fr/tax';
 
-const decision = resolveTax({
+const decision = resolveVat({
   seller: { country: 'FR', vatStatus: 'taxable' },
   customer: { type: 'company', address: { country: 'FR', postalCode: '97110' } },
   serviceType: 'saas',
@@ -33,9 +33,9 @@ L’adresse indique `FR`, mais le code postal est en Guadeloupe : le taux est d
 S’il manque quelque chose, la réponse dit quoi. Ce n’est jamais un 0 % silencieux.
 
 ```ts run
-import { resolveTax } from '@alk-innovations/stripe-france/tax';
+import { resolveVat } from '@alk-innovations/billing-fr/tax';
 
-const decision = resolveTax({
+const decision = resolveVat({
   seller: { country: 'FR', vatStatus: 'taxable' },
   customer: { type: 'company', address: { country: 'BE' } },
   serviceType: 'saas',
@@ -50,14 +50,16 @@ if (decision.status === 'missing_information') {
 
 ## 2. Connecter Stripe
 
+Installez le SDK Stripe avec `npm install stripe`. Configurez ensuite l’ensemble une seule fois.
+
 ```ts
 import Stripe from 'stripe';
-import { StripeFrance } from '@alk-innovations/stripe-france';
-import { ViesVatNumberValidator } from '@alk-innovations/stripe-france/tax';
+import { BillingFR } from '@alk-innovations/billing-fr';
+import { ViesVatNumberValidator } from '@alk-innovations/billing-fr/tax';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY ?? '');
 
-export const billing = new StripeFrance({
+export const billing = new BillingFR({
   stripe,
   seller: { country: 'FR', vatStatus: 'taxable' },
   tax: { managedBy: 'library', vatNumberValidator: new ViesVatNumberValidator() },
@@ -67,14 +69,9 @@ export const billing = new StripeFrance({
 ## 3. Créer un abonnement avec la bonne TVA
 
 ```ts
-import { toTaxCustomer } from '@alk-innovations/stripe-france/stripe';
-
 export async function subscribe(customerId: string, priceId: string) {
-  const customer = await stripe.customers.retrieve(customerId, { expand: ['tax_ids'] });
-  if (customer.deleted) throw new Error('This customer was deleted.');
-
   const decision = await billing.tax.resolve({
-    customer: toTaxCustomer(customer, { type: 'company' }),
+    customer: await billing.customer(customerId, { type: 'company' }),
     serviceType: 'saas',
     transactionDate: new Date(),
   });

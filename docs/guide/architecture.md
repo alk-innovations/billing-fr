@@ -12,7 +12,7 @@ description: How the parts fit together, what they store, and which services the
 3. It decides the VAT, and prepares the electronic invoice or the data to report.
 4. The platform receives each document once. It informs the customer and the tax administration.
 
-- **Rules are pure functions.** `resolveTax` and `routeSale` take facts and return a decision. They
+- **Rules are pure functions.** `resolveVat` and `routeSale` take facts and return a decision. They
   make no request and read no clock: the date is an input. The same input always gives the same
   answer.
 - **Adapters are thin.** They read and write Stripe objects with the client you pass.
@@ -47,4 +47,4 @@ There is no other request, and none when a module is imported or a class created
 ## Decisions behind the design
 
 They are recorded in the
-[architecture decision records](https://github.com/alk-innovations/stripe-france/tree/main/decisions).
+[architecture decision records](https://github.com/alk-innovations/billing-fr/tree/main/decisions).

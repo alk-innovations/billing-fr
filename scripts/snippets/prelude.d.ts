@@ -2,19 +2,19 @@
  * What a snippet of the documentation may take for granted: names a reader understands without a
  * definition. Everything about the library itself must be imported by the snippet.
  */
-import type { PreparedInvoice, StripeFrance } from '@alk-innovations/stripe-france';
-import type * as Invoicing from '@alk-innovations/stripe-france/invoicing';
-import type * as Reporting from '@alk-innovations/stripe-france/reporting';
-import type * as StripeAdapters from '@alk-innovations/stripe-france/stripe';
-import type * as Tax from '@alk-innovations/stripe-france/tax';
-import type * as Webhooks from '@alk-innovations/stripe-france/webhooks';
+import type { BillingFR, PreparedInvoice } from '@alk-innovations/billing-fr';
+import type * as Invoicing from '@alk-innovations/billing-fr/invoicing';
+import type * as Reporting from '@alk-innovations/billing-fr/reporting';
+import type * as StripeAdapters from '@alk-innovations/billing-fr/stripe';
+import type * as Tax from '@alk-innovations/billing-fr/tax';
+import type * as Webhooks from '@alk-innovations/billing-fr/webhooks';
 import type { Pool } from 'pg';
 import type { Stripe as StripeSdk } from 'stripe';
 
 declare global {
   /** Clients and configuration created earlier in the page, or in the quickstart. */
   const stripe: StripeSdk;
-  const billing: StripeFrance<StripeSdk.Subscription>;
+  const billing: BillingFR<StripeSdk.Subscription>;
   const taxRates: StripeAdapters.StripeTaxRates;
   const subscriptions: StripeAdapters.SubscriptionTax<StripeSdk.Subscription>;
   const pool: Pool;

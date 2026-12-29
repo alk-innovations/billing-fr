@@ -5,7 +5,7 @@ import SaleSlip from './SaleSlip.vue';
 
 const { lang } = useData();
 const isFrench = computed(() => lang.value === 'fr');
-const command = 'npm install @alk-innovations/stripe-france stripe';
+const command = 'npm install @alk-innovations/billing-fr';
 const isCopied = ref(false);
 
 async function copy() {
@@ -19,8 +19,8 @@ async function copy() {
 const text = computed(() =>
   isFrench.value
     ? {
-        title: 'TVA française et facturation électronique pour Stripe Billing.',
-        lead: 'Stripe Tax ne calcule pas la TVA à Monaco ni outre-mer. Cette bibliothèque TypeScript décide la TVA de chaque vente, donne la source officielle, puis transforme vos factures Stripe en factures électroniques.',
+        title: 'TVA française, facturation électronique et e-reporting.',
+        lead: 'Billing FR est une boîte à outils TypeScript open source pour la facturation que vous avez déjà. Elle décide la TVA de chaque vente avec sa source officielle, y compris à Monaco et outre-mer, que Stripe Tax ne calcule pas. Elle transforme ensuite vos factures Stripe en factures électroniques.',
         start: 'Démarrer',
         guide: 'Lire le guide',
         copy: 'Copier la commande',
@@ -28,8 +28,8 @@ const text = computed(() =>
         note: 'Projet indépendant, sans lien avec Stripe ni avec l’administration fiscale.',
       }
     : {
-        title: 'French VAT and electronic invoicing for Stripe Billing.',
-        lead: 'Stripe Tax does not calculate VAT in Monaco or in the French overseas territories. This TypeScript library decides the VAT of each sale, gives the official source, then turns your Stripe invoices into electronic invoices.',
+        title: 'French VAT, electronic invoicing and e-reporting.',
+        lead: 'Billing FR is an open-source TypeScript toolkit for the billing you already have. It decides the VAT of each sale with its official source, even in Monaco and the overseas territories, which Stripe Tax does not calculate. Then it turns your Stripe invoices into electronic invoices.',
         start: 'Get started',
         guide: 'Read the guide',
         copy: 'Copy the command',

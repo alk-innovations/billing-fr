@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { StripeFranceError } from '../../../src/core/errors.ts';
+import { BillingFRError } from '../../../src/core/errors.ts';
 import {
   documentId,
   type ElectronicInvoice,
@@ -45,7 +45,7 @@ beforeEach(() => {
   submitter = new InvoiceSubmitter({ provider, store });
 });
 
-const unknown = () => new StripeFranceError('SUBMISSION_OUTCOME_UNKNOWN', 'Unknown');
+const unknown = () => new BillingFRError('SUBMISSION_OUTCOME_UNKNOWN', 'Unknown');
 const sent = { status: 'submitted', providerReference: '7' };
 
 describe('submit', () => {
@@ -104,7 +104,7 @@ describe('submit', () => {
   });
 
   it('allows a new attempt at once when nothing was sent', async () => {
-    const limited = new StripeFranceError('PROVIDER_RATE_LIMITED', 'Later', { retryable: true });
+    const limited = new BillingFRError('PROVIDER_RATE_LIMITED', 'Later', { retryable: true });
     provider.submitInvoice.mockRejectedValueOnce(limited);
     await expect(submitter.submit(invoice)).rejects.toBe(limited);
     expect(await submitter.submit(invoice)).toMatchObject({ sentNow: true });

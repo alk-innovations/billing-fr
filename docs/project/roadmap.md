@@ -6,7 +6,7 @@ description: What comes next, and what must be true before version 1.0.
 # Roadmap
 
 No dates: this is a small project. Tell us what matters to you in the
-[discussions](https://github.com/alk-innovations/stripe-france/discussions).
+[discussions](https://github.com/alk-innovations/billing-fr/discussions).
 
 ## Before 1.0
 

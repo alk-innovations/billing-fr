@@ -6,17 +6,12 @@ description: Turn a Stripe customer into the customer of a tax decision.
 # Customers
 
 Stripe knows the billing address and the tax numbers of a customer. It knows neither its legal form nor
-its VAT status. `toTaxCustomer` puts both together.
+its VAT status. `billing.customer` puts both together.
 
 ```ts
-import { toTaxCustomer } from '@alk-innovations/stripe-france/stripe';
-
 export async function decideFor(customerId: string) {
-  const customer = await stripe.customers.retrieve(customerId, { expand: ['tax_ids'] });
-  if (customer.deleted) throw new Error('This customer was deleted.');
-
   return billing.tax.resolve({
-    customer: toTaxCustomer(customer, {
+    customer: await billing.customer(customerId, {
       type: 'association',
       vatStatus: 'non_taxable',
     }),
@@ -26,8 +21,11 @@ export async function decideFor(customerId: string) {
 }
 ```
 
-Expand `tax_ids`. Without them the function throws `STRIPE_OBJECT_NOT_EXPANDED`, because it could not
-tell a customer without a VAT number from a customer whose numbers were not loaded.
+A deleted customer throws `STRIPE_OBJECT_UNSUPPORTED`.
+
+When you already have the Stripe customer, pass it to `toTaxCustomer`, which makes no request. Retrieve it with
+`expand: ['tax_ids']`. Without them the function throws `STRIPE_OBJECT_NOT_EXPANDED`, because it could not tell
+a customer without a VAT number from a customer whose numbers were not loaded.
 
 When a customer has several VAT numbers, the one you checked comes first, then the one of its country.
 
@@ -48,7 +46,7 @@ An address or a VAT number that changes may change the VAT. Nothing happens by i
 events, decide again, and choose.
 
 ```ts
-import { mayAffectTax, type StripeEventReference } from '@alk-innovations/stripe-france/webhooks';
+import { mayAffectTax, type StripeEventReference } from '@alk-innovations/billing-fr/webhooks';
 
 /** Handler of `customer.updated` and `customer.tax_id.*`. */
 export async function onCustomerChanged(event: StripeEventReference) {

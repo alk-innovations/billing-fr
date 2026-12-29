@@ -8,7 +8,7 @@ import {
 import {
   type CustomerType,
   type DeterminedTaxDecision,
-  resolveTax,
+  resolveVat,
   type SellerTaxProfile,
 } from '../../../src/tax/index.ts';
 
@@ -24,7 +24,7 @@ function decide(
   } = {},
 ): DeterminedTaxDecision {
   const { vatNumber, euConsumerSales } = extra;
-  const decision = resolveTax({
+  const decision = resolveVat({
     seller: { country: 'FR', vatStatus: 'taxable', ...(euConsumerSales && { euConsumerSales }) },
     customer: {
       type,

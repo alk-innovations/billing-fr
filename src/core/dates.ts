@@ -1,4 +1,4 @@
-import { StripeFranceError } from './errors.ts';
+import { BillingFRError } from './errors.ts';
 
 /** Calendar date in `YYYY-MM-DD` form, without time or time zone. */
 export type CalendarDate = string;
@@ -8,8 +8,8 @@ export type DateInput = CalendarDate | Date;
 
 const CALENDAR_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-function invalidDate(): StripeFranceError {
-  return new StripeFranceError('INVALID_DATE', 'Expected a valid date.', {
+function invalidDate(): BillingFRError {
+  return new BillingFRError('INVALID_DATE', 'Expected a valid date.', {
     remediation: 'Pass a Date, or a calendar date such as "2026-09-01".',
   });
 }

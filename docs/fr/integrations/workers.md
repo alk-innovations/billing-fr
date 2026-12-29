@@ -32,7 +32,7 @@ paiements.
 <<< ../../../examples/app/main.ts
 
 L’application complète est dans
-[`examples/`](https://github.com/alk-innovations/stripe-france/tree/main/examples), et testée avec une vraie
+[`examples/`](https://github.com/alk-innovations/billing-fr/tree/main/examples), et testée avec une vraie
 base de données.
 
 ## Sans processus permanent {#without-a-long-running-process}

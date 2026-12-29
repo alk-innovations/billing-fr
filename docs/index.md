@@ -1,9 +1,9 @@
 ---
 layout: page
 sidebar: false
-title: French VAT and electronic invoicing for Stripe Billing
-titleTemplate: stripe-france
-description: TypeScript library that decides French, Monaco, overseas and European VAT, and turns Stripe invoices into the electronic invoices France requires.
+title: French VAT, electronic invoicing and e-reporting
+titleTemplate: Billing FR
+description: Open-source TypeScript toolkit that decides French, Monaco, overseas and European VAT, and turns Stripe invoices into the electronic invoices France requires.
 ---
 
 <div class="landing vp-doc"><div>
@@ -21,15 +21,14 @@ VAT of their own country.
 Answers of the library for a subscription sold on 1 September 2027 by a small company.
 [See every case](./guide/supported-scenarios.md).
 
-## Stripe keeps doing its job
+## Works alone, or with Stripe
 
-Subscriptions, payments, invoices and credit notes stay in Stripe. You call the library where Stripe
-stops. First, decide the VAT:
+The VAT engine needs no account and no Stripe client:
 
 ```ts
-import { resolveTax } from '@alk-innovations/stripe-france/tax';
+import { resolveVat } from '@alk-innovations/billing-fr/tax';
 
-export const decision = resolveTax({
+export const decision = resolveVat({
   seller: { country: 'FR', vatStatus: 'taxable' },
   customer: { type: 'company', address: { country: 'FR', postalCode: '97110' } },
   serviceType: 'saas',
@@ -38,14 +37,16 @@ export const decision = resolveTax({
 // status: 'determined', rate: 8.5, ruleId: 'overseas-business', legalReferences: […]
 ```
 
-Then correct a subscription, after you have seen what would change:
+With Stripe Billing, subscriptions, payments, invoices and credit notes stay in Stripe. The same decision
+corrects a subscription, after you have seen what would change:
 
 ```ts
 const plan = await billing.subscriptions.plan('sub_123', decision);
 if (plan.status === 'change') await billing.subscriptions.apply(plan);
 ```
 
-And send the electronic invoice, once, even if the connection breaks:
+And it turns a Stripe invoice into an electronic invoice, sent once through SUPER PDP, even if the
+connection breaks:
 
 ```ts
 const prepared = await billing.invoices.prepare('in_123', { decision });

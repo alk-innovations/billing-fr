@@ -5,7 +5,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { StripeFranceError } from '../core/errors.ts';
+import { BillingFRError } from '../core/errors.ts';
 import type {
   SubmissionOutcome,
   SubmissionStart,
@@ -35,7 +35,7 @@ export interface PostgresStoreOptions {
 
 function qualifiedSchema(schema = 'public'): string {
   if (!/^[a-z_][a-z0-9_]{0,62}$/.test(schema)) {
-    throw new StripeFranceError(
+    throw new BillingFRError(
       'INVALID_CONFIGURATION',
       'The schema name must be a plain lower-case SQL identifier.',
     );
@@ -49,7 +49,7 @@ function qualifiedSchema(schema = 'public'): string {
  */
 export function postgresSchemaSql(options: { readonly schema?: string } = {}): string {
   const schema = qualifiedSchema(options.schema);
-  return `CREATE TABLE IF NOT EXISTS ${schema}.stripe_france_webhook_inbox (
+  return `CREATE TABLE IF NOT EXISTS ${schema}.billing_fr_webhook_inbox (
   key text PRIMARY KEY,
   event_id text NOT NULL,
   type text NOT NULL,
@@ -68,9 +68,9 @@ export function postgresSchemaSql(options: { readonly schema?: string } = {}): s
   received_at timestamptz NOT NULL DEFAULT now(),
   processed_at timestamptz
 );
-CREATE INDEX IF NOT EXISTS stripe_france_webhook_inbox_due
-  ON ${schema}.stripe_france_webhook_inbox (due_at) WHERE status = 'pending';
-CREATE TABLE IF NOT EXISTS ${schema}.stripe_france_submissions (
+CREATE INDEX IF NOT EXISTS billing_fr_webhook_inbox_due
+  ON ${schema}.billing_fr_webhook_inbox (due_at) WHERE status = 'pending';
+CREATE TABLE IF NOT EXISTS ${schema}.billing_fr_submissions (
   key text PRIMARY KEY,
   content_hash text NOT NULL,
   status text NOT NULL CHECK (status IN ('sending', 'submitted', 'not_sent')),
@@ -105,7 +105,7 @@ export class PostgresWebhookInbox implements WebhookInbox {
 
   constructor(options: PostgresStoreOptions) {
     this.#client = options.client;
-    this.#table = `${qualifiedSchema(options.schema)}.stripe_france_webhook_inbox`;
+    this.#table = `${qualifiedSchema(options.schema)}.billing_fr_webhook_inbox`;
   }
 
   async store(event: StripeEventReference): Promise<'stored' | 'duplicate'> {
@@ -200,7 +200,7 @@ export class PostgresSubmissionStore implements SubmissionStore {
 
   constructor(options: PostgresStoreOptions) {
     this.#client = options.client;
-    this.#table = `${qualifiedSchema(options.schema)}.stripe_france_submissions`;
+    this.#table = `${qualifiedSchema(options.schema)}.billing_fr_submissions`;
   }
 
   async begin(options: {

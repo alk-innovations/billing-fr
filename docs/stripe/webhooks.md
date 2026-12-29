@@ -11,7 +11,7 @@ split in two: the endpoint stores the event, and a worker processes it.
 ## Receive
 
 ```ts
-import { isStripeFranceError } from '@alk-innovations/stripe-france';
+import { isBillingFRError } from '@alk-innovations/billing-fr';
 
 /** `payload` is the raw body of the request, before any JSON parsing. */
 export async function webhookEndpoint(payload: string | Uint8Array, signature: string | null) {
@@ -19,7 +19,7 @@ export async function webhookEndpoint(payload: string | Uint8Array, signature: s
     await billing.webhooks.receive({ payload, signature });
     return 200;
   } catch (error) {
-    if (isStripeFranceError(error) && error.code === 'WEBHOOK_SIGNATURE_INVALID') return 400;
+    if (isBillingFRError(error) && error.code === 'WEBHOOK_SIGNATURE_INVALID') return 400;
     throw error; // The database is down: answer 500, and Stripe tries again.
   }
 }

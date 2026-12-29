@@ -1,8 +1,8 @@
 # Support
 
-- **Questions and ideas:** [GitHub Discussions](https://github.com/alk-innovations/stripe-france/discussions)
-- **Bugs and wrong tax decisions:** [GitHub Issues](https://github.com/alk-innovations/stripe-france/issues/new/choose)
-- **Vulnerabilities:** [private report](https://github.com/alk-innovations/stripe-france/security/advisories/new)
+- **Questions and ideas:** [GitHub Discussions](https://github.com/alk-innovations/billing-fr/discussions)
+- **Bugs and wrong tax decisions:** [GitHub Issues](https://github.com/alk-innovations/billing-fr/issues/new/choose)
+- **Vulnerabilities:** [private report](https://github.com/alk-innovations/billing-fr/security/advisories/new)
 
 Support is given by volunteers, in English or French, without a guaranteed response time.
 

@@ -4,7 +4,7 @@ import {
   type DateInput,
   toCalendarDate,
 } from '../core/dates.ts';
-import { StripeFranceError } from '../core/errors.ts';
+import { BillingFRError } from '../core/errors.ts';
 import { allocateAmount, type MinorUnits, sumAmounts } from '../core/money.ts';
 import type { StripeRequestOptionsLike } from '../stripe/types.ts';
 import { documentId } from './document-id.ts';
@@ -27,7 +27,7 @@ export interface ReportedPayment {
 /** Refuses amounts in another currency. */
 export function assertEuro(currency: string): 'EUR' {
   if (currency === 'EUR') return currency;
-  throw new StripeFranceError('UNSUPPORTED_CURRENCY', 'Only amounts in EUR can be reported.', {
+  throw new BillingFRError('UNSUPPORTED_CURRENCY', 'Only amounts in EUR can be reported.', {
     remediation: 'French VAT must be reported in EUR: convert the amounts yourself.',
   });
 }

@@ -1,4 +1,4 @@
-import { SuperPdpProvider } from '@alk-innovations/stripe-france/superpdp';
+import { SuperPdpProvider } from '@alk-innovations/billing-fr/superpdp';
 import { describe, expect, it } from 'vitest';
 
 /**

@@ -1,4 +1,4 @@
-import { StripeFranceError } from '../../core/errors.ts';
+import { BillingFRError } from '../../core/errors.ts';
 import { parseVatNumber } from './identifiers.ts';
 import type {
   VatNumberUnavailableReason,
@@ -56,7 +56,7 @@ export class ViesVatNumberValidator implements VatNumberValidator {
     if (options.requesterVatNumber !== undefined) {
       this.#requester = parseVatNumber(options.requesterVatNumber);
       if (!this.#requester) {
-        throw new StripeFranceError(
+        throw new BillingFRError(
           'INVALID_CONFIGURATION',
           'requesterVatNumber is not a well-formed EU VAT number.',
         );

@@ -52,7 +52,7 @@ jour compte pour une carte ou un prélèvement : ce pourrait aussi être celui 
 Choisissez avec votre expert-comptable, puis n’en changez plus :
 
 ```ts
-import type { StripePayment } from '@alk-innovations/stripe-france/invoicing';
+import type { StripePayment } from '@alk-innovations/billing-fr/invoicing';
 
 export async function withPayoutDate(payment: StripePayment, payoutDate: string) {
   await billing.invoices.reportPayment(prepared, { ...payment, date: payoutDate }, providerReference);
@@ -105,7 +105,7 @@ Déclarez le montant opposé, puis le bon paiement. Chacun a besoin de son propr
 déclaré n’est jamais remplacé.
 
 ```ts
-import type { StripePayment } from '@alk-innovations/stripe-france/invoicing';
+import type { StripePayment } from '@alk-innovations/billing-fr/invoicing';
 
 export async function replacePayment(reported: StripePayment, right: StripePayment) {
   const cancellation = {

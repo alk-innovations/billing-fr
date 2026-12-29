@@ -4,7 +4,7 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { STRIPE_FRANCE_ERROR_CODES } from '../../src/core/errors.ts';
+import { BILLING_FR_ERROR_CODES } from '../../src/core/errors.ts';
 import { ISSUES } from '../../src/invoicing/issues.ts';
 import {
   REPORTING_REFERENCES,
@@ -62,7 +62,7 @@ function write(locale: Locale) {
     'error-codes',
     table(
       [text.code, text.meaning],
-      STRIPE_FRANCE_ERROR_CODES.map((code) => [`\`${code}\``, ERRORS[code][locale]]),
+      BILLING_FR_ERROR_CODES.map((code) => [`\`${code}\``, ERRORS[code][locale]]),
     ),
   );
   save(

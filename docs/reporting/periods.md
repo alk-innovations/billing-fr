@@ -14,7 +14,7 @@ Your VAT regime sets the periods.
 | `simplified` (*réel simplifié*) | Every month | Every month | Between the 25th and the 30th of the next month |
 
 ```ts run
-import { reportingPeriod } from '@alk-innovations/stripe-france/reporting';
+import { reportingPeriod } from '@alk-innovations/billing-fr/reporting';
 
 console.log(
   reportingPeriod({ kind: 'transactions', vatRegime: 'monthly', date: '2027-09-14' }),

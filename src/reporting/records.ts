@@ -1,5 +1,5 @@
 import type { CalendarDate } from '../core/dates.ts';
-import { StripeFranceError } from '../core/errors.ts';
+import { BillingFRError } from '../core/errors.ts';
 import type { MinorUnits } from '../core/money.ts';
 import { documentId } from '../invoicing/document-id.ts';
 import type { ElectronicInvoice } from '../invoicing/model.ts';
@@ -42,7 +42,7 @@ export function toReportedTransaction(
   // Not the amount of VAT: it can round to zero, or add up to zero.
   const hasVat = invoice.vatBreakdown.some((vat) => vat.category === 'S');
   if (hasVat !== (category === 'TPS1')) {
-    throw new StripeFranceError(
+    throw new BillingFRError(
       'INVALID_ARGUMENT',
       'TPS1 is for sales with French VAT, and TNT1 for sales without any.',
       { remediation: 'Use the category given by routeSale for this invoice.' },

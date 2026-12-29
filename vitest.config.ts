@@ -5,12 +5,12 @@ const source = (path: string) => fileURLToPath(new URL(`./src/${path}`, import.m
 
 /** Examples import the package by its name. Tests run them against the sources. */
 const alias = [
-  { find: /^@alk-innovations\/stripe-france$/, replacement: source('index.ts') },
+  { find: /^@alk-innovations\/billing-fr$/, replacement: source('index.ts') },
   {
-    find: /^@alk-innovations\/stripe-france\/superpdp$/,
+    find: /^@alk-innovations\/billing-fr\/superpdp$/,
     replacement: source('providers/superpdp/index.ts'),
   },
-  { find: /^@alk-innovations\/stripe-france\/(\w+)$/, replacement: source('$1/index.ts') },
+  { find: /^@alk-innovations\/billing-fr\/(\w+)$/, replacement: source('$1/index.ts') },
 ];
 
 export default defineConfig({

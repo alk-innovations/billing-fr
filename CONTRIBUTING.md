@@ -6,10 +6,10 @@ welcome.
 ## Before you start
 
 - **A wrong tax decision?** Open a
-  [tax rule correction](https://github.com/alk-innovations/stripe-france/issues/new?template=tax-rule.yml)
+  [tax rule correction](https://github.com/alk-innovations/billing-fr/issues/new?template=tax-rule.yml)
   with an official source. You do not need to write code.
 - **A new e-invoicing platform?** Open a
-  [provider request](https://github.com/alk-innovations/stripe-france/issues/new?template=provider.yml)
+  [provider request](https://github.com/alk-innovations/billing-fr/issues/new?template=provider.yml)
   first, so that we agree on its scope.
 - **A security problem?** Do not open an issue. See [SECURITY.md](SECURITY.md).
 

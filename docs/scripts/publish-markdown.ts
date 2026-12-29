@@ -10,7 +10,7 @@ import { PAGES, SECTION_TITLES } from '../.vitepress/navigation.ts';
 
 const docs = fileURLToPath(new URL('..', import.meta.url));
 const output = join(docs, '.vitepress/dist');
-const site = 'https://alk-innovations.github.io/stripe-france/';
+const site = 'https://alk-innovations.github.io/billing-fr/';
 const manifest = JSON.parse(readFileSync(join(docs, '../package.json'), 'utf8')) as {
   version: string;
 };
@@ -51,10 +51,11 @@ for (const source of sources) {
 }
 
 const sourceOf = (page: string) => `${page.endsWith('/') ? `${page}index` : page}.md`;
-const introduction = `# stripe-france
+const introduction = `# Billing FR
 
-> French VAT and electronic invoicing for Stripe Billing. TypeScript library, npm package
-> \`@alk-innovations/stripe-france\`, version ${manifest.version}. Independent project, not affiliated with Stripe or
+> Open-source TypeScript toolkit for French VAT, electronic invoicing and e-reporting, alone or with Stripe
+> Billing. npm package
+> \`@alk-innovations/billing-fr\`, version ${manifest.version}. Independent project, not affiliated with Stripe or
 > the French tax administration.
 
 Rules for agents:

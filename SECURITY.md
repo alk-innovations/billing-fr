@@ -2,7 +2,7 @@
 
 ## Report a vulnerability
 
-Use [private vulnerability reporting](https://github.com/alk-innovations/stripe-france/security/advisories/new).
+Use [private vulnerability reporting](https://github.com/alk-innovations/billing-fr/security/advisories/new).
 Do not open a public issue.
 
 Tell us which version is affected, how to reproduce the problem and what an attacker could do. Use
@@ -23,4 +23,4 @@ Before 1.0, only the latest version gets security fixes.
 - Injecting content in generated XML or SQL.
 
 A wrong tax decision is not a vulnerability: open a
-[tax rule correction](https://github.com/alk-innovations/stripe-france/issues/new?template=tax-rule.yml).
+[tax rule correction](https://github.com/alk-innovations/billing-fr/issues/new?template=tax-rule.yml).

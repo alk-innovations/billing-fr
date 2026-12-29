@@ -9,9 +9,9 @@ Un service vendu à un client hors de l’Union européenne n’est pas situé e
 facturée, ni à un professionnel, ni à un particulier.
 
 ```ts run
-import { resolveTax } from '@alk-innovations/stripe-france/tax';
+import { resolveVat } from '@alk-innovations/billing-fr/tax';
 
-const decision = resolveTax({
+const decision = resolveVat({
   seller: { country: 'FR', vatStatus: 'taxable' },
   customer: { type: 'company', address: { country: 'CH' } },
   serviceType: 'saas',

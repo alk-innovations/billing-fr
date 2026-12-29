@@ -306,7 +306,7 @@ describe('VAT that is not charged', () => {
   });
 
   it('takes it from the tax rates of this library, or from Stripe Tax', () => {
-    const own = taxRate(0, { metadata: { stripe_france_treatment: 'outside_scope' } });
+    const own = taxRate(0, { metadata: { billing_fr_treatment: 'outside_scope' } });
     const outside = map(invoiceDocument([{ amount: 2000, rate: own }], abroad), {
       scope: 'B2BINT',
     });

@@ -23,7 +23,7 @@ grâce à une clé d’idempotence Stripe.
 
 ## Ce qui identifie un taux
 
-La bibliothèque marque ses taux avec la métadonnée `stripe_france_rate`. Celle-ci couvre le traitement,
+La bibliothèque marque ses taux avec la métadonnée `billing_fr_rate`. Celle-ci couvre le traitement,
 le pourcentage, le pays de la TVA et le caractère HT ou TTC des prix. `ensure` ne renvoie jamais un taux
 que vous avez créé vous-même.
 
@@ -47,9 +47,9 @@ facture électronique.
 *Autoliquidation* est imposé par la loi. Pour changer les autres libellés, passez `taxRateName` :
 
 ```ts
-import { StripeFrance } from '@alk-innovations/stripe-france';
+import { BillingFR } from '@alk-innovations/billing-fr';
 
-export const english = new StripeFrance({
+export const english = new BillingFR({
   stripe,
   seller: { country: 'FR', vatStatus: 'taxable' },
   tax: { managedBy: 'library' },

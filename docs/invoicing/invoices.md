@@ -45,7 +45,7 @@ For an invoice made before you stored decisions, decide from what is printed on 
 may have moved since.
 
 ```ts
-import { toTaxCustomer } from '@alk-innovations/stripe-france/stripe';
+import { toTaxCustomer } from '@alk-innovations/billing-fr/stripe';
 
 export async function decideForPastInvoice(invoiceId: string, customerId: string) {
   const invoice = await stripe.invoices.retrieve(invoiceId);
@@ -122,7 +122,7 @@ The library writes CII (*Cross Industry Invoice*), with the EN 16931 profile. It
 formats every French platform must accept.
 
 ```ts
-import { toCii } from '@alk-innovations/stripe-france/invoicing';
+import { toCii } from '@alk-innovations/billing-fr/invoicing';
 
 export const xml = toCii(invoice);
 ```
@@ -140,8 +140,8 @@ An electronic invoice only exists for the administration once an approved platfo
 with another platform or to test your data:
 
 ```ts
-import { loadStripeInvoice, mapStripeDocument, toCii } from '@alk-innovations/stripe-france/invoicing';
-import { routeSale } from '@alk-innovations/stripe-france/reporting';
+import { loadStripeInvoice, mapStripeDocument, toCii } from '@alk-innovations/billing-fr/invoicing';
+import { routeSale } from '@alk-innovations/billing-fr/reporting';
 
 export async function convert(invoiceId: string) {
   const document = await loadStripeInvoice(stripe, invoiceId);

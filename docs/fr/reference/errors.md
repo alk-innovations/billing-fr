@@ -14,7 +14,7 @@ La bibliothèque distingue trois choses :
 
 ## Erreurs
 
-La bibliothèque ne lève qu’une seule classe, `StripeFranceError`.
+La bibliothèque ne lève qu’une seule classe, `BillingFRError`.
 
 | Propriété | Signification |
 |---|---|
@@ -25,10 +25,10 @@ La bibliothèque ne lève qu’une seule classe, `StripeFranceError`.
 | `cause` | L’erreur d’origine, quand il y en a une. Elle peut contenir des données client : ne l’écrivez pas dans vos logs. |
 
 ```ts
-import { isStripeFranceError } from '@alk-innovations/stripe-france';
+import { isBillingFRError } from '@alk-innovations/billing-fr';
 
 export function describe(error: unknown) {
-  if (!isStripeFranceError(error)) throw error;
+  if (!isBillingFRError(error)) throw error;
   return { code: error.code, retry: error.retryable, details: error.details };
 }
 ```

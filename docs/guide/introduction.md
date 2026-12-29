@@ -1,11 +1,12 @@
 ---
 title: Introduction
-description: What stripe-france does, who it is for, and what stays your responsibility.
+description: What Billing FR does, who it is for, and what stays your responsibility.
 ---
 
 # Introduction
 
-stripe-france adds to Stripe Billing what a French software company needs and Stripe does not cover:
+Billing FR helps developers add French VAT rules, electronic invoicing and e-reporting to the billing they
+already have. It covers what a French software company needs and Stripe does not:
 
 - **VAT for every French territory.** Stripe Tax does not calculate tax for customers in Monaco or in
   the French overseas territories. This library does, and explains each decision with its official
@@ -15,11 +16,11 @@ stripe-france adds to Stripe Billing what a French software company needs and St
 - **French e-reporting.** It says which sales and payments must be reported to the tax administration,
   and prepares them.
 
-Stripe stays in charge of subscriptions, payments, invoices and credit notes. There is no server to
-run, no account to create with us, and no telemetry.
+It connects to Stripe Billing, which stays in charge of subscriptions, payments, invoices and credit notes.
+The VAT engine depends on no framework and no billing provider. There is no server to run, no account to create with us, and no telemetry.
 
 ::: warning Independent project
-stripe-france is maintained by the community. It is not affiliated with, endorsed by, or maintained by
+Billing FR is maintained by the community. It is not affiliated with, endorsed by, or maintained by
 Stripe or the French tax administration. It is not an approved invoicing platform, and it does not
 give tax advice: have your configuration confirmed by your accountant.
 :::
@@ -30,7 +31,7 @@ A business that:
 
 - is established in **metropolitan France** and charges VAT;
 - sells **software subscriptions or services**, not goods;
-- bills with **Stripe Billing**, in euros for electronic invoices.
+- bills with **Stripe Billing**, in euros, for everything beyond the VAT decision.
 
 Other sellers get an explicit `unsupported` answer, never a guess. See
 [supported scenarios](./supported-scenarios.md).
@@ -39,10 +40,10 @@ Other sellers get an explicit `unsupported` answer, never a guess. See
 
 | You need | You use |
 |---|---|
-| The VAT of a sale | [`resolveTax`](../vat/engine.md), a pure function |
-| The VAT of Stripe subscriptions | [`SubscriptionTax`](../stripe/subscriptions.md) |
+| The VAT of a sale | [`resolveVat`](../vat/engine.md), a pure function |
+| The VAT of Stripe subscriptions | [`StripeAdapter`](../stripe/configuration.md#one-part-only) |
 | Electronic invoices, with Stripe Tax for the VAT | [`mapStripeDocument`](../invoicing/invoices.md) and [`InvoiceSubmitter`](../invoicing/submission.md) |
-| Everything, configured once | [`StripeFrance`](../stripe/configuration.md) |
+| Everything, configured once | [`BillingFR`](../stripe/configuration.md) |
 
 ## What stays your job
 

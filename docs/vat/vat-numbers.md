@@ -12,7 +12,7 @@ turns a customer into a consumer, unless you choose so with
 ## Check with VIES
 
 ```ts
-import { ViesVatNumberValidator } from '@alk-innovations/stripe-france/tax';
+import { ViesVatNumberValidator } from '@alk-innovations/billing-fr/tax';
 
 const vies = new ViesVatNumberValidator({ requesterVatNumber: 'FR88100000009' });
 
@@ -48,7 +48,7 @@ VAT and correct it later with a credit note.
 Any object with a `validate` method works:
 
 ```ts
-import type { VatNumberValidator } from '@alk-innovations/stripe-france/tax';
+import type { VatNumberValidator } from '@alk-innovations/billing-fr/tax';
 
 export const cached: VatNumberValidator = {
   async validate(vatNumber) {
@@ -64,7 +64,7 @@ Stripe also asks VIES when a VAT number is added to a customer. It does not repe
 no date nor consultation number. To accept its answer, say so:
 
 ```ts
-import { toTaxCustomer } from '@alk-innovations/stripe-france/stripe';
+import { toTaxCustomer } from '@alk-innovations/billing-fr/stripe';
 
 export const taxCustomer = toTaxCustomer(customer, { useStripeVerification: true });
 ```
@@ -84,7 +84,7 @@ Without a validator and without this option, a business of another member state 
 say whether the company exists.
 
 ```ts run
-import { frenchVatNumberFromSiren, isValidSiren } from '@alk-innovations/stripe-france/tax';
+import { frenchVatNumberFromSiren, isValidSiren } from '@alk-innovations/billing-fr/tax';
 
 console.log(isValidSiren('100000009'), frenchVatNumberFromSiren('100000009'));
 // true FR88100000009

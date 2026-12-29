@@ -1,4 +1,4 @@
-import { StripeFranceError } from '../../core/errors.ts';
+import { BillingFRError } from '../../core/errors.ts';
 import { formatAmount, type MinorUnits } from '../../core/money.ts';
 import { toCii } from '../../invoicing/cii.ts';
 import type { ElectronicAddress, ElectronicInvoice } from '../../invoicing/model.ts';
@@ -96,7 +96,7 @@ export class SuperPdpProvider implements ElectronicInvoicingProvider, ReportingP
 
   constructor(options: SuperPdpProviderOptions) {
     if (options.environment !== 'sandbox' && options.environment !== 'production') {
-      throw new StripeFranceError(
+      throw new BillingFRError(
         'INVALID_CONFIGURATION',
         "environment must be 'sandbox' or 'production'.",
       );
@@ -271,7 +271,7 @@ export class SuperPdpProvider implements ElectronicInvoicingProvider, ReportingP
   /** Refuses test data in production, and real sales in the sandbox. */
   #assertMode(items: readonly { readonly livemode: boolean }[]): void {
     if (items.every(({ livemode }) => livemode === (this.environment === 'production'))) return;
-    throw new StripeFranceError(
+    throw new BillingFRError(
       'PROVIDER_ENVIRONMENT_MISMATCH',
       'Live sales go to the production environment, and test sales to the sandbox.',
       { details: { environment: this.environment } },
@@ -377,7 +377,7 @@ export class SuperPdpProvider implements ElectronicInvoicingProvider, ReportingP
       }),
     );
     if (company['env'] !== this.environment) {
-      throw new StripeFranceError(
+      throw new BillingFRError(
         'PROVIDER_ENVIRONMENT_MISMATCH',
         `These credentials are not for the ${this.environment} environment of SUPER PDP.`,
         { remediation: 'Use the application that belongs to the right company.' },
@@ -402,7 +402,7 @@ function listOf(value: unknown): ApiRecord[] {
 }
 
 const missingReference = () =>
-  new StripeFranceError(
+  new BillingFRError(
     'SUBMISSION_OUTCOME_UNKNOWN',
     'SUPER PDP accepted the document without giving its identifier.',
     { remediation: 'Look for the document before sending it again.' },

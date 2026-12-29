@@ -5,7 +5,7 @@ import {
   parseDecimal,
   pow10,
 } from './decimal.ts';
-import { StripeFranceError } from './errors.ts';
+import { BillingFRError } from './errors.ts';
 
 /**
  * Amounts are integers in the smallest unit Stripe uses for the currency: cents for EUR, yen for
@@ -44,7 +44,7 @@ const STRIPE_TWO_DECIMAL_SPECIAL_CASES = new Set(['ISK', 'UGX']);
 export function normalizeCurrency(currency: string): string {
   const code = currency.toUpperCase();
   if (!/^[A-Z]{3}$/.test(code)) {
-    throw new StripeFranceError('UNSUPPORTED_CURRENCY', 'Expected a three-letter currency code.', {
+    throw new BillingFRError('UNSUPPORTED_CURRENCY', 'Expected a three-letter currency code.', {
       remediation: 'Pass an ISO 4217 code such as "eur".',
     });
   }
@@ -72,7 +72,7 @@ export function currencyExponent(currency: string): 0 | 2 | 3 {
 /** Returns the amount unchanged, or throws `INVALID_AMOUNT` if it is not a safe integer. */
 export function assertMinorUnits(amount: number): MinorUnits {
   if (!Number.isSafeInteger(amount)) {
-    throw new StripeFranceError(
+    throw new BillingFRError(
       'INVALID_AMOUNT',
       'Amounts must be integers in the smallest currency unit.',
       { remediation: 'Pass 1250 for EUR 12.50, not 12.5.' },
@@ -116,7 +116,7 @@ export function parseAmount(value: DecimalInput, currency: string): MinorUnits {
   if (scale <= exponent) return toMinorUnits(units * pow10(exponent - scale));
   const divisor = pow10(scale - exponent);
   if (units % divisor !== 0n) {
-    throw new StripeFranceError('INVALID_AMOUNT', 'Amount has more decimals than its currency.');
+    throw new BillingFRError('INVALID_AMOUNT', 'Amount has more decimals than its currency.');
   }
   return toMinorUnits(units / divisor);
 }
@@ -154,7 +154,7 @@ export function allocateAmount(amount: MinorUnits, weights: readonly MinorUnits[
   const signedSum = signedWeights.reduce((sum, weight) => sum + weight, 0n);
   if (signedSum === 0n) {
     if (total === 0n) return weights.map(() => 0);
-    throw new StripeFranceError(
+    throw new BillingFRError(
       'INVALID_AMOUNT',
       'Cannot allocate an amount over weights that add up to zero.',
     );

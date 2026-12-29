@@ -1,18 +1,18 @@
-import type { StripeFrance } from '@alk-innovations/stripe-france';
-import type { PaymentInput } from '@alk-innovations/stripe-france/invoicing';
+import type { BillingFR } from '@alk-innovations/billing-fr';
+import type { PaymentInput } from '@alk-innovations/billing-fr/invoicing';
 import {
   type CustomerTaxFacts,
   type SubscriptionTaxPlan,
   toTaxCustomer,
-} from '@alk-innovations/stripe-france/stripe';
-import type { TaxDecision } from '@alk-innovations/stripe-france/tax';
-import { mayAffectTax, type WebhookHandlers } from '@alk-innovations/stripe-france/webhooks';
+} from '@alk-innovations/billing-fr/stripe';
+import type { TaxDecision } from '@alk-innovations/billing-fr/tax';
+import { mayAffectTax, type WebhookHandlers } from '@alk-innovations/billing-fr/webhooks';
 import type Stripe from 'stripe';
 import type { Sale, SaleStore } from './sales.ts';
 
 export interface Dependencies {
   readonly stripe: Stripe;
-  readonly billing: StripeFrance;
+  readonly billing: BillingFR;
   readonly sales: SaleStore;
   /** Legal form and VAT status, which Stripe does not know. */
   readonly customerFacts: (customerId: string) => Promise<CustomerTaxFacts>;

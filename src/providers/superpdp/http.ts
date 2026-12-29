@@ -1,5 +1,5 @@
 import { backoffDelay } from '../../core/backoff.ts';
-import { isStripeFranceError, StripeFranceError } from '../../core/errors.ts';
+import { BillingFRError, isBillingFRError } from '../../core/errors.ts';
 
 const BASE_URL = 'https://api.superpdp.tech';
 
@@ -54,7 +54,7 @@ export interface SuperPdpRequest {
 }
 
 interface Failure {
-  readonly error: StripeFranceError;
+  readonly error: BillingFRError;
   /** The server certainly did not take the request into account. */
   readonly refused: boolean;
   readonly retryAfterMs?: number;
@@ -76,11 +76,9 @@ export class SuperPdpClient {
 
   constructor(options: SuperPdpClientOptions) {
     if (!options.clientId || !options.clientSecret) {
-      throw new StripeFranceError(
-        'INVALID_CONFIGURATION',
-        'clientId and clientSecret are required.',
-        { remediation: 'Create an application in SUPER PDP and pass its credentials.' },
-      );
+      throw new BillingFRError('INVALID_CONFIGURATION', 'clientId and clientSecret are required.', {
+        remediation: 'Create an application in SUPER PDP and pass its credentials.',
+      });
     }
     this.#options = options;
     this.#fetch = options.fetch ?? globalThis.fetch;
@@ -101,7 +99,7 @@ export class SuperPdpClient {
         continue;
       }
       if (request.repeat === 'once' && !refused) {
-        throw new StripeFranceError(
+        throw new BillingFRError(
           'SUBMISSION_OUTCOME_UNKNOWN',
           'SUPER PDP may have received the request without confirming it.',
           {
@@ -124,7 +122,7 @@ export class SuperPdpClient {
     try {
       token = await this.#accessToken(attempt);
     } catch (error) {
-      if (!isStripeFranceError(error)) throw error;
+      if (!isBillingFRError(error)) throw error;
       // The request itself was never sent.
       return { refused: true, error };
     }
@@ -194,7 +192,7 @@ export class SuperPdpClient {
       log(null);
       return {
         refused: false,
-        error: new StripeFranceError(
+        error: new BillingFRError(
           'PROVIDER_NETWORK_ERROR',
           'SUPER PDP did not answer, or not in time.',
           { cause, retryable: true },
@@ -223,8 +221,8 @@ export function asRecord(value: unknown): Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
 }
 
-export function invalidResponse(): StripeFranceError {
-  return new StripeFranceError(
+export function invalidResponse(): BillingFRError {
+  return new BillingFRError(
     'PROVIDER_RESPONSE_INVALID',
     'SUPER PDP answered in an unexpected format.',
     { remediation: 'Check for a new version of this library: the API may have changed.' },
@@ -241,7 +239,7 @@ function failureOf(response: Response, body: unknown, includeMessage: boolean): 
     return {
       refused: true,
       ...(Number.isFinite(retryAfter) && { retryAfterMs: Math.max(0, retryAfter) * 1000 }),
-      error: new StripeFranceError(
+      error: new BillingFRError(
         'PROVIDER_RATE_LIMITED',
         'SUPER PDP refused the request for now: too many requests.',
         {
@@ -254,7 +252,7 @@ function failureOf(response: Response, body: unknown, includeMessage: boolean): 
   if (status === 401) {
     return {
       refused: true,
-      error: new StripeFranceError(
+      error: new BillingFRError(
         'PROVIDER_AUTHENTICATION_FAILED',
         'SUPER PDP refused the credentials.',
         {
@@ -267,7 +265,7 @@ function failureOf(response: Response, body: unknown, includeMessage: boolean): 
   if (status === 403) {
     return {
       refused: true,
-      error: new StripeFranceError('PROVIDER_ACCESS_DENIED', 'SUPER PDP denied access.', {
+      error: new BillingFRError('PROVIDER_ACCESS_DENIED', 'SUPER PDP denied access.', {
         ...cause,
         details,
         remediation: 'Check that the application is linked to a verified company.',
@@ -277,7 +275,7 @@ function failureOf(response: Response, body: unknown, includeMessage: boolean): 
   if (status >= 500) {
     return {
       refused: false,
-      error: new StripeFranceError('PROVIDER_UNAVAILABLE', 'SUPER PDP failed temporarily.', {
+      error: new BillingFRError('PROVIDER_UNAVAILABLE', 'SUPER PDP failed temporarily.', {
         ...cause,
         details,
         retryable: true,
@@ -286,7 +284,7 @@ function failureOf(response: Response, body: unknown, includeMessage: boolean): 
   }
   return {
     refused: true,
-    error: new StripeFranceError('PROVIDER_REQUEST_REJECTED', 'SUPER PDP rejected the request.', {
+    error: new BillingFRError('PROVIDER_REQUEST_REJECTED', 'SUPER PDP rejected the request.', {
       ...cause,
       details,
       remediation:

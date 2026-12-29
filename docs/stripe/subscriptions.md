@@ -62,7 +62,7 @@ price: a rate added on top of a price that contains the VAT would charge it twic
 a change of rules.
 
 ```ts
-import { toTaxCustomer } from '@alk-innovations/stripe-france/stripe';
+import { toTaxCustomer } from '@alk-innovations/billing-fr/stripe';
 
 export async function review() {
   const plans = billing.subscriptions.planAll(async ({ customer }) => {

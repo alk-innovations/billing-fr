@@ -29,6 +29,6 @@ body:
     id: versions
     attributes:
       label: Versions
-      placeholder: stripe-france 0.1.0, stripe 23.4.0, Node.js 24
+      placeholder: billing-fr 0.1.0, stripe 23.4.0, Node.js 24
     validations:
       required: true

@@ -45,7 +45,7 @@ Pour une facture émise avant que vous n’enregistriez les décisions, décidez
 client a pu déménager depuis.
 
 ```ts
-import { toTaxCustomer } from '@alk-innovations/stripe-france/stripe';
+import { toTaxCustomer } from '@alk-innovations/billing-fr/stripe';
 
 export async function decideForPastInvoice(invoiceId: string, customerId: string) {
   const invoice = await stripe.invoices.retrieve(invoiceId);
@@ -123,7 +123,7 @@ La bibliothèque écrit du CII (*Cross Industry Invoice*), avec le profil EN 169
 formats que toutes les plateformes françaises doivent accepter.
 
 ```ts
-import { toCii } from '@alk-innovations/stripe-france/invoicing';
+import { toCii } from '@alk-innovations/billing-fr/invoicing';
 
 export const xml = toCii(invoice);
 ```
@@ -142,8 +142,8 @@ agréée.
 exemple avec une autre plateforme ou pour tester vos données :
 
 ```ts
-import { loadStripeInvoice, mapStripeDocument, toCii } from '@alk-innovations/stripe-france/invoicing';
-import { routeSale } from '@alk-innovations/stripe-france/reporting';
+import { loadStripeInvoice, mapStripeDocument, toCii } from '@alk-innovations/billing-fr/invoicing';
+import { routeSale } from '@alk-innovations/billing-fr/reporting';
 
 export async function convert(invoiceId: string) {
   const document = await loadStripeInvoice(stripe, invoiceId);

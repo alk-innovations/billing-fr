@@ -5,11 +5,11 @@ Use invented data, and the test runner of the project. These use Vitest.
 ## VAT
 
 ```ts
-import { resolveTax, type TaxCustomer } from '@alk-innovations/stripe-france/tax';
+import { resolveVat, type TaxCustomer } from '@alk-innovations/billing-fr/tax';
 import { describe, expect, it } from 'vitest';
 
 const decideFor = (customer: TaxCustomer) =>
-  resolveTax({
+  resolveVat({
     seller: { country: 'FR', vatStatus: 'taxable' },
     customer,
     serviceType: 'saas',
@@ -47,7 +47,7 @@ describe('VAT of our customers', () => {
 `InMemoryWebhookInbox` is made for tests. The Stripe SDK signs test events, without any request:
 
 ```ts
-import { InMemoryWebhookInbox, receiveStripeWebhook } from '@alk-innovations/stripe-france/webhooks';
+import { InMemoryWebhookInbox, receiveStripeWebhook } from '@alk-innovations/billing-fr/webhooks';
 import Stripe from 'stripe';
 import { expect, it } from 'vitest';
 

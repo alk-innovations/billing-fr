@@ -6,8 +6,8 @@ import { type Locale, navOf, sidebarOf } from './navigation.ts';
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const { version } = JSON.parse(readFileSync(`${root}package.json`, 'utf8')) as { version: string };
 
-const repository = 'https://github.com/alk-innovations/stripe-france';
-const base = '/stripe-france/';
+const repository = 'https://github.com/alk-innovations/billing-fr';
+const base = '/billing-fr/';
 const site = `https://alk-innovations.github.io${base}`;
 
 const isPublished = version !== '0.0.0';
@@ -19,8 +19,9 @@ const themeOf = (locale: Locale): DefaultTheme.Config => ({
 
 export default defineConfig({
   base,
-  title: 'stripe-france',
-  description: 'French VAT and electronic invoicing for Stripe Billing.',
+  title: 'Billing FR',
+  description:
+    'Open-source TypeScript toolkit for French VAT, electronic invoicing and e-reporting.',
   cleanUrls: true,
   lastUpdated: true,
   srcExclude: ['.generated/**', 'scripts/**', 'node_modules/**', 'README.md'],
@@ -33,7 +34,7 @@ export default defineConfig({
     ['link', { rel: 'icon', href: `${base}logo.svg`, type: 'image/svg+xml' }],
     ['meta', { name: 'theme-color', content: '#0f5c4a' }],
     ['meta', { property: 'og:type', content: 'website' }],
-    ['meta', { property: 'og:site_name', content: 'stripe-france' }],
+    ['meta', { property: 'og:site_name', content: 'Billing FR' }],
     ['meta', { property: 'og:image', content: `${site}social.png` }],
     ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
   ],
@@ -71,7 +72,7 @@ export default defineConfig({
     socialLinks: [
       { icon: 'github', link: repository },
       ...(isPublished
-        ? [{ icon: 'npm', link: 'https://www.npmjs.com/package/@alk-innovations/stripe-france' }]
+        ? [{ icon: 'npm', link: 'https://www.npmjs.com/package/@alk-innovations/billing-fr' }]
         : []),
     ],
     search: {
@@ -120,7 +121,8 @@ export default defineConfig({
     fr: {
       label: 'Français',
       lang: 'fr',
-      description: 'TVA française et facturation électronique pour Stripe Billing.',
+      description:
+        'Boîte à outils TypeScript open source pour la TVA française, la facturation électronique et l’e-reporting.',
       themeConfig: {
         ...themeOf('fr'),
         editLink: {
@@ -154,10 +156,10 @@ export default defineConfig({
   vite: {
     resolve: {
       alias: [
-        { find: /^@alk-innovations\/stripe-france\/tax$/, replacement: `${root}src/tax/index.ts` },
+        { find: /^@alk-innovations\/billing-fr\/tax$/, replacement: `${root}src/tax/index.ts` },
         // Not the whole entry point: hashing needs Node.js.
         {
-          find: /^@alk-innovations\/stripe-france\/reporting$/,
+          find: /^@alk-innovations\/billing-fr\/reporting$/,
           replacement: `${root}src/reporting/route.ts`,
         },
       ],

@@ -1,9 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  StripeFrance,
-  type StripeFranceClient,
-  type StripeFranceOptions,
-} from '../../src/index.ts';
+import { BillingFR, type BillingFROptions, type BillingFRStripeClient } from '../../src/index.ts';
 import {
   type ElectronicInvoicingProvider,
   InMemorySubmissionStore,
@@ -11,7 +7,7 @@ import {
   type StripeInvoiceDocument,
 } from '../../src/invoicing/index.ts';
 import type { ReportingProvider } from '../../src/reporting/index.ts';
-import { type DeterminedTaxDecision, resolveTax, type TaxCustomer } from '../../src/tax/index.ts';
+import { type DeterminedTaxDecision, resolveVat, type TaxCustomer } from '../../src/tax/index.ts';
 import { InMemoryWebhookInbox } from '../../src/webhooks/index.ts';
 import {
   at,
@@ -62,7 +58,7 @@ const stripe = {
   webhooks: {
     constructEvent: (payload: string) => JSON.parse(payload),
   },
-} as unknown as StripeFranceClient;
+} as unknown as BillingFRStripeClient;
 
 const provider = {
   name: 'fake',
@@ -95,8 +91,8 @@ beforeEach(() => {
 
 const seller = { country: 'FR', vatStatus: 'taxable' } as const;
 
-function connect(extra: Partial<StripeFranceOptions> = {}): StripeFrance {
-  return new StripeFrance({
+function connect(extra: Partial<BillingFROptions> = {}): BillingFR {
+  return new BillingFR({
     stripe,
     seller,
     tax: { managedBy: 'library' },
@@ -111,7 +107,7 @@ function connect(extra: Partial<StripeFranceOptions> = {}): StripeFrance {
 }
 
 function decide(customer: TaxCustomer): DeterminedTaxDecision {
-  const decision = resolveTax({
+  const decision = resolveVat({
     seller,
     customer,
     serviceType: 'saas',
@@ -136,7 +132,7 @@ const belgian = decide({
 });
 
 async function ready(
-  billing: StripeFrance,
+  billing: BillingFR,
   id: string,
   decision: DeterminedTaxDecision,
   extra: object = {},
@@ -331,6 +327,24 @@ describe('tax', () => {
     expect(billing.subscriptions).toBeDefined();
   });
 
+  it('reads the customer from Stripe', async () => {
+    const retrieve = vi.fn(async () => ({
+      id: 'cus_1',
+      address: { country: 'MC' },
+      tax_ids: { data: [] },
+    }));
+    const billing = new BillingFR({
+      stripe: { ...stripe, customers: { retrieve } } as unknown as BillingFRStripeClient,
+      seller: { country: 'FR', vatStatus: 'taxable' },
+      tax: { managedBy: 'stripe_tax' },
+    });
+
+    expect(await billing.customer('cus_1', { type: 'company' })).toMatchObject({
+      type: 'company',
+      address: { country: 'MC' },
+    });
+  });
+
   it('validates VAT numbers when asked to', async () => {
     const validate = vi.fn(async (vatNumber: string) => ({
       status: 'valid' as const,
@@ -368,7 +382,7 @@ describe('tax', () => {
 
 describe('configuration', () => {
   it('only needs what is used', () => {
-    const billing = new StripeFrance({ stripe, seller, tax: { managedBy: 'library' } });
+    const billing = new BillingFR({ stripe, seller, tax: { managedBy: 'library' } });
     const missing = (option: string) =>
       expect.objectContaining({ code: 'INVALID_CONFIGURATION', details: { option } });
     expect(() => billing.invoices).toThrow(missing('invoicing'));

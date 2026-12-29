@@ -13,7 +13,7 @@ The library tells three things apart:
 
 ## Errors
 
-The library throws only one class, `StripeFranceError`.
+The library throws only one class, `BillingFRError`.
 
 | Property | Meaning |
 |---|---|
@@ -24,10 +24,10 @@ The library throws only one class, `StripeFranceError`.
 | `cause` | The original error, when there is one. It may hold customer data: do not log it. |
 
 ```ts
-import { isStripeFranceError } from '@alk-innovations/stripe-france';
+import { isBillingFRError } from '@alk-innovations/billing-fr';
 
 export function describe(error: unknown) {
-  if (!isStripeFranceError(error)) throw error;
+  if (!isBillingFRError(error)) throw error;
   return { code: error.code, retry: error.retryable, details: error.details };
 }
 ```

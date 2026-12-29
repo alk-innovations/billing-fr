@@ -1,22 +1,29 @@
 <div align="center">
   <img src="docs/public/logo.svg" alt="" width="72" height="72">
-  <h1>stripe-france</h1>
-  <p><strong>French VAT and electronic invoicing for Stripe Billing.</strong></p>
+  <h1>Billing FR</h1>
+  <p><strong>Open-source TypeScript toolkit for French VAT, electronic invoicing and e-reporting.</strong></p>
   <p>
-    <a href="https://github.com/alk-innovations/stripe-france/actions/workflows/ci.yml"><img src="https://github.com/alk-innovations/stripe-france/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+    <a href="https://github.com/alk-innovations/billing-fr/actions/workflows/ci.yml"><img src="https://github.com/alk-innovations/billing-fr/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0f5c4a" alt="MIT license"></a>
   </p>
   <p>
-    <a href="https://alk-innovations.github.io/stripe-france/">Documentation</a> ·
-    <a href="https://alk-innovations.github.io/stripe-france/guide/quickstart">Quickstart</a> ·
-    <a href="https://alk-innovations.github.io/stripe-france/ai-integration/">AI agents</a> ·
+    <a href="https://alk-innovations.github.io/billing-fr/">Documentation</a> ·
+    <a href="https://alk-innovations.github.io/billing-fr/guide/quickstart">Quickstart</a> ·
+    <a href="https://alk-innovations.github.io/billing-fr/ai-integration/">AI agents</a> ·
     <a href="README.fr.md">Français</a>
   </p>
 </div>
 
-Stripe Tax does not calculate VAT for customers in Monaco or in the French overseas territories, and
-Stripe does not send the electronic invoices that France requires. This TypeScript library does both,
-next to the Stripe subscriptions you already have.
+Billing FR adds French rules to the billing you already have. It:
+
+- **decides the VAT** of a sale in France, Monaco, the overseas territories, the European Union and beyond,
+  and cites the official source;
+- **turns Stripe invoices into French electronic invoices**, checks them, and sends each one once;
+- **says what to report** to the tax administration, and when.
+
+Stripe Tax does not calculate VAT for customers in Monaco or in the French overseas territories, and Stripe
+does not send the electronic invoices that France requires. Billing FR does both, next to your existing
+Stripe subscriptions. The VAT engine also works without Stripe.
 
 > [!NOTE]
 > Independent project, maintained by the community. Not affiliated with, endorsed by, or maintained by
@@ -25,17 +32,19 @@ next to the Stripe subscriptions you already have.
 ## Install
 
 ```sh
-npm install @alk-innovations/stripe-france stripe
+npm install @alk-innovations/billing-fr
 ```
 
 The first version is being prepared and is **not on npm yet**.
 
 ## Decide the VAT of a sale
 
-```ts run
-import { resolveTax } from '@alk-innovations/stripe-france/tax';
+Without Stripe, an account or a database:
 
-const decision = resolveTax({
+```ts run
+import { resolveVat } from '@alk-innovations/billing-fr/tax';
+
+const decision = resolveVat({
   seller: { country: 'FR', vatStatus: 'taxable' },
   customer: { type: 'company', address: { country: 'FR', postalCode: '97110' } }, // Pointe-à-Pitre
   serviceType: 'saas',
@@ -48,21 +57,56 @@ if (decision.status === 'determined') {
 }
 ```
 
-`resolveTax` is a pure function: no account, no request. When a fact is missing, it says which one.
-It never falls back to 0% or 20%.
+`resolveVat` is a pure function: it makes no request. When a fact is missing, it says which one. It never
+falls back to 0% or 20%.
 
-With Stripe, the same decision corrects a subscription, then becomes an electronic invoice:
+## With Stripe
+
+`npm install stripe`, then correct the VAT of a subscription you already have:
 
 ```ts
-const plan = await billing.subscriptions.plan('sub_123', decision); // reads, changes nothing
-if (plan.status === 'change') await billing.subscriptions.apply(plan);
+import { StripeAdapter } from '@alk-innovations/billing-fr/stripe';
+import { resolveVat } from '@alk-innovations/billing-fr/tax';
+
+const adapter = new StripeAdapter({ stripe });
+
+const decision = resolveVat({
+  seller: { country: 'FR', vatStatus: 'taxable' },
+  customer: await adapter.customer('cus_123', { type: 'company' }), // reads the address and VAT number
+  serviceType: 'saas',
+  transactionDate: new Date(),
+});
+
+const plan = await adapter.subscriptions.plan('sub_123', decision); // reads, changes nothing
+if (plan.status === 'change') await adapter.subscriptions.apply(plan);
+```
+
+## With SUPER PDP
+
+The same decision turns a Stripe invoice into an electronic invoice, sent through an approved platform:
+
+```ts
+import { BillingFR } from '@alk-innovations/billing-fr';
+import { SuperPdpProvider } from '@alk-innovations/billing-fr/superpdp';
+
+const billing = new BillingFR({
+  stripe,
+  seller: { country: 'FR', vatStatus: 'taxable' },
+  tax: { managedBy: 'library' },
+  invoicing: {
+    seller, // what your invoices say about you
+    companySize: 'small',
+    provider: new SuperPdpProvider({ clientId, clientSecret, environment: 'sandbox' }),
+    store, // remembers what was sent, for example in PostgreSQL
+  },
+});
 
 const prepared = await billing.invoices.prepare('in_123', { decision }); // maps and checks
 if (prepared.status === 'ready') await billing.invoices.submit(prepared); // sends it once
 ```
 
-`billing` is [configured once](https://alk-innovations.github.io/stripe-france/stripe/configuration).
-You can also use each part alone.
+[Configure each part](https://alk-innovations.github.io/billing-fr/stripe/configuration), or use only the one
+you need.
 
 ## What it does
 
@@ -103,18 +147,31 @@ flowchart LR
 
 Customers can be companies, sole traders, associations and other non-profits, public bodies, consumers,
 and businesses that do not charge VAT. An association is never assumed to be a consumer.
-[See every case](https://alk-innovations.github.io/stripe-france/guide/supported-scenarios).
+[See every case](https://alk-innovations.github.io/billing-fr/guide/supported-scenarios).
+
+### When it asks for a person
+
+Some answers are not a rate, and `status` says so:
+
+| `status` | When |
+|---|---|
+| `missing_information` | The address is incomplete, a VAT number was not checked, or nobody said if an association charges VAT |
+| `manual_review` | The VAT number comes from another country than the address, evidence of location disagrees, or a regional rate of the Union may apply |
+| `unsupported` | Another kind of seller, goods, or a sale with a reduced rate |
+
+Three kinds of sales also need a person before they are reported, because no official text settles them:
+businesses in Monaco, public bodies, and consumers taxed in another member state.
 
 ## Requirements
 
 | | Supported |
 |---|---|
 | Node.js | 22, 24, 26 |
-| Stripe SDK | 18 to 23 |
+| Stripe SDK | 18 to 23, only for the Stripe part |
 | Modules | ESM and CommonJS |
 | TypeScript | Types included, no `any` in the public API |
 | Frameworks | Any. [Examples](examples/webhooks) for Node.js, Express, Fastify, NestJS and Next.js |
-| Runtime dependencies | None. `stripe` is a peer dependency |
+| Runtime dependencies | None. `stripe` is an optional peer dependency |
 
 ## Limits
 
@@ -126,14 +183,14 @@ and businesses that do not charge VAT. An association is never assumed to be a c
   published specifications.
 - Electronic invoices in euros only.
 
-[Read all the limitations](https://alk-innovations.github.io/stripe-france/guide/limitations).
+[Read all the limitations](https://alk-innovations.github.io/billing-fr/guide/limitations).
 
 This library is not tax advice. Every decision cites its source: have your accountant confirm your
 configuration.
 
 ## Contributing
 
-[Report a wrong tax decision](https://github.com/alk-innovations/stripe-france/issues/new?template=tax-rule.yml),
+[Report a wrong tax decision](https://github.com/alk-innovations/billing-fr/issues/new?template=tax-rule.yml),
 with an official source, or read the [contribution guide](CONTRIBUTING.md). Report vulnerabilities
 [privately](SECURITY.md).
 

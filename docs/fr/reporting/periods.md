@@ -14,7 +14,7 @@ Les périodes dépendent de votre régime de TVA.
 | `simplified` (*réel simplifié*) | Tous les mois | Tous les mois | Entre le 25 et le 30 du mois suivant |
 
 ```ts run
-import { reportingPeriod } from '@alk-innovations/stripe-france/reporting';
+import { reportingPeriod } from '@alk-innovations/billing-fr/reporting';
 
 console.log(
   reportingPeriod({ kind: 'transactions', vatRegime: 'monthly', date: '2027-09-14' }),

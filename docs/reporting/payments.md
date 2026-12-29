@@ -49,7 +49,7 @@ card or a direct debit: it could also be the day of the payout. Choose with your
 it:
 
 ```ts
-import type { StripePayment } from '@alk-innovations/stripe-france/invoicing';
+import type { StripePayment } from '@alk-innovations/billing-fr/invoicing';
 
 export async function withPayoutDate(payment: StripePayment, payoutDate: string) {
   await billing.invoices.reportPayment(prepared, { ...payment, date: payoutDate }, providerReference);
@@ -99,7 +99,7 @@ Report the opposite amount, then the right payment. Each one needs an identifier
 that was reported is never replaced.
 
 ```ts
-import type { StripePayment } from '@alk-innovations/stripe-france/invoicing';
+import type { StripePayment } from '@alk-innovations/billing-fr/invoicing';
 
 export async function replacePayment(reported: StripePayment, right: StripePayment) {
   const cancellation = {

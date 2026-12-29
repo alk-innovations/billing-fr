@@ -1,4 +1,4 @@
-import { isStripeFranceError, type StripeFrance } from '@alk-innovations/stripe-france';
+import { type BillingFR, isBillingFRError } from '@alk-innovations/billing-fr';
 
 /**
  * In `app/webhooks/stripe/route.ts`:
@@ -7,7 +7,7 @@ import { isStripeFranceError, type StripeFrance } from '@alk-innovations/stripe-
  * export const POST = createRouteHandler(billing);
  */
 export const createRouteHandler =
-  (billing: StripeFrance) =>
+  (billing: BillingFR) =>
   async (request: Request): Promise<Response> => {
     try {
       await billing.webhooks.receive({
@@ -16,7 +16,7 @@ export const createRouteHandler =
       });
       return new Response(null, { status: 200 });
     } catch (error) {
-      const isForged = isStripeFranceError(error) && error.code === 'WEBHOOK_SIGNATURE_INVALID';
+      const isForged = isBillingFRError(error) && error.code === 'WEBHOOK_SIGNATURE_INVALID';
       // With 500, Stripe delivers the event again later.
       return new Response(null, { status: isForged ? 400 : 500 });
     }

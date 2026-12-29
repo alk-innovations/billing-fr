@@ -8,8 +8,8 @@ description: D’où viennent les règles, comment elles changent, et comment si
 ## Ce que contient une règle
 
 Les règles sont des données, dans
-[`src/tax/rules`](https://github.com/alk-innovations/stripe-france/tree/main/src/tax/rules) et
-[`src/reporting/rules.ts`](https://github.com/alk-innovations/stripe-france/blob/main/src/reporting/rules.ts).
+[`src/tax/rules`](https://github.com/alk-innovations/billing-fr/tree/main/src/tax/rules) et
+[`src/reporting/rules.ts`](https://github.com/alk-innovations/billing-fr/blob/main/src/reporting/rules.ts).
 Chacune a :
 
 - un identifiant qui ne change jamais de sens, et une description ;
@@ -31,7 +31,7 @@ Chacune a :
 ## Signaler une décision fausse
 
 Ouvrez une
-[correction de règle fiscale](https://github.com/alk-innovations/stripe-france/issues/new/choose) avec :
+[correction de règle fiscale](https://github.com/alk-innovations/billing-fr/issues/new/choose) avec :
 
 - les données d’entrée, inventées ;
 - la décision reçue, et celle que vous attendiez ;

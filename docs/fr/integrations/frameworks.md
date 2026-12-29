@@ -9,7 +9,7 @@ La bibliothèque ne dépend d’aucun framework. Seul le point de réception des
 chaque framework a sa façon de donner le **corps brut** de la requête.
 
 Ces exemples sont testés dans le dépôt avec de vraies signatures. `billing` est votre instance de
-[`StripeFrance`](../stripe/configuration.md).
+[`BillingFR`](../stripe/configuration.md).
 
 ::: code-group
 

@@ -32,7 +32,7 @@ activity, even though they charge no VAT.
 the same for everyone:
 
 ```ts run
-import { classifyCustomer, resolveTax } from '@alk-innovations/stripe-france/tax';
+import { classifyCustomer, resolveVat } from '@alk-innovations/billing-fr/tax';
 
 console.log(classifyCustomer({ type: 'association' }));
 // { status: 'unknown' }
@@ -40,14 +40,14 @@ console.log(classifyCustomer({ type: 'association' }));
 const seller = { country: 'FR', vatStatus: 'taxable' } as const;
 const sale = { seller, serviceType: 'saas', transactionDate: '2026-12-29' } as const;
 
-const lyon = resolveTax({
+const lyon = resolveVat({
   ...sale,
   customer: { type: 'association', address: { country: 'FR', postalCode: '69001' } },
 });
 console.log(lyon.status);
 // determined
 
-const brussels = resolveTax({
+const brussels = resolveVat({
   ...sale,
   customer: { type: 'association', address: { country: 'BE' } },
 });
@@ -67,7 +67,7 @@ even if it charges none?"* Yes is `taxable`, no is `non_taxable`. The status als
 [electronic invoice](../invoicing/routing.md).
 
 ```ts
-import { toTaxCustomer } from '@alk-innovations/stripe-france/stripe';
+import { toTaxCustomer } from '@alk-innovations/billing-fr/stripe';
 
 export const association = toTaxCustomer(customer, {
   type: 'association',

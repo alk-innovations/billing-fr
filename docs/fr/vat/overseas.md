@@ -31,7 +31,7 @@ Les clients Stripe écrivent leur adresse de deux façons : avec le code du ter
 postal d’outre-mer. Les deux donnent le même résultat. Une adresse qui se contredit est refusée.
 
 ```ts run
-import { resolveTerritory } from '@alk-innovations/stripe-france/tax';
+import { resolveTerritory } from '@alk-innovations/billing-fr/tax';
 
 console.log(resolveTerritory({ country: 'RE' }));
 // { status: 'resolved', territory: { kind: 'french', code: 'RE' } }

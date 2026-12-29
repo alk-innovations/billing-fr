@@ -1,18 +1,26 @@
 <div align="center">
   <img src="docs/public/logo.svg" alt="" width="72" height="72">
-  <h1>stripe-france</h1>
-  <p><strong>TVA française et facturation électronique pour Stripe Billing.</strong></p>
+  <h1>Billing FR</h1>
+  <p><strong>Boîte à outils TypeScript open source pour la TVA française, la facturation électronique et l’e-reporting.</strong></p>
   <p>
-    <a href="https://alk-innovations.github.io/stripe-france/fr/">Documentation</a> ·
-    <a href="https://alk-innovations.github.io/stripe-france/fr/guide/quickstart">Démarrage rapide</a> ·
-    <a href="https://alk-innovations.github.io/stripe-france/fr/ai-integration/">Agents IA</a> ·
+    <a href="https://alk-innovations.github.io/billing-fr/fr/">Documentation</a> ·
+    <a href="https://alk-innovations.github.io/billing-fr/fr/guide/quickstart">Démarrage rapide</a> ·
+    <a href="https://alk-innovations.github.io/billing-fr/fr/ai-integration/">Agents IA</a> ·
     <a href="README.md">English</a>
   </p>
 </div>
 
-Stripe Tax ne calcule pas la TVA des clients situés à Monaco ou outre-mer, et Stripe n’envoie pas les
-factures électroniques que la France exige. Cette bibliothèque TypeScript fait les deux, à côté des
-abonnements Stripe que vous avez déjà.
+Billing FR ajoute les règles françaises à la facturation que vous avez déjà. La bibliothèque :
+
+- **décide la TVA** d’une vente en France, à Monaco, outre-mer, dans l’Union européenne et au-delà, et cite la
+  source officielle ;
+- **transforme les factures Stripe en factures électroniques françaises**, les contrôle, et envoie chacune une
+  seule fois ;
+- **indique ce qu’il faut déclarer** à l’administration fiscale, et quand.
+
+Stripe Tax ne calcule pas la TVA des clients situés à Monaco ou outre-mer, et Stripe n’envoie pas les factures
+électroniques que la France exige. Billing FR fait les deux, à côté de vos abonnements Stripe. Le calcul de la
+TVA fonctionne aussi sans Stripe.
 
 > [!NOTE]
 > Projet indépendant, maintenu par la communauté. Ni affilié, ni approuvé, ni maintenu par Stripe ou par
@@ -21,17 +29,19 @@ abonnements Stripe que vous avez déjà.
 ## Installer
 
 ```sh
-npm install @alk-innovations/stripe-france stripe
+npm install @alk-innovations/billing-fr
 ```
 
 La première version est en préparation : elle n’est **pas encore sur npm**.
 
 ## Décider la TVA d’une vente
 
-```ts run
-import { resolveTax } from '@alk-innovations/stripe-france/tax';
+Sans Stripe, sans compte et sans base de données :
 
-const decision = resolveTax({
+```ts run
+import { resolveVat } from '@alk-innovations/billing-fr/tax';
+
+const decision = resolveVat({
   seller: { country: 'FR', vatStatus: 'taxable' },
   customer: { type: 'company', address: { country: 'FR', postalCode: '97110' } }, // Pointe-à-Pitre
   serviceType: 'saas',
@@ -44,21 +54,56 @@ if (decision.status === 'determined') {
 }
 ```
 
-`resolveTax` est une fonction pure : ni compte, ni requête. S’il manque une information, elle dit
-laquelle. Elle ne se rabat jamais sur 0 % ou 20 %.
+`resolveVat` est une fonction pure : elle ne fait aucune requête. S’il manque une information, elle dit
+laquelle. Elle ne se rabat jamais sur 0 % ou 20 %.
 
-Avec Stripe, la même décision corrige un abonnement, puis devient une facture électronique :
+## Avec Stripe
+
+`npm install stripe`, puis corrigez la TVA d’un abonnement existant :
 
 ```ts
-const plan = await billing.subscriptions.plan('sub_123', decision); // reads, changes nothing
-if (plan.status === 'change') await billing.subscriptions.apply(plan);
+import { StripeAdapter } from '@alk-innovations/billing-fr/stripe';
+import { resolveVat } from '@alk-innovations/billing-fr/tax';
+
+const adapter = new StripeAdapter({ stripe });
+
+const decision = resolveVat({
+  seller: { country: 'FR', vatStatus: 'taxable' },
+  customer: await adapter.customer('cus_123', { type: 'company' }), // reads the address and VAT number
+  serviceType: 'saas',
+  transactionDate: new Date(),
+});
+
+const plan = await adapter.subscriptions.plan('sub_123', decision); // reads, changes nothing
+if (plan.status === 'change') await adapter.subscriptions.apply(plan);
+```
+
+## Avec SUPER PDP
+
+La même décision transforme une facture Stripe en facture électronique, envoyée par une plateforme agréée :
+
+```ts
+import { BillingFR } from '@alk-innovations/billing-fr';
+import { SuperPdpProvider } from '@alk-innovations/billing-fr/superpdp';
+
+const billing = new BillingFR({
+  stripe,
+  seller: { country: 'FR', vatStatus: 'taxable' },
+  tax: { managedBy: 'library' },
+  invoicing: {
+    seller, // what your invoices say about you
+    companySize: 'small',
+    provider: new SuperPdpProvider({ clientId, clientSecret, environment: 'sandbox' }),
+    store, // remembers what was sent, for example in PostgreSQL
+  },
+});
 
 const prepared = await billing.invoices.prepare('in_123', { decision }); // maps and checks
 if (prepared.status === 'ready') await billing.invoices.submit(prepared); // sends it once
 ```
 
-`billing` se [configure une fois](https://alk-innovations.github.io/stripe-france/fr/stripe/configuration).
-Chaque partie peut aussi s’utiliser seule.
+[Configurez chaque partie](https://alk-innovations.github.io/billing-fr/fr/stripe/configuration), ou n’utilisez que
+celle dont vous avez besoin.
 
 ## Ce qu’elle fait
 
@@ -100,18 +145,31 @@ flowchart LR
 Les clients peuvent être des sociétés, des entrepreneurs individuels, des associations, des organismes
 publics, des particuliers et des entreprises en franchise de TVA. Une association n’est jamais prise
 d’office pour un particulier.
-[Voir tous les cas](https://alk-innovations.github.io/stripe-france/fr/guide/supported-scenarios).
+[Voir tous les cas](https://alk-innovations.github.io/billing-fr/fr/guide/supported-scenarios).
+
+### Quand il faut une personne
+
+Certaines réponses ne sont pas un taux, et `status` le dit :
+
+| `status` | Quand |
+|---|---|
+| `missing_information` | L’adresse est incomplète, un numéro de TVA n’a pas été vérifié, ou personne n’a dit si une association facture la TVA |
+| `manual_review` | Le numéro de TVA vient d’un autre pays que l’adresse, les indices de localisation se contredisent, ou un taux régional de l’Union peut s’appliquer |
+| `unsupported` | Un autre type de vendeur, des biens, ou une vente à taux réduit |
+
+Trois sortes de ventes demandent aussi une personne avant d’être déclarées, car aucun texte officiel ne tranche :
+les entreprises à Monaco, les organismes publics, et les particuliers taxés dans un autre État membre.
 
 ## Prérequis
 
 | | Pris en charge |
 |---|---|
 | Node.js | 22, 24, 26 |
-| SDK Stripe | 18 à 23 |
+| SDK Stripe | 18 à 23, pour la partie Stripe seulement |
 | Modules | ESM et CommonJS |
 | TypeScript | Types inclus, aucun `any` dans l’API publique |
 | Frameworks | Tous. [Exemples](examples/webhooks) pour Node.js, Express, Fastify, NestJS et Next.js |
-| Dépendances | Aucune. `stripe` est une peer dependency |
+| Dépendances | Aucune. `stripe` est une peer dependency facultative |
 
 ## Limites
 
@@ -123,14 +181,14 @@ d’office pour un particulier.
   spécifications publiées.
 - Factures électroniques en euros uniquement.
 
-[Lire toutes les limites](https://alk-innovations.github.io/stripe-france/fr/guide/limitations).
+[Lire toutes les limites](https://alk-innovations.github.io/billing-fr/fr/guide/limitations).
 
 Cette bibliothèque ne donne pas de conseil fiscal. Chaque décision cite sa source : faites confirmer
 votre configuration par votre expert-comptable.
 
 ## Contribuer
 
-[Signalez une décision de TVA erronée](https://github.com/alk-innovations/stripe-france/issues/new?template=tax-rule.yml),
+[Signalez une décision de TVA erronée](https://github.com/alk-innovations/billing-fr/issues/new?template=tax-rule.yml),
 avec un texte officiel, ou lisez le [guide de contribution](CONTRIBUTING.md) (en anglais). Signalez les
 failles de sécurité [en privé](SECURITY.md).
 

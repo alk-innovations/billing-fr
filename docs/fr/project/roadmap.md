@@ -6,7 +6,7 @@ description: Ce qui vient ensuite, et ce qui doit être vrai avant la version 1.
 # Feuille de route
 
 Pas de dates : c’est un petit projet. Dites-nous ce qui compte pour vous dans les
-[discussions](https://github.com/alk-innovations/stripe-france/discussions).
+[discussions](https://github.com/alk-innovations/billing-fr/discussions).
 
 ## Avant la 1.0
 

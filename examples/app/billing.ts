@@ -1,10 +1,10 @@
-import { StripeFrance } from '@alk-innovations/stripe-france';
+import { BillingFR } from '@alk-innovations/billing-fr';
 import {
   PostgresSubmissionStore,
   PostgresWebhookInbox,
-} from '@alk-innovations/stripe-france/postgres';
-import { SuperPdpProvider } from '@alk-innovations/stripe-france/superpdp';
-import { ViesVatNumberValidator } from '@alk-innovations/stripe-france/tax';
+} from '@alk-innovations/billing-fr/postgres';
+import { SuperPdpProvider } from '@alk-innovations/billing-fr/superpdp';
+import { ViesVatNumberValidator } from '@alk-innovations/billing-fr/tax';
 import type { Pool } from 'pg';
 import type Stripe from 'stripe';
 
@@ -16,8 +16,8 @@ export interface Settings {
 }
 
 /** The only place that knows the seller. Replace every value with yours. */
-export function createBilling(stripe: Stripe, pool: Pool, settings: Settings): StripeFrance {
-  return new StripeFrance({
+export function createBilling(stripe: Stripe, pool: Pool, settings: Settings): BillingFR {
+  return new BillingFR({
     stripe,
     seller: { country: 'FR', vatStatus: 'taxable' },
     tax: { managedBy: 'library', vatNumberValidator: new ViesVatNumberValidator() },

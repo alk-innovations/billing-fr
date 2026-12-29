@@ -10,7 +10,7 @@ the cost of a monorepo, several versions to align and several releases.
 
 ## Decision
 
-Publish one package, `@alk-innovations/stripe-france`, with one entry point per capability: `/tax`,
+Publish one package, `@alk-innovations/billing-fr`, with one entry point per capability: `/tax`,
 `/stripe`, `/invoicing`, `/reporting`, `/webhooks`, `/postgres` and `/superpdp`. The main entry point
 adds a facade that wires them together.
 
@@ -25,5 +25,5 @@ CommonJS.
 - One version, one changelog and one release for everything.
 - A second provider adds an entry point. A provider that needs a runtime dependency would justify a
   package of its own.
-- An application that loads both builds gets two copies of `StripeFranceError`. `isStripeFranceError`
+- An application that loads both builds gets two copies of `BillingFRError`. `isBillingFRError`
   works across them, `instanceof` does not.

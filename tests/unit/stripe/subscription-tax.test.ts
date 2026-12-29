@@ -5,11 +5,11 @@ import {
   SubscriptionTax,
   taxManagementOf,
 } from '../../../src/stripe/index.ts';
-import { resolveTax, type TaxDecision } from '../../../src/tax/index.ts';
+import { resolveVat, type TaxDecision } from '../../../src/tax/index.ts';
 import { FakeStripe, item, manualRate } from '../../support/fake-stripe.ts';
 
 const decide = (country: string, postalCode?: string): TaxDecision =>
-  resolveTax({
+  resolveVat({
     seller: { country: 'FR', vatStatus: 'taxable' },
     customer: { type: 'company', address: { country, postalCode } },
     serviceType: 'saas',
@@ -265,7 +265,7 @@ describe('SubscriptionTax', () => {
 
   it('refuses a plan whose rule has ended', async () => {
     const { stripe, subscriptions } = setup();
-    const decision = resolveTax({
+    const decision = resolveVat({
       seller: { country: 'FR', vatStatus: 'taxable', overseasConsumerRate: 'metropolitan' },
       customer: { type: 'individual', address: { country: 'RE' } },
       serviceType: 'saas',

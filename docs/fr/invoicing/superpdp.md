@@ -21,7 +21,7 @@ factures, avec son validateur public. Essayez vos propres cas avant la productio
 3. Passez-les au fournisseur.
 
 ```ts
-import { SuperPdpProvider } from '@alk-innovations/stripe-france/superpdp';
+import { SuperPdpProvider } from '@alk-innovations/billing-fr/superpdp';
 
 export const superPdp = new SuperPdpProvider({
   clientId: process.env.SUPERPDP_CLIENT_ID ?? '',
@@ -50,7 +50,7 @@ L’API ne répond que depuis l’Union européenne : choisissez la région de 
 4. Lisez ses événements jusqu’à `deposited`.
 5. Faites de même avec un avoir, une entreprise à l’étranger, un particulier et un paiement.
 
-[Dites-nous](https://github.com/alk-innovations/stripe-france/issues) ce que vous trouvez, sans aucune
+[Dites-nous](https://github.com/alk-innovations/billing-fr/issues) ce que vous trouvez, sans aucune
 donnée réelle.
 
 ## Ce qui est couvert

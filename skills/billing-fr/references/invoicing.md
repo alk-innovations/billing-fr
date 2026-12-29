@@ -14,13 +14,13 @@ adapter, and it is **experimental**: it follows the published API and was never 
 ## Configure
 
 ```ts
-import { StripeFrance } from '@alk-innovations/stripe-france';
-import type { InvoiceSeller } from '@alk-innovations/stripe-france/invoicing';
-import { PostgresSubmissionStore } from '@alk-innovations/stripe-france/postgres';
-import { SuperPdpProvider } from '@alk-innovations/stripe-france/superpdp';
+import { BillingFR } from '@alk-innovations/billing-fr';
+import type { InvoiceSeller } from '@alk-innovations/billing-fr/invoicing';
+import { PostgresSubmissionStore } from '@alk-innovations/billing-fr/postgres';
+import { SuperPdpProvider } from '@alk-innovations/billing-fr/superpdp';
 
 export function createBilling(seller: InvoiceSeller) {
-  return new StripeFrance({
+  return new BillingFR({
     stripe,
     seller: { country: 'FR', vatStatus: 'taxable' },
     tax: { managedBy: 'library' }, // 'stripe_tax' if Stripe Tax calculates the VAT
@@ -77,7 +77,7 @@ export async function send(stripeId: string) {
 Consumers and customers abroad are reported to the administration. Payments are reported when VAT is due
 on receipts: pass `reportPayment` the `prepared` stored above, never a new one. The application keeps the
 records and calls the library on time: periods, deadlines and
-corrections are in <https://alk-innovations.github.io/stripe-france/reporting/periods.md>.
+corrections are in <https://alk-innovations.github.io/billing-fr/reporting/periods.md>.
 
 Complete application, with its database and its tests:
-<https://github.com/alk-innovations/stripe-france/tree/main/examples/app>.
+<https://github.com/alk-innovations/billing-fr/tree/main/examples/app>.

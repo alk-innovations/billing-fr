@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { backoffDelay } from '../../../src/core/backoff.ts';
-import { StripeFranceError } from '../../../src/core/errors.ts';
+import { BillingFRError } from '../../../src/core/errors.ts';
 import {
   InMemoryWebhookInbox,
   processWebhookInbox,
@@ -49,7 +49,7 @@ describe('processWebhookInbox', () => {
         handlers: {
           'invoice.finalized': async (event) => {
             if (event.objectId === 'in_bad') {
-              throw new StripeFranceError('PROVIDER_UNAVAILABLE', 'down');
+              throw new BillingFRError('PROVIDER_UNAVAILABLE', 'down');
             }
           },
         },

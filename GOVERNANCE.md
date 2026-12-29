@@ -1,6 +1,6 @@
 # Governance
 
-stripe-france is maintained by [ALK Innovations](https://github.com/alk-innovations), which has
+Billing FR is maintained by [ALK Innovations](https://github.com/alk-innovations), which has
 write access and publishes releases. Current maintainers are listed in
 [CODEOWNERS](.github/CODEOWNERS).
 
