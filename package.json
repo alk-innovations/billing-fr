@@ -30,6 +30,16 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
     "./tax": {
       "import": {
         "types": "./dist/tax.d.mts",
@@ -60,14 +70,14 @@
         "default": "./dist/invoicing.cjs"
       }
     },
-    "./superpdp": {
+    "./reporting": {
       "import": {
-        "types": "./dist/superpdp.d.mts",
-        "default": "./dist/superpdp.mjs"
+        "types": "./dist/reporting.d.mts",
+        "default": "./dist/reporting.mjs"
       },
       "require": {
-        "types": "./dist/superpdp.d.cts",
-        "default": "./dist/superpdp.cjs"
+        "types": "./dist/reporting.d.cts",
+        "default": "./dist/reporting.cjs"
       }
     },
     "./webhooks": {
@@ -88,6 +98,16 @@
       "require": {
         "types": "./dist/postgres.d.cts",
         "default": "./dist/postgres.cjs"
+      }
+    },
+    "./superpdp": {
+      "import": {
+        "types": "./dist/superpdp.d.mts",
+        "default": "./dist/superpdp.mjs"
+      },
+      "require": {
+        "types": "./dist/superpdp.d.cts",
+        "default": "./dist/superpdp.cjs"
       }
     },
     "./package.json": "./package.json"

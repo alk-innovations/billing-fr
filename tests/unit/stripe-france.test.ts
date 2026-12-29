@@ -1,0 +1,382 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  StripeFrance,
+  type StripeFranceClient,
+  type StripeFranceOptions,
+} from '../../src/index.ts';
+import {
+  type ElectronicInvoicingProvider,
+  InMemorySubmissionStore,
+  type StripeCreditNoteDocument,
+  type StripeInvoiceDocument,
+} from '../../src/invoicing/index.ts';
+import type { ReportingProvider } from '../../src/reporting/index.ts';
+import { type DeterminedTaxDecision, resolveTax, type TaxCustomer } from '../../src/tax/index.ts';
+import { InMemoryWebhookInbox } from '../../src/webhooks/index.ts';
+import {
+  at,
+  creditNoteDocument,
+  invoiceDocument,
+  options,
+  taxRate,
+} from '../support/stripe-documents.ts';
+
+async function* iterate<Item>(items: readonly Item[]) {
+  yield* items;
+}
+
+let documents: { invoice: StripeInvoiceDocument; creditNote: StripeCreditNoteDocument };
+const requestOptions: unknown[] = [];
+const stripe = {
+  invoices: {
+    retrieve: async (_id: string, _params: unknown, request: unknown) => {
+      requestOptions.push(request);
+      return documents.invoice.invoice;
+    },
+    listLineItems: () => iterate(documents.invoice.lines),
+  },
+  creditNotes: {
+    retrieve: async () => documents.creditNote.creditNote,
+    listLineItems: () => iterate(documents.creditNote.lines),
+  },
+  taxRates: {
+    retrieve: async (id: string) =>
+      [...documents.invoice.taxRates, ...documents.creditNote.taxRates].find(
+        (rate) => rate.id === id,
+      ),
+    list: () => iterate([]),
+    create: async (params: object) => ({ id: 'txr_new', active: true, ...params }),
+  },
+  invoicePayments: {
+    list: () =>
+      iterate([
+        {
+          id: 'inpay_1',
+          amount_paid: 2400,
+          status_transitions: { paid_at: at('2026-12-30') },
+          payment: { payment_intent: 'pi_1' },
+        },
+      ]),
+  },
+  refunds: { list: () => iterate([]) },
+  webhooks: {
+    constructEvent: (payload: string) => JSON.parse(payload),
+  },
+} as unknown as StripeFranceClient;
+
+const provider = {
+  name: 'fake',
+  environment: 'sandbox',
+  submitInvoice: vi.fn<ElectronicInvoicingProvider['submitInvoice']>(),
+  findInvoice: vi.fn<ElectronicInvoicingProvider['findInvoice']>(),
+  reportInvoicePayment: vi.fn<ElectronicInvoicingProvider['reportInvoicePayment']>(),
+  findInvoicePayment: vi.fn<ElectronicInvoicingProvider['findInvoicePayment']>(),
+  getInvoiceEvents: vi.fn<ElectronicInvoicingProvider['getInvoiceEvents']>(),
+  listInvoiceEvents: vi.fn<ElectronicInvoicingProvider['listInvoiceEvents']>(),
+  lookupCompany: vi.fn<ElectronicInvoicingProvider['lookupCompany']>(),
+  reportTransactions: vi.fn<ReportingProvider['reportTransactions']>(),
+  reportPayments: vi.fn<ReportingProvider['reportPayments']>(),
+} satisfies ElectronicInvoicingProvider & ReportingProvider;
+
+const address = { scheme: '0225', value: '200000008' };
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  requestOptions.length = 0;
+  documents = { invoice: invoiceDocument(), creditNote: creditNoteDocument() };
+  provider.submitInvoice.mockResolvedValue({ providerReference: '7' });
+  provider.reportInvoicePayment.mockResolvedValue({ providerReference: '90' });
+  provider.lookupCompany.mockResolvedValue({
+    status: 'reachable',
+    addresses: [address],
+    defaultAddress: address,
+  });
+});
+
+const seller = { country: 'FR', vatStatus: 'taxable' } as const;
+
+function connect(extra: Partial<StripeFranceOptions> = {}): StripeFrance {
+  return new StripeFrance({
+    stripe,
+    seller,
+    tax: { managedBy: 'library' },
+    invoicing: {
+      seller: options.seller,
+      companySize: 'small',
+      provider,
+      store: new InMemorySubmissionStore(),
+    },
+    ...extra,
+  });
+}
+
+function decide(customer: TaxCustomer): DeterminedTaxDecision {
+  const decision = resolveTax({
+    seller,
+    customer,
+    serviceType: 'saas',
+    transactionDate: '2026-12-29',
+  });
+  if (decision.status !== 'determined') throw new Error(decision.message);
+  return decision;
+}
+
+const business = decide({ type: 'company', address: { country: 'FR', postalCode: '69001' } });
+const consumer = decide({ type: 'individual', address: { country: 'FR', postalCode: '69001' } });
+const belgian = decide({
+  type: 'company',
+  address: { country: 'BE' },
+  vatNumber: 'BE0123456749',
+  vatNumberValidation: {
+    status: 'valid',
+    vatNumber: 'BE0123456749',
+    checkedAt: '2026-12-29T09:00:00Z',
+    source: 'vies',
+  },
+});
+
+async function ready(
+  billing: StripeFrance,
+  id: string,
+  decision: DeterminedTaxDecision,
+  extra: object = {},
+) {
+  const prepared = await billing.invoices.prepare(id, { ...extra, decision });
+  if (prepared.status !== 'ready') throw new Error(JSON.stringify(prepared, null, 2));
+  return prepared;
+}
+
+describe('invoices', () => {
+  it('sends an invoice to a French business, and reports its payment', async () => {
+    const billing = connect();
+    const prepared = await ready(billing, 'in_1', business);
+    expect(prepared.route).toMatchObject({ channel: 'electronic_invoice', scope: 'B2B' });
+    expect(provider.lookupCompany).toHaveBeenCalledExactlyOnceWith('200000008');
+
+    expect(await billing.invoices.submit(prepared, { dryRun: true })).toEqual({ status: 'ready' });
+    expect(provider.submitInvoice).not.toHaveBeenCalled();
+    const sent = await billing.invoices.submit(prepared);
+    expect(sent).toEqual({ status: 'submitted', providerReference: '7', sentNow: true });
+
+    const [payment] = await billing.invoices.payments('in_1');
+    if (!payment) return expect.unreachable();
+    await expect(billing.invoices.reportPayment(prepared, payment)).rejects.toMatchObject({
+      code: 'INVALID_ARGUMENT',
+    });
+    expect(await billing.invoices.reportPayment(prepared, payment, '7')).toEqual({
+      status: 'submitted',
+      providerReference: '90',
+      sentNow: true,
+    });
+    expect(provider.reportInvoicePayment.mock.lastCall?.[1]).toMatchObject({
+      date: '2026-12-30',
+      breakdown: [{ rate: '20', amount: 2400 }],
+    });
+  });
+
+  it('finds the electronic address of the customer in the directory', async () => {
+    const { invoices } = connect();
+    const prepare = (extra: object = {}) =>
+      invoices.prepare('in_1', { ...extra, decision: business });
+    const special = { scheme: '0225', value: '200000008_COMPTA' };
+    expect(await prepare({ buyer: { electronicAddress: special } })).toMatchObject({
+      invoice: { buyer: { electronicAddress: special } },
+    });
+    provider.lookupCompany.mockResolvedValue({ status: 'no_platform' });
+    expect(await prepare()).toMatchObject({
+      status: 'ready',
+      invoice: { buyer: { electronicAddress: address } },
+    });
+    // Several addresses, and none is general: the customer has to say which one.
+    provider.lookupCompany.mockResolvedValue({
+      status: 'reachable',
+      addresses: [special, { scheme: '0225', value: '200000008_ACHATS' }],
+      defaultAddress: null,
+    });
+    expect(await prepare()).toMatchObject({
+      status: 'invalid',
+      issues: [{ code: 'ELECTRONIC_ADDRESS_REQUIRED', path: 'buyer.electronicAddress' }],
+    });
+    provider.lookupCompany.mockResolvedValue({ status: 'absent' });
+    expect(await prepare()).toMatchObject({ status: 'ready', route: { channel: 'daily_totals' } });
+  });
+
+  it('only reports the amounts of a sale to a consumer', async () => {
+    const billing = connect();
+    const prepared = await ready(billing, 'in_1', consumer);
+    expect(provider.lookupCompany).not.toHaveBeenCalled();
+    expect(await billing.invoices.submit(prepared, { dryRun: true })).toEqual({ status: 'ready' });
+    expect(provider.reportTransactions).not.toHaveBeenCalled();
+    expect(await billing.invoices.submit(prepared)).toEqual({ status: 'reported' });
+    const payment = { id: 'inpay_1', date: '2026-12-30', amount: 2400 };
+    expect(await billing.invoices.reportPayment(prepared, payment)).toEqual({ status: 'reported' });
+    expect(provider.submitInvoice).not.toHaveBeenCalled();
+    const reported = JSON.stringify([
+      provider.reportTransactions.mock.calls,
+      provider.reportPayments.mock.calls,
+    ]);
+    expect(reported).toContain('own:test:inpay_1');
+    expect(reported).not.toMatch(/Cliente|Lyon|69001|200000008/);
+  });
+
+  it('sends the invoice of a business abroad to the platform, without its payments', async () => {
+    documents.invoice = invoiceDocument([{ amount: 2000, rate: taxRate(0) }], {
+      customer_address: {
+        line1: '1 rue du Modèle',
+        line2: null,
+        postal_code: '1000',
+        city: 'Bruxelles',
+        country: 'BE',
+      },
+      customer_tax_ids: [{ type: 'eu_vat', value: 'BE0123456749' }],
+    });
+    const billing = connect();
+    const prepared = await ready(billing, 'in_1', belgian);
+    expect(prepared.route).toMatchObject({ channel: 'invoice_data', scope: 'B2BINT' });
+    expect(await billing.invoices.submit(prepared)).toMatchObject({ status: 'submitted' });
+    const payment = { id: 'inpay_1', date: '2026-12-30', amount: 2000 };
+    expect(await billing.invoices.reportPayment(prepared, payment, '7')).toEqual({
+      status: 'not_required',
+    });
+  });
+
+  it('reads credit notes too', async () => {
+    const prepared = await ready(connect(), 'cn_1', consumer);
+    expect(prepared.invoice).toMatchObject({ kind: 'credit_note', number: 'EXEMPLE-0042-CN-01' });
+  });
+
+  it('works on a connected account', async () => {
+    await ready(connect({ stripeAccount: 'acct_1' }), 'in_1', consumer);
+    expect(requestOptions).toEqual([{ stripeAccount: 'acct_1' }]);
+  });
+
+  it('says what is missing', async () => {
+    documents.invoice = invoiceDocument(undefined, { customer_tax_ids: [] });
+    const billing = connect();
+    const noSiren = await billing.invoices.prepare('in_1', { decision: business });
+    expect(noSiren).toMatchObject({ status: 'invalid', route: { status: 'missing_information' } });
+    if (noSiren.status !== 'invalid') return expect.unreachable();
+    expect(noSiren.issues.map(({ path }) => path)).toContain('buyer.siren');
+    expect(provider.lookupCompany).not.toHaveBeenCalled();
+
+    const townHall = { decision: business, customer: { type: 'public_body' } } as const;
+    expect(await billing.invoices.prepare('in_1', townHall)).toMatchObject({
+      status: 'undetermined',
+      route: { status: 'manual_review', reasonCode: 'PUBLIC_BODY' },
+    });
+
+    // Stripe charged 20%, and the decision says that no VAT is due.
+    expect(await billing.invoices.prepare('in_1', { decision: belgian })).toMatchObject({
+      status: 'invalid',
+      route: { status: 'determined' },
+    });
+  });
+
+  it('passes corrections to the submitter', async () => {
+    const billing = connect();
+    const prepared = await ready(billing, 'in_1', business);
+    await billing.invoices.submit(prepared);
+    provider.getInvoiceEvents.mockResolvedValue([]);
+    await expect(billing.invoices.reopen(prepared.invoice, '7')).rejects.toMatchObject({
+      code: 'INVALID_ARGUMENT',
+    });
+  });
+
+  it('says when the platform cannot report amounts', async () => {
+    const { reportTransactions: _, reportPayments: __, ...limited } = provider;
+    const billing = connect({
+      invoicing: {
+        seller: options.seller,
+        companySize: 'small',
+        provider: limited,
+        store: new InMemorySubmissionStore(),
+      },
+    });
+    const prepared = await ready(billing, 'in_1', consumer);
+    await expect(billing.invoices.submit(prepared, { dryRun: true })).rejects.toMatchObject({
+      code: 'PROVIDER_CAPABILITY_UNSUPPORTED',
+    });
+  });
+});
+
+describe('tax', () => {
+  const input = {
+    customer: { type: 'company', address: { country: 'GP' } },
+    serviceType: 'saas',
+    transactionDate: '2026-12-29',
+  } as const;
+
+  it('decides, and writes tax rates', async () => {
+    const taxRateName = vi.fn(() => 'TVA');
+    const billing = connect({ taxRateName });
+    const decision = await billing.tax.resolve(input);
+    if (decision.status !== 'determined') return expect.unreachable();
+    expect(await billing.taxRates.ensure(decision, 'exclusive')).toMatchObject({ percentage: 8.5 });
+    expect(taxRateName).toHaveBeenCalledOnce();
+    expect(billing.subscriptions).toBeDefined();
+  });
+
+  it('validates VAT numbers when asked to', async () => {
+    const validate = vi.fn(async (vatNumber: string) => ({
+      status: 'valid' as const,
+      vatNumber,
+      checkedAt: '2026-12-29T09:00:00Z',
+      source: 'fake',
+    }));
+    const billing = connect({ tax: { managedBy: 'library', vatNumberValidator: { validate } } });
+    const customer = {
+      type: 'company',
+      address: { country: 'BE' },
+      vatNumber: 'BE0123456749',
+    } as const;
+    expect(await billing.tax.resolve({ ...input, customer })).toMatchObject({
+      treatment: 'reverse_charge',
+    });
+    expect(validate).toHaveBeenCalledOnce();
+  });
+
+  it('writes no tax rate when Stripe Tax is in charge', async () => {
+    const billing = connect({ tax: { managedBy: 'stripe_tax' } });
+    const refused = expect.objectContaining({ code: 'INCOMPATIBLE_TAX_CONFIGURATION' });
+    expect(() => billing.taxRates).toThrow(refused);
+    expect(() => billing.subscriptions).toThrow(refused);
+    expect(await billing.tax.resolve(input)).toMatchObject({ rate: 8.5 });
+  });
+
+  it('uses another tax engine', async () => {
+    const resolve = vi.fn(async () => business);
+    const billing = connect({ tax: { managedBy: 'external', decider: { resolve } } });
+    expect(await billing.tax.resolve(input)).toBe(business);
+    expect(billing.taxRates).toBeDefined();
+  });
+});
+
+describe('configuration', () => {
+  it('only needs what is used', () => {
+    const billing = new StripeFrance({ stripe, seller, tax: { managedBy: 'library' } });
+    const missing = (option: string) =>
+      expect.objectContaining({ code: 'INVALID_CONFIGURATION', details: { option } });
+    expect(() => billing.invoices).toThrow(missing('invoicing'));
+    expect(() => billing.webhooks).toThrow(missing('webhooks'));
+  });
+
+  it('receives and processes webhooks', async () => {
+    const inbox = new InMemoryWebhookInbox();
+    const billing = connect({ webhooks: { secret: 'whsec_test', inbox, expectedMode: 'test' } });
+    const event = {
+      id: 'evt_1',
+      type: 'invoice.finalized',
+      created: at('2026-12-29'),
+      livemode: false,
+      data: { object: { id: 'in_1', object: 'invoice' } },
+    };
+    const request = { payload: JSON.stringify(event), signature: 't=1,v1=x' };
+    expect(await billing.webhooks.receive(request)).toMatchObject({ status: 'stored' });
+    expect(await billing.webhooks.receive(request)).toMatchObject({ status: 'duplicate' });
+    const handler = vi.fn(async () => undefined);
+    expect(
+      await billing.webhooks.process({ handlers: { 'invoice.finalized': handler } }),
+    ).toMatchObject({ processed: 1 });
+    expect(handler).toHaveBeenCalledOnce();
+  });
+});
