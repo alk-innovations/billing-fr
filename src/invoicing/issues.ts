@@ -74,6 +74,11 @@ export const ISSUES = {
     'The due date is before the issue date.',
     'Check the effective date of the invoice.',
   ],
+  SIREN_REQUIRED: [
+    'error',
+    'The SIREN is missing. It identifies a French business on the invoice and in the directory.',
+    'Ask the customer, or look it up on https://annuaire-entreprises.data.gouv.fr.',
+  ],
   SIREN_INVALID: [
     'error',
     'Expected a SIREN of nine digits with a valid checksum.',

@@ -18,12 +18,8 @@ const normalized = (vatNumber: string) => parseVatNumber(vatNumber)?.normalized 
 
 /** Reads Stripe's own check of a VAT number. */
 function stripeValidation(taxId: StripeTaxIdLike): VatNumberValidation {
-  // The time the status was read: Stripe does not say when it checked the number.
-  const common = {
-    vatNumber: taxId.value,
-    checkedAt: new Date().toISOString(),
-    source: 'stripe',
-  };
+  // Stripe does not say when it checked the number.
+  const common = { vatNumber: taxId.value, checkedAt: null, source: 'stripe' };
   switch (taxId.verification?.status) {
     case 'verified':
       return { ...common, status: 'valid' };

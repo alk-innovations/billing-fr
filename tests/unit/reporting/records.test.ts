@@ -248,6 +248,7 @@ describe('loadStripePayments', () => {
       invoicePayments: {
         list: (...args) => {
           requests.push(args);
+          if (args[0].payment) return iterate([]);
           return iterate([
             paid('inpay_2', '2027-09-05', 1400, { charge: 'ch_1' }),
             paid('inpay_1', '2027-09-01', 1000, { payment_intent: { id: 'pi_1' } }),
@@ -280,6 +281,38 @@ describe('loadStripePayments', () => {
       [{ invoice: 'in_1', status: 'paid', limit: 100 }, account],
       [{ charge: 'ch_1', limit: 100 }, account],
       [{ payment_intent: 'pi_1', limit: 100 }, account],
+      [
+        {
+          payment: { type: 'payment_intent', payment_intent: 'pi_1' },
+          status: 'paid',
+          limit: 100,
+        },
+        account,
+      ],
+    ]);
+  });
+
+  it('counts the refund of a payment of several invoices once', async () => {
+    const intent = { payment_intent: 'pi_1' };
+    const all = {
+      in_1: paid('inpay_9', '2027-09-01', 1000, intent),
+      in_2: paid('inpay_1', '2027-09-02', 2000, intent),
+      in_3: paid('inpay_2', '2027-09-02', 3000, intent),
+    };
+    const stripe: StripePaymentsClient = {
+      invoicePayments: {
+        list: ({ invoice }) =>
+          iterate(invoice ? [all[invoice as keyof typeof all]] : Object.values(all)),
+      },
+      refunds: {
+        list: () =>
+          iterate([{ id: 're_1', amount: 500, created: at('2027-09-03'), status: 'succeeded' }]),
+      },
+    };
+    const refunds = async (invoiceId: string) =>
+      (await loadStripePayments(stripe, invoiceId)).filter(({ type }) => type === 'refund').length;
+    expect([await refunds('in_1'), await refunds('in_2'), await refunds('in_3')]).toEqual([
+      1, 0, 0,
     ]);
   });
 });

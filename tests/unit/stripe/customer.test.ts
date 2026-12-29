@@ -85,7 +85,8 @@ describe('toTaxCustomer', () => {
     expect(toTaxCustomer(withStatus('verified')).vatNumberValidation).toBeUndefined();
     const read = (status: string | null) =>
       toTaxCustomer(withStatus(status), { useStripeVerification: true }).vatNumberValidation;
-    expect(read('verified')).toMatchObject({ status: 'valid', source: 'stripe' });
+    // Stripe does not say when it checked: no date is made up.
+    expect(read('verified')).toMatchObject({ status: 'valid', source: 'stripe', checkedAt: null });
     expect(read('unverified')).toMatchObject({ status: 'invalid' });
     for (const status of ['pending', 'unavailable', null]) {
       expect(read(status)).toMatchObject({ status: 'unavailable' });

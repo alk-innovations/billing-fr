@@ -381,10 +381,12 @@ describe('VAT that is not charged', () => {
     expect(wrong.issues[0]?.path).toBe('lines[0].vat');
     const charged = map(invoiceDocument([{ amount: 2000 }]), { taxDecision: decide('US') });
     expect(codes(charged)).toEqual(['VAT_DIFFERS_FROM_DECISION']);
-    const notCharged = invoiceDocument([{ amount: 2000, rate: null }]);
-    expect(codes(map(notCharged, { taxDecision: decide('FR') }))).toEqual([
-      'VAT_TREATMENT_UNKNOWN',
-    ]);
+    for (const line of [{ rate: null }, { rate: ZERO }, { rate: ZERO, reason: 'not_collecting' }]) {
+      const notCharged = invoiceDocument([{ amount: 2000, ...line }]);
+      expect(codes(map(notCharged, { taxDecision: decide('FR') }))).toEqual([
+        'VAT_DIFFERS_FROM_DECISION',
+      ]);
+    }
     const right = invoiceDocument([{ amount: 2000, rate: taxRate(8.5) }]);
     expect(map(right, { taxDecision: guadeloupe }).status).toBe('valid');
   });

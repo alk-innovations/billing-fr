@@ -37,8 +37,10 @@ function checkParty(
   const { siren, siret, vatNumber, electronicAddress } = party;
   if (!party.name.trim()) report('REQUIRED', `${path}.name`);
   if (!party.address.country) report('REQUIRED', `${path}.address.country`);
-  if (siren ? !/^\d{9}$/.test(siren) : isB2B) report('SIREN_INVALID', `${path}.siren`);
-  else if (siren && !isValidSiren(siren)) {
+  if (!siren) {
+    if (isB2B) report('SIREN_REQUIRED', `${path}.siren`);
+  } else if (!/^\d{9}$/.test(siren)) report('SIREN_INVALID', `${path}.siren`);
+  else if (!isValidSiren(siren)) {
     report(livemode ? 'SIREN_INVALID' : 'TEST_IDENTIFIER', `${path}.siren`);
   }
   if (siret && !(/^\d{14}$/.test(siret) && siret.slice(0, 9) === siren)) {
