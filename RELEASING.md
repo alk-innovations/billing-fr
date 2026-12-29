@@ -7,7 +7,17 @@ For maintainers. A release needs no command: merging the release pull request pu
 1. Merge pull requests as usual. [Release Please](https://github.com/googleapis/release-please) keeps a
    pull request `chore: release x.y.z` up to date, with the version and the changelog.
 2. Read the changelog. For each change of tax rule, it must give the source, the effective date and what
-   users have to do. Edit the pull requests it comes from, not the changelog.
+   users have to do. To correct an entry, add this to the description of the merged pull request it comes
+   from, then run the last run of **Release** again:
+
+   ```txt
+   BEGIN_COMMIT_OVERRIDE
+   fix(tax): correct the rate of Malta
+
+   BREAKING CHANGE: what changes, from which date, the source, and what to do.
+   END_COMMIT_OVERRIDE
+   ```
+
 3. Merge. [`release.yml`](.github/workflows/release.yml) then creates the tag and the GitHub release, runs
    every check again, builds one tarball, tests it, publishes that same file to npm with its provenance, and
    tests what npm serves.
@@ -28,7 +38,8 @@ The rest is the same.
 | `feat!`, `fix!` or a `BREAKING CHANGE:` footer | Minor, with a section of its own in the changelog |
 
 Version 1.0 waits for the conditions of the [roadmap](docs/project/roadmap.md). Then a breaking change is a
-major version: remove `bump-minor-pre-major` from `release-please-config.json`.
+major version: remove `bump-minor-pre-major` from `release-please-config.json`. Decide then how a change of tax rule
+is announced: its `BREAKING CHANGE:` paragraph would make each one a major version.
 
 ## When publication fails
 
@@ -69,10 +80,10 @@ to 5 on the same day: npm drops a trusted publisher that has not published withi
      --file release.yml --env npm --allow-publish
    ```
 
-5. Merge the first release pull request.
+5. Check that the first release pull request removes "not on npm yet" from both READMEs, because npm will show
+   them. Then merge it.
 6. When it is on npm, open the settings of the package, then **Publishing access**, and choose **Require
    two-factor authentication and disallow tokens**. Trusted publishing still works.
-7. Remove "not on npm yet" from both READMEs.
 
 | Setting | Value |
 |---|---|

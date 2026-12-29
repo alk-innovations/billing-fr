@@ -12,7 +12,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: docs-${{ github.event_name }}
+  # One deployment at a time, and the last one wins. The weekly check waits for nobody.
+  group: ${{ github.event_name == 'schedule' && 'sources' || 'pages' }}
   cancel-in-progress: false
 
 jobs:

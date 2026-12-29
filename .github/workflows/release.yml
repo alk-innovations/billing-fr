@@ -100,7 +100,7 @@ jobs:
     name: Publish to npm
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     environment:
       name: npm
       url: https://www.npmjs.com/package/@alk-innovations/billing-fr
@@ -127,7 +127,7 @@ jobs:
     name: Install from npm
     needs: publish
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -138,5 +138,9 @@ jobs:
       - name: Test the package that npm serves
         run: |
           version=$(node -p 'require("./package.json").version')
-          npm pack "@alk-innovations/billing-fr@$version" --pack-destination "$RUNNER_TEMP"
+          # npm may still give an old list of versions for a few minutes.
+          for _ in {1..20}; do
+            npm pack "@alk-innovations/billing-fr@$version" --prefer-online --pack-destination "$RUNNER_TEMP" && break
+            sleep 30
+          done
           node scripts/test-package.ts "$RUNNER_TEMP/alk-innovations-billing-fr-$version.tgz"

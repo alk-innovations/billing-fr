@@ -21,19 +21,31 @@ const manifest = JSON.parse(
 const id = `${manifest.name}@${manifest.version}`;
 const integrity = `sha512-${createHash('sha512').update(readFileSync(tarball)).digest('base64')}`;
 
-/** Integrity of the version on npm, or `null` when it is certain that it is not there. */
-async function published(): Promise<string | null> {
-  const url = `https://registry.npmjs.org/${encodeURIComponent(manifest.name)}`;
-  const response = await fetch(url, {
-    signal: AbortSignal.timeout(20_000),
-    headers: { 'cache-control': 'no-cache' },
-  });
+const registry = `https://registry.npmjs.org/${encodeURIComponent(manifest.name)}`;
+
+/** Reads the registry. `null` when it is certain that there is nothing at this address. */
+async function read<Answer>(url: string): Promise<Answer | null> {
+  const response = await fetch(url, { signal: AbortSignal.timeout(20_000) });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`npm answered ${response.status}. Try again later.`);
-  const { versions } = (await response.json()) as {
-    versions: Record<string, { dist: { integrity: string } }>;
-  };
-  return versions[manifest.version]?.dist.integrity ?? null;
+  return (await response.json()) as Answer;
+}
+
+type Version = { dist: { integrity: string } };
+
+/** Waits until npm serves the version. Errors and old answers mean that nothing is known yet. */
+async function waitUntilPublished(minutes: number): Promise<string | null> {
+  for (let attempt = 0; attempt < minutes * 4; attempt += 1) {
+    if (attempt > 0) await wait(15_000);
+    try {
+      // Not the address of the first check: npm caches its answers for five minutes.
+      const version = await read<Version>(`${registry}/${manifest.version}`);
+      if (version) return version.dist.integrity;
+    } catch (error) {
+      console.warn(`Not known yet: ${error instanceof Error ? error.message : error}`);
+    }
+  }
+  return null;
 }
 
 function assertSame(found: string): void {
@@ -43,7 +55,8 @@ function assertSame(found: string): void {
 
 if (manifest.version === '0.0.0') throw new Error('Release Please has not set a version yet.');
 
-const existing = await published();
+const all = await read<{ versions: Record<string, Version> }>(registry);
+const existing = all?.versions[manifest.version]?.dist.integrity;
 if (existing) {
   assertSame(existing);
   console.log(`${id} is already on npm, with the same content.`);
@@ -54,15 +67,14 @@ if (existing) {
     stdio: 'inherit',
   });
   // Even when npm fails, the version may be there: only the registry knows.
-  for (let attempt = 1; ; attempt += 1) {
-    const found = await published();
-    if (found) {
-      assertSame(found);
-      break;
-    }
-    if (status !== 0) throw new Error(`npm publish failed with status ${status}.`);
-    if (attempt === 20) throw new Error(`npm accepted ${id} and does not serve it yet.`);
-    await wait(15_000);
+  const found = await waitUntilPublished(status === 0 ? 10 : 6);
+  if (!found) {
+    throw new Error(
+      status === 0
+        ? `npm accepted ${id} and does not serve it yet.`
+        : `npm publish failed with status ${status}, and ${id} is not on npm.`,
+    );
   }
+  assertSame(found);
   console.log(`${id} is on npm, with the content that was tested.`);
 }

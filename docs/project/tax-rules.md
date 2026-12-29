@@ -46,8 +46,14 @@ Open a
 4. Change `TAX_RULES_VERSION` to the day of the change.
 5. Add tests for the last day of the old rule and the first day of the new one. Never change the
    expected result of a past date, unless it was wrong: then say so in the pull request.
-6. Use the commit type `feat(tax)` for a new rule or `fix(tax)` for a correction. Give the source, the
-   date and the effect on users in the description. It becomes the release note.
+6. Use the commit type `feat(tax)` for a new rule or `fix(tax)` for a correction.
+7. End the description of the pull request with one paragraph for the users. The changelog shows it, and
+   nothing else of the description:
+
+   ```txt
+   BREAKING CHANGE: who gets which answer instead of which one, from which date. Source: its address.
+   What to do: for example, review the subscriptions of these customers.
+   ```
 
 A new rate of a member state follows the same steps, in `rates.ts`.
 

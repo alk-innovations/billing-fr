@@ -23,7 +23,11 @@ for (const url of urls) {
     if (response.status === 404 || response.status === 410) gone.push(`${response.status} ${url}`);
     else if (!response.ok) unreadable.push(`${response.status} ${url}`);
   } catch (error) {
-    unreadable.push(`${error instanceof Error ? error.name : 'Error'} ${url}`);
+    // `fetch` hides the reason of a network error in its cause.
+    const { name, cause } = error as Error & { cause?: { code?: string } };
+    const reason = cause?.code ?? name;
+    // The site itself no longer exists.
+    (reason === 'ENOTFOUND' ? gone : unreadable).push(`${reason} ${url}`);
   }
 }
 
@@ -31,6 +35,10 @@ for (const url of urls) {
 if (unreadable.length > 0) console.warn(`Not checked:\n${unreadable.join('\n')}\n`);
 if (gone.length > 0) {
   console.error(`Gone:\n${gone.join('\n')}`);
+  process.exit(1);
+}
+if (unreadable.length === urls.size) {
+  console.error('No source answers: this machine has no working network.');
   process.exit(1);
 }
 console.log(`${urls.size - unreadable.length} of ${urls.size} sources answer.`);
