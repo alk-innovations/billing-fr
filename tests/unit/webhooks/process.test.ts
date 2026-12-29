@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { backoffDelay } from '../../../src/core/backoff.ts';
 import { StripeFranceError } from '../../../src/core/errors.ts';
 import {
@@ -10,6 +10,10 @@ import { stripeEvent } from '../../support/stripe-events.ts';
 
 const reference = (type = 'invoice.finalized', id = 'in_1') =>
   toEventReference(stripeEvent(type, { object: 'invoice', id }));
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('processWebhookInbox', () => {
   it('runs handlers, oldest event first, and ignores types without a handler', async () => {
@@ -31,8 +35,8 @@ describe('processWebhookInbox', () => {
   });
 
   it('retries later, then gives up, without blocking the other events', async () => {
-    let now = Date.now();
-    const inbox = new InMemoryWebhookInbox({ now: () => now });
+    vi.useFakeTimers();
+    const inbox = new InMemoryWebhookInbox();
     const [bad, good] = [reference('invoice.finalized', 'in_bad'), reference()];
     await inbox.store(bad);
     await inbox.store(good);
@@ -53,9 +57,9 @@ describe('processWebhookInbox', () => {
 
     expect(await run()).toEqual({ claimed: 2, processed: 1, retried: 1, abandoned: 0 });
     expect(await run()).toMatchObject({ claimed: 0 });
-    now += 24 * 3_600_000;
+    vi.advanceTimersByTime(24 * 3_600_000);
     expect(await run()).toEqual({ claimed: 1, processed: 0, retried: 0, abandoned: 1 });
-    now += 24 * 3_600_000;
+    vi.advanceTimersByTime(24 * 3_600_000);
     expect(await run()).toMatchObject({ claimed: 0 });
     expect(inbox.inspect(bad.key)).toEqual({
       status: 'failed',
@@ -84,6 +88,50 @@ describe('processWebhookInbox', () => {
       },
     });
     expect(inbox.inspect(event.key)?.errorCode).toBe('HANDLER_FAILED');
+  });
+
+  it('gives up on an event that keeps killing its worker', async () => {
+    let now = 0;
+    const inbox = new InMemoryWebhookInbox({ now: () => now });
+    const event = reference();
+    await inbox.store(event);
+    for (let crash = 0; crash < 3; crash += 1) {
+      await inbox.claim({ limit: 1, leaseSeconds: 60 });
+      now += 61_000;
+    }
+    const handler = vi.fn();
+    const onFailure = vi.fn();
+    const result = await processWebhookInbox({
+      inbox,
+      maxAttempts: 3,
+      handlers: { 'invoice.finalized': handler },
+      onFailure,
+    });
+    expect(handler).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ claimed: 1, abandoned: 1 });
+    expect(inbox.inspect(event.key)).toMatchObject({
+      status: 'failed',
+      errorCode: 'ATTEMPTS_EXHAUSTED',
+    });
+    expect(onFailure).toHaveBeenCalledOnce();
+  });
+
+  it('keeps going when the failure callback throws', async () => {
+    const inbox = new InMemoryWebhookInbox();
+    await inbox.store(reference());
+    await inbox.store(reference());
+    const result = await processWebhookInbox({
+      inbox,
+      handlers: {
+        'invoice.finalized': async () => {
+          throw new Error('handler');
+        },
+      },
+      onFailure: () => {
+        throw new Error('logger');
+      },
+    });
+    expect(result).toMatchObject({ claimed: 2, retried: 2 });
   });
 
   it('hands an event to another worker once its lease has expired, and ignores the first one', async () => {

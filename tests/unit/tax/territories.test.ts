@@ -35,8 +35,16 @@ describe('resolveTerritory', () => {
     ['06000', 'FR'],
     ['20000', 'FR-20R'],
     ['20600', 'FR-20R'],
-    ['97700', 'BL'],
-    ['97800', 'MF'],
+    // CEDEX codes, checked against the French business register.
+    ['97744', 'RE'],
+    ['97829', 'RE'],
+    ['97899', 'RE'],
+    ['97016', 'BL'],
+    ['97098', 'BL'],
+    ['97061', 'MF'],
+    ['97079', 'MF'],
+    ['97198', 'GP'],
+    ['F-75001', 'FR'],
   ])('reads FR %s as %s', (postalCode, expected) => {
     expect(codeOf('FR', postalCode)).toBe(expected);
   });
@@ -79,6 +87,12 @@ describe('resolveTerritory', () => {
     ['FR', '96000'],
     ['FR', '99000'],
     ['FR', '98100'],
+    // INSEE codes of Saint-Barthélemy and Saint-Martin, not postal codes.
+    ['FR', '97700'],
+    ['FR', '97800'],
+    ['ES', 'xx'],
+    ['FI', '2210'],
+    ['DE', '1011'],
     ['FR', 'SW1A 1AA'],
     ['RE', '9740'],
   ])('refuses %s with the postal code %s', (country, postalCode) => {
@@ -88,8 +102,9 @@ describe('resolveTerritory', () => {
     });
   });
 
-  it('refuses something that is not an ISO country code', () => {
-    expect(resolveTerritory({ country: 'France' })).toEqual({
+  // UK and EL would otherwise pass for countries outside the EU, where no VAT is due.
+  it.each(['France', 'EL', 'UK', 'EU', 'ZZ', '??'])('refuses the country code %s', (country) => {
+    expect(resolveTerritory({ country, postalCode: '10431' })).toEqual({
       status: 'invalid',
       field: 'country',
     });
@@ -101,6 +116,8 @@ describe('resolveTerritory', () => {
     ['ES', '51001', 'ES-CE'],
     ['ES', '52001', 'ES-ML'],
     ['FI', '22100', 'AX'],
+    ['FI', 'AX-22100', 'AX'],
+    ['ES', 'E-35001', 'ES-CN'],
     ['AX', '22100', 'AX'],
     ['DE', '78266', 'DE-BUSINGEN'],
     ['DE', '27498', 'DE-HELIGOLAND'],
@@ -121,6 +138,9 @@ describe('resolveTerritory', () => {
     ['BE', '1000'],
     ['BE', undefined],
     ['GR', '10431'],
+    // Shared by mainland towns, so not proof of Livigno or Campione d'Italia.
+    ['IT', '23030'],
+    ['IT', '22060'],
   ])('reads %s %s as the member state', (country, postalCode) => {
     expect(resolveTerritory({ country, postalCode })).toEqual({
       status: 'resolved',
@@ -135,7 +155,7 @@ describe('resolveTerritory', () => {
     });
   });
 
-  it.each(['US', 'CH', 'GB', 'IM', 'NO', 'SM'])('reads %s as outside the EU', (country) => {
+  it.each(['US', 'CH', 'GB', 'IM', 'NO', 'SM', 'XK'])('reads %s as outside the EU', (country) => {
     expect(resolveTerritory({ country })).toEqual({
       status: 'resolved',
       territory: { kind: 'non_eu', code: country },

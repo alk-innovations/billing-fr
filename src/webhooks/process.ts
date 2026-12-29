@@ -4,23 +4,32 @@ import { type StripeEventReference, toEventReference } from './event-reference.t
 import type { ClaimedEvent, WebhookInbox } from './inbox.ts';
 import { type VerifyStripeWebhookOptions, verifyStripeWebhook } from './verify.ts';
 
-/** Result of {@link receiveStripeWebhook}. */
-export interface ReceivedWebhook {
-  /** `duplicate` means the event was already recorded. Answer HTTP 200 in both cases. */
-  readonly status: 'stored' | 'duplicate';
-  readonly event: StripeEventReference;
-}
+/** Result of {@link receiveStripeWebhook}. Answer HTTP 200 in every case. */
+export type ReceivedWebhook =
+  /** `duplicate` means the event was already recorded. */
+  | { readonly status: 'stored' | 'duplicate'; readonly event: StripeEventReference }
+  /** The event is genuine, but comes from the other mode or from an account you do not accept. */
+  | { readonly status: 'ignored'; readonly reason: 'mode' | 'account' };
 
 /**
  * Verifies a webhook and records it in the inbox, without processing it.
  *
- * Answer HTTP 200 only after it resolves. If it rejects because the database is down, answer
- * HTTP 500: Stripe will deliver the event again.
+ * Answer HTTP 200 only after it resolves. If it rejects with `WEBHOOK_SIGNATURE_INVALID`, answer
+ * HTTP 400. If it rejects because the database is down, answer HTTP 500: Stripe will deliver the
+ * event again.
  */
 export async function receiveStripeWebhook(
   options: VerifyStripeWebhookOptions & { readonly inbox: WebhookInbox },
 ): Promise<ReceivedWebhook> {
-  const event = toEventReference(verifyStripeWebhook(options));
+  let event: StripeEventReference;
+  try {
+    event = toEventReference(verifyStripeWebhook(options));
+  } catch (error) {
+    const code = isStripeFranceError(error) ? error.code : undefined;
+    if (code === 'WEBHOOK_MODE_MISMATCH') return { status: 'ignored', reason: 'mode' };
+    if (code === 'WEBHOOK_ACCOUNT_MISMATCH') return { status: 'ignored', reason: 'account' };
+    throw error;
+  }
   return { status: await options.inbox.store(event), event };
 }
 
@@ -58,10 +67,10 @@ export type WebhookHandlers = { readonly [Type in StripeEventType]?: WebhookHand
 export interface ProcessWebhookInboxOptions {
   readonly inbox: WebhookInbox;
   readonly handlers: WebhookHandlers;
-  /** Events claimed at once. Defaults to 10. */
+  /** Maximum number of events processed by this call. Defaults to 10. */
   readonly batchSize?: number;
   /**
-   * How long a worker owns an event. It must exceed the longest batch, otherwise another worker
+   * How long a worker owns an event. It must exceed the longest handler, otherwise another worker
    * takes the event over while it is still being processed. Defaults to 300 seconds.
    */
   readonly leaseSeconds?: number;
@@ -69,7 +78,10 @@ export interface ProcessWebhookInboxOptions {
   readonly maxAttempts?: number;
   /** Delay between attempts. Defaults to 30 seconds, doubling up to 6 hours. */
   readonly backoff?: BackoffOptions;
-  /** Called for each failure. Log the code and the event key, not the error itself. */
+  /**
+   * Called for each failure. Log the code and the event key, not the error itself. What it throws
+   * is ignored.
+   */
   readonly onFailure?: (failure: {
     readonly event: StripeEventReference;
     readonly attempt: number;
@@ -89,7 +101,7 @@ export interface ProcessWebhookInboxResult {
 }
 
 /**
- * Processes one batch of the inbox. Call it from a background worker or a scheduled job, never
+ * Processes the events that are due, up to `batchSize`. Call it from a background worker or a scheduled job, never
  * from the webhook request itself.
  *
  * Delivery is at least once: a worker can crash after its handler succeeded and before the event
@@ -100,24 +112,16 @@ export async function processWebhookInbox(
 ): Promise<ProcessWebhookInboxResult> {
   const { inbox, handlers, maxAttempts = 10 } = options;
   const backoff = options.backoff ?? { baseMs: 30_000, maxMs: 6 * 3_600_000 };
-  const claimed = await inbox.claim({
-    limit: options.batchSize ?? 10,
-    leaseSeconds: options.leaseSeconds ?? 300,
-  });
-  const result = { claimed: claimed.length, processed: 0, retried: 0, abandoned: 0 };
+  const result = { claimed: 0, processed: 0, retried: 0, abandoned: 0 };
 
-  const handle = async (item: ClaimedEvent): Promise<void> => {
-    const handler = handlers[item.event.type];
+  const fail = async (item: ClaimedEvent, errorCode: string, error: unknown): Promise<void> => {
+    const willRetry = item.attempt < maxAttempts;
+    await inbox.fail(item, {
+      errorCode,
+      retryAt: willRetry ? new Date(Date.now() + backoffDelay(item.attempt, backoff)) : null,
+    });
+    result[willRetry ? 'retried' : 'abandoned'] += 1;
     try {
-      await handler?.(item.event);
-    } catch (error) {
-      const willRetry = item.attempt < maxAttempts;
-      const errorCode = isStripeFranceError(error) ? error.code : 'HANDLER_FAILED';
-      await inbox.fail(item, {
-        errorCode,
-        retryAt: willRetry ? new Date(Date.now() + backoffDelay(item.attempt, backoff)) : null,
-      });
-      result[willRetry ? 'retried' : 'abandoned'] += 1;
       options.onFailure?.({
         event: item.event,
         attempt: item.attempt,
@@ -125,13 +129,30 @@ export async function processWebhookInbox(
         willRetry,
         error,
       });
-      return;
+    } catch {
+      // A logging problem must not stop the other events.
+    }
+  };
+
+  // One at a time, so that a lease only covers the event being processed, and a crash only costs
+  // an attempt to the event that caused it. Parallelism comes from running several workers.
+  for (let count = 0; count < (options.batchSize ?? 10); count += 1) {
+    const [item] = await inbox.claim({ limit: 1, leaseSeconds: options.leaseSeconds ?? 300 });
+    if (!item) break;
+    result.claimed += 1;
+    // Earlier attempts ended without an outcome: the event probably kills its worker.
+    if (item.attempt > maxAttempts) {
+      await fail(item, 'ATTEMPTS_EXHAUSTED', undefined);
+      continue;
+    }
+    try {
+      await handlers[item.event.type]?.(item.event);
+    } catch (error) {
+      await fail(item, isStripeFranceError(error) ? error.code : 'HANDLER_FAILED', error);
+      continue;
     }
     await inbox.complete(item);
     result.processed += 1;
-  };
-
-  // One at a time: parallelism comes from running several workers.
-  for (const item of claimed) await handle(item);
+  }
   return result;
 }

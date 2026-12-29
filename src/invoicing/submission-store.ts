@@ -8,10 +8,17 @@ import { randomUUID } from 'node:crypto';
  * - `submitted`: the provider already has it.
  * - `uncertain`: an earlier attempt may or may not have reached the provider. This caller owns the
  *   reconciliation, and must ask the provider before sending anything.
- * - `conflict`: the same key was used for a document with another content.
+ *   `contentChanged` tells that the content differs from the one that may have been sent. If the
+ *   provider has nothing, finish with `not_sent` and begin again.
+ * - `conflict`: another content was already submitted, or is being sent, under the same key.
  */
 export type SubmissionStart =
-  | { readonly status: 'started' | 'uncertain'; readonly leaseToken: string }
+  | { readonly status: 'started'; readonly leaseToken: string }
+  | {
+      readonly status: 'uncertain';
+      readonly leaseToken: string;
+      readonly contentChanged: boolean;
+    }
   | { readonly status: 'in_progress' | 'conflict' }
   | { readonly status: 'submitted'; readonly providerReference: string };
 
@@ -86,15 +93,16 @@ export class InMemorySubmissionStore implements SubmissionStore {
       });
       return { status: 'started', leaseToken };
     }
-    if (entry.contentHash !== options.contentHash) return { status: 'conflict' };
-    if (entry.status === 'submitted' && entry.providerReference !== null) {
-      return { status: 'submitted', providerReference: entry.providerReference };
+    const contentChanged = entry.contentHash !== options.contentHash;
+    if (entry.status === 'submitted' || entry.leaseExpiresAt > this.#now()) {
+      if (contentChanged) return { status: 'conflict' };
+      return entry.status === 'submitted'
+        ? { status: 'submitted', providerReference: String(entry.providerReference) }
+        : { status: 'in_progress' };
     }
-    if (entry.status === 'sending' && entry.leaseExpiresAt > this.#now()) {
-      return { status: 'in_progress' };
-    }
+    // The hash stays the one of the content that may have been sent.
     Object.assign(entry, { status: 'sending', leaseToken, leaseExpiresAt });
-    return { status: 'uncertain', leaseToken };
+    return { status: 'uncertain', leaseToken, contentChanged };
   }
 
   async finish(options: {
@@ -105,6 +113,7 @@ export class InMemorySubmissionStore implements SubmissionStore {
     const entry = this.#entries.get(options.key);
     if (entry?.status !== 'sending' || entry.leaseToken !== options.leaseToken) return;
     entry.status = options.outcome.status;
+    entry.leaseExpiresAt = this.#now();
     entry.providerReference =
       options.outcome.status === 'submitted' ? options.outcome.providerReference : null;
   }

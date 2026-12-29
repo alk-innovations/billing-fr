@@ -110,9 +110,6 @@ export type TerritoryResolution =
       readonly postalCodeTerritory: string;
     };
 
-const POSTAL_CODES_OF_SAINT_BARTHELEMY = new Set(['97133']);
-const POSTAL_CODES_OF_SAINT_MARTIN = new Set(['97150']);
-
 const FRENCH_PREFIXES: Readonly<Record<string, FrenchTerritoryCode | 'MC'>> = {
   '971': 'GP',
   '972': 'MQ',
@@ -120,8 +117,10 @@ const FRENCH_PREFIXES: Readonly<Record<string, FrenchTerritoryCode | 'MC'>> = {
   '974': 'RE',
   '975': 'PM',
   '976': 'YT',
-  '977': 'BL',
-  '978': 'MF',
+  // CEDEX codes of Réunion, such as 97744 and 97829. 977 and 978 are also the INSEE codes of
+  // Saint-Barthélemy and Saint-Martin, but not their postal codes.
+  '977': 'RE',
+  '978': 'RE',
   '980': 'MC',
   '984': 'TF',
   '986': 'WF',
@@ -131,13 +130,27 @@ const FRENCH_PREFIXES: Readonly<Record<string, FrenchTerritoryCode | 'MC'>> = {
 
 function territoryOfFrenchPostalCode(postalCode: string): FrenchTerritoryCode | 'MC' | undefined {
   if (!/^\d{5}$/.test(postalCode)) return undefined;
-  if (POSTAL_CODES_OF_SAINT_BARTHELEMY.has(postalCode)) return 'BL';
-  if (POSTAL_CODES_OF_SAINT_MARTIN.has(postalCode)) return 'MF';
+  // Their own code, then their CEDEX codes, as found in the French business register.
+  if (/^(97133|97016|9709\d)$/.test(postalCode)) return 'BL';
+  if (/^(97150|970[5-8]\d)$/.test(postalCode)) return 'MF';
+  // An INSEE code typed instead of a postal code: it could mean an island or Réunion.
+  if (postalCode === '97700' || postalCode === '97800') return undefined;
   const overseas = FRENCH_PREFIXES[postalCode.slice(0, 3)];
   if (overseas) return overseas;
   const department = Number(postalCode.slice(0, 2));
   if (department === 20) return 'FR-20R';
   return department >= 1 && department <= 95 ? 'FR' : undefined;
+}
+
+/**
+ * Removes spaces and the country prefix some people write before a postal code: `AX-22100`,
+ * `F-75001`, `E 35001`.
+ */
+export function normalizePostalCode(postalCode: string | null | undefined): string | undefined {
+  return postalCode
+    ?.toUpperCase()
+    .replace(/\s/g, '')
+    .replace(/^[A-Z]{1,3}-?(?=\d)/, '');
 }
 
 const EU_SPECIAL_POSTAL_CODES: ReadonlyArray<
@@ -149,10 +162,27 @@ const EU_SPECIAL_POSTAL_CODES: ReadonlyArray<
   ['FI', /^22\d{3}$/, 'AX'],
   ['DE', /^78266$/, 'DE-BUSINGEN'],
   ['DE', /^27498$/, 'DE-HELIGOLAND'],
-  ['IT', /^(23041|23030)$/, 'IT-LIVIGNO'],
-  ['IT', /^(22061|22060)$/, 'IT-CAMPIONE'],
+  // 23030 and 22060, used until these two towns got a code of their own, cover mainland towns too.
+  ['IT', /^23041$/, 'IT-LIVIGNO'],
+  ['IT', /^22061$/, 'IT-CAMPIONE'],
   ['GR', /^6308[67]$/, 'GR-ATHOS'],
 ];
+
+// ISO 3166-1, plus XK, which Stripe uses for Kosovo. An unknown code must never be read as "outside
+// the EU, so no VAT": `UK` and `EL` are common mistakes for `GB` and `GR`.
+const COUNTRY_CODES = new Set(
+  (
+    'AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ ' +
+    'BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM ' +
+    'DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS ' +
+    'GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN ' +
+    'KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ ' +
+    'MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM ' +
+    'PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV ' +
+    'SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI ' +
+    'VN VU WF WS YE YT ZA ZM ZW XK'
+  ).split(' '),
+);
 
 function isFrenchTerritoryCode(code: string): code is Exclude<FrenchTerritoryCode, 'FR-20R'> {
   return code !== 'FR-20R' && Object.hasOwn(FRENCH_TERRITORIES, code);
@@ -181,9 +211,9 @@ function frenchOrMonaco(code: FrenchTerritoryCode | 'MC'): Territory {
  */
 export function resolveTerritory(address: TaxAddress): TerritoryResolution {
   const country = address.country?.trim().toUpperCase();
-  const postalCode = address.postalCode?.replace(/\s/g, '');
+  const postalCode = normalizePostalCode(address.postalCode);
   if (!country) return { status: 'incomplete', missing: 'country' };
-  if (!/^[A-Z]{2}$/.test(country)) return { status: 'invalid', field: 'country' };
+  if (!COUNTRY_CODES.has(country)) return { status: 'invalid', field: 'country' };
 
   if (country === 'FR') {
     if (!postalCode) return { status: 'incomplete', missing: 'postalCode' };
@@ -213,6 +243,9 @@ export function resolveTerritory(address: TaxAddress): TerritoryResolution {
     // Without a postal code, Madrid cannot be told from the Canary Islands.
     if (candidates.length > 0 && !postalCode)
       return { status: 'incomplete', missing: 'postalCode' };
+    // Every member state in the table writes postal codes with five digits.
+    if (candidates.length > 0 && postalCode && !/^\d{5}$/.test(postalCode))
+      return { status: 'invalid', field: 'postalCode' };
     const special = candidates.find(([, pattern]) => postalCode && pattern.test(postalCode));
     return {
       status: 'resolved',

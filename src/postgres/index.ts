@@ -52,6 +52,7 @@ export function postgresSchemaSql(options: { readonly schema?: string } = {}): s
   created bigint NOT NULL,
   object_type text NOT NULL,
   object_id text,
+  customer_id text,
   changed_fields text[] NOT NULL DEFAULT '{}',
   status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'processed', 'failed')),
   attempts integer NOT NULL DEFAULT 0,
@@ -86,6 +87,7 @@ function toEvent(row: Record<string, unknown>): StripeEventReference {
     created: Number(row['created']),
     objectType: String(row['object_type']),
     objectId: row['object_id'] === null ? null : String(row['object_id']),
+    customerId: row['customer_id'] === null ? null : String(row['customer_id']),
     changedFields: (row['changed_fields'] as string[] | null) ?? [],
   };
 }
@@ -103,8 +105,9 @@ export class PostgresWebhookInbox implements WebhookInbox {
   async store(event: StripeEventReference): Promise<'stored' | 'duplicate'> {
     const { rows } = await this.#client.query(
       `INSERT INTO ${this.#table}
-         (key, event_id, type, account, livemode, created, object_type, object_id, changed_fields)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         (key, event_id, type, account, livemode, created, object_type, object_id, customer_id,
+          changed_fields)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        ON CONFLICT (key) DO NOTHING
        RETURNING key`,
       [
@@ -116,6 +119,7 @@ export class PostgresWebhookInbox implements WebhookInbox {
         event.created,
         event.objectType,
         event.objectId,
+        event.customerId,
         [...event.changedFields],
       ],
     );
@@ -123,16 +127,20 @@ export class PostgresWebhookInbox implements WebhookInbox {
   }
 
   async claim(options: { limit: number; leaseSeconds: number }): Promise<ClaimedEvent[]> {
+    // MATERIALIZED matters: without it, the planner may run the locking subquery several times and
+    // lease more events than asked.
     const { rows } = await this.#client.query(
-      `UPDATE ${this.#table} AS inbox
+      `WITH due AS MATERIALIZED (
+         SELECT key FROM ${this.#table}
+          WHERE status = 'pending' AND due_at <= now()
+          ORDER BY due_at, created
+          LIMIT $1
+          FOR UPDATE SKIP LOCKED)
+       UPDATE ${this.#table} AS inbox
           SET attempts = inbox.attempts + 1,
               lease_token = gen_random_uuid(),
               due_at = now() + make_interval(secs => $2)
-         FROM (SELECT key FROM ${this.#table}
-                WHERE status = 'pending' AND due_at <= now()
-                ORDER BY due_at, created
-                LIMIT $1
-                FOR UPDATE SKIP LOCKED) AS due
+         FROM due
         WHERE inbox.key = due.key
         RETURNING inbox.*`,
       [options.limit, options.leaseSeconds],
@@ -205,27 +213,32 @@ export class PostgresSubmissionStore implements SubmissionStore {
     if (inserted.rows.length > 0) return { status: 'started', leaseToken };
 
     // The row exists. Take it over in one statement, only if no live attempt owns it. The status
-    // before the update tells whether the document may already have reached the provider.
+    // before the update tells whether a document may already have reached the provider. In that
+    // case the hash stays the one of the content that may have been sent.
     const taken = await this.#client.query(
-      `UPDATE ${this.#table} AS submission
+      `WITH previous AS MATERIALIZED (
+         SELECT key, status, content_hash FROM ${this.#table} WHERE key = $1 FOR UPDATE)
+       UPDATE ${this.#table} AS submission
           SET status = 'sending',
-              content_hash = $2,
+              content_hash = CASE WHEN previous.status = 'not_sent' THEN $2
+                                  ELSE previous.content_hash END,
               lease_token = $3,
               lease_expires_at = now() + make_interval(secs => $4),
               attempts = submission.attempts + 1,
               updated_at = now()
-         FROM (SELECT key, status FROM ${this.#table} WHERE key = $1 FOR UPDATE) AS previous
+         FROM previous
         WHERE submission.key = previous.key
-          AND (previous.status = 'not_sent'
-               OR (submission.content_hash = $2
-                   AND (previous.status = 'uncertain'
-                        OR (previous.status = 'sending' AND submission.lease_expires_at <= now()))))
-        RETURNING previous.status AS previous_status`,
+          AND (submission.status IN ('not_sent', 'uncertain')
+               OR (submission.status = 'sending' AND submission.lease_expires_at <= now()))
+        RETURNING previous.status AS previous_status,
+                  previous.content_hash <> $2 AS content_changed`,
       [options.key, options.contentHash, leaseToken, options.leaseSeconds],
     );
-    const previous = taken.rows[0]?.['previous_status'];
-    if (previous !== undefined) {
-      return { status: previous === 'not_sent' ? 'started' : 'uncertain', leaseToken };
+    const previous = taken.rows[0];
+    if (previous?.['previous_status'] === 'not_sent') return { status: 'started', leaseToken };
+    if (previous) {
+      const contentChanged = previous['content_changed'] === true;
+      return { status: 'uncertain', leaseToken, contentChanged };
     }
 
     const { rows } = await this.#client.query(

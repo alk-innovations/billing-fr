@@ -153,6 +153,8 @@ describe('ViesVatNumberValidator', () => {
     const reasonWith = async (fetch: typeof globalThis.fetch, timeoutMs = 1000) =>
       new ViesVatNumberValidator({ fetch, timeoutMs }).validate('DE123456789');
     expect(await reasonWith(html)).toMatchObject({ reason: 'unexpected_response' });
+    const nothing = vi.fn<typeof fetch>(async () => new Response('null'));
+    expect(await reasonWith(nothing)).toMatchObject({ reason: 'unexpected_response' });
     expect(await reasonWith(down)).toMatchObject({ reason: 'network_error' });
     expect(await reasonWith(slow, 5)).toMatchObject({ reason: 'timeout' });
   });

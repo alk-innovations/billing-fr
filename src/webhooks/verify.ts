@@ -25,7 +25,10 @@ export interface VerifyStripeWebhookOptions<Event extends StripeEventLike = Stri
   readonly signature: string | null | undefined;
   /** Signing secret of the endpoint (`whsec_...`). Pass several while rotating a secret. */
   readonly secret: string | readonly string[];
-  /** Maximum age of the signature. Defaults to Stripe's own tolerance, 300 seconds. */
+  /**
+   * Maximum age of the signature. Defaults to Stripe's own tolerance, 300 seconds. Zero is refused,
+   * because the Stripe SDK reads it as "no limit".
+   */
   readonly toleranceSeconds?: number;
   /**
    * Refuses events from the other mode, for example a test event sent to a production endpoint.
@@ -37,8 +40,12 @@ export interface VerifyStripeWebhookOptions<Event extends StripeEventLike = Stri
 
 /**
  * Verifies a webhook signature and returns the event, typed by your version of the Stripe SDK.
- * Throws `WEBHOOK_SIGNATURE_INVALID`,
- * `WEBHOOK_MODE_MISMATCH` or `WEBHOOK_ACCOUNT_MISMATCH`; answer with HTTP 400 in these cases.
+ * Throws `WEBHOOK_SIGNATURE_INVALID`: answer HTTP 400.
+ *
+ * Also throws `WEBHOOK_MODE_MISMATCH` or `WEBHOOK_ACCOUNT_MISMATCH` when you ask for these checks.
+ * Ignore such an event and answer HTTP 200: Stripe sends the test events of connected accounts to
+ * live endpoints too, and disables an endpoint that keeps failing. `receiveStripeWebhook` does this
+ * for you.
  */
 export function verifyStripeWebhook<Event extends StripeEventLike>(
   options: VerifyStripeWebhookOptions<Event>,
@@ -64,6 +71,15 @@ export function verifyStripeWebhook<Event extends StripeEventLike>(
   if (secrets.length === 0 || secrets.some((secret) => !secret)) {
     throw new StripeFranceError('INVALID_CONFIGURATION', 'A webhook signing secret is required.');
   }
+  const { toleranceSeconds } = options;
+  if (
+    toleranceSeconds !== undefined &&
+    !(toleranceSeconds > 0 && Number.isFinite(toleranceSeconds))
+  )
+    throw new StripeFranceError(
+      'INVALID_CONFIGURATION',
+      'toleranceSeconds must be a positive number of seconds.',
+    );
 
   let event: Event | undefined;
   let failure: unknown;
@@ -73,7 +89,7 @@ export function verifyStripeWebhook<Event extends StripeEventLike>(
         typeof payload === 'string' ? payload : Buffer.from(payload),
         signature,
         secret,
-        options.toleranceSeconds,
+        toleranceSeconds,
       );
       break;
     } catch (error) {

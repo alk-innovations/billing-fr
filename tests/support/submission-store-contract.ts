@@ -58,6 +58,21 @@ export function describeSubmissionStore(
       expect(results.filter((result) => result.status === 'in_progress')).toHaveLength(9);
     });
 
+    it('lets a changed document be reconciled after a worker died, then sent', async () => {
+      expect((await begin('v1')).status).toBe('started');
+      expect(await begin('v2')).toEqual({ status: 'conflict' });
+      await expireLeases();
+      const takeover = await begin('v2');
+      expect(takeover).toMatchObject({ status: 'uncertain', contentChanged: true });
+      if (takeover.status !== 'uncertain') return expect.unreachable();
+      await submissions.finish({
+        key,
+        leaseToken: takeover.leaseToken,
+        outcome: { status: 'not_sent' },
+      });
+      expect(await begin('v2')).toMatchObject({ status: 'started' });
+    });
+
     it('treats an attempt whose worker died as uncertain, and ignores that worker', async () => {
       const start = await begin();
       if (start.status !== 'started') return expect.unreachable();

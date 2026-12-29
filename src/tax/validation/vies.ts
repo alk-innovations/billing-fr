@@ -99,7 +99,11 @@ export class ViesVatNumberValidator implements VatNumberValidator {
       });
       if (response.status === 429) return unavailable('rate_limited');
       if (response.status >= 500) return unavailable('service_unavailable');
-      body = (await response.json()) as ViesResponse;
+      const parsedBody: unknown = await response.json();
+      if (typeof parsedBody !== 'object' || parsedBody === null) {
+        return unavailable('unexpected_response');
+      }
+      body = parsedBody;
     } catch (error) {
       if (error instanceof SyntaxError) return unavailable('unexpected_response');
       const timedOut = error instanceof Error && error.name === 'TimeoutError';

@@ -35,6 +35,11 @@ export interface StripeEventReference {
   readonly objectType: string;
   /** Identifier of the object, when it has one. */
   readonly objectId: string | null;
+  /**
+   * Customer the object belongs to (`cus_...`), when there is one. It is the only way to find the
+   * customer again after `customer.tax_id.deleted`, because the tax ID no longer exists.
+   */
+  readonly customerId: string | null;
   /** Paths of the fields an `*.updated` event says have changed, without their values. */
   readonly changedFields: readonly string[];
 }
@@ -46,10 +51,18 @@ function paths(value: unknown, prefix = ''): string[] {
   return entries.flatMap(([key, child]) => paths(child, prefix ? `${prefix}.${key}` : key));
 }
 
+/** Identifier of a Stripe object, or of a reference that may be expanded. */
+function identifierOf(value: unknown): string | null {
+  if (typeof value === 'string') return value;
+  if (typeof value !== 'object' || value === null || !('id' in value)) return null;
+  return typeof value.id === 'string' ? value.id : null;
+}
+
 /** Reduces a verified Stripe event to its reference. */
 export function toEventReference(event: StripeEventLike): StripeEventReference {
   const account = event.account ?? null;
-  const object = event.data.object as { readonly object?: unknown; readonly id?: unknown };
+  const object = event.data.object as Readonly<Record<string, unknown>>;
+  const objectId = identifierOf(object);
   return {
     key: `${account ?? 'own'}:${event.livemode ? 'live' : 'test'}:${event.id}`,
     eventId: event.id,
@@ -57,8 +70,9 @@ export function toEventReference(event: StripeEventLike): StripeEventReference {
     account,
     livemode: event.livemode,
     created: event.created,
-    objectType: typeof object.object === 'string' ? object.object : 'unknown',
-    objectId: typeof object.id === 'string' ? object.id : null,
+    objectType: typeof object['object'] === 'string' ? object['object'] : 'unknown',
+    objectId,
+    customerId: object['object'] === 'customer' ? objectId : identifierOf(object['customer']),
     changedFields: paths(event.data.previous_attributes ?? {}),
   };
 }
@@ -76,7 +90,13 @@ export function mayAffectTax(event: StripeEventReference): boolean {
   return (
     event.type === 'customer.updated' &&
     event.changedFields.some((field) =>
-      TAX_FIELDS.some((taxField) => field === taxField || field.startsWith(`${taxField}.`)),
+      TAX_FIELDS.some(
+        (taxField) =>
+          field === taxField ||
+          field.startsWith(`${taxField}.`) ||
+          // `shipping` alone is reported when the whole object was empty before.
+          taxField.startsWith(`${field}.`),
+      ),
     )
   );
 }

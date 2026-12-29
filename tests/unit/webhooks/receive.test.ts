@@ -69,6 +69,15 @@ describe('verifyStripeWebhook', () => {
     expect(() => verifyStripeWebhook({ stripe, payload, signature: null, secret })).toThrow();
   });
 
+  it('refuses a tolerance of zero, which would accept a replay from any date', () => {
+    const { payload, signature } = signed(invoiceFinalized(), secret, 1_600_000_000);
+    for (const toleranceSeconds of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() =>
+        verifyStripeWebhook({ stripe, payload, signature, secret, toleranceSeconds }),
+      ).toThrowError(expect.objectContaining({ code: 'INVALID_CONFIGURATION' }));
+    }
+  });
+
   it('does not leak the payload in the error', () => {
     const { payload } = signed(
       stripeEvent('customer.updated', { object: 'customer', email: 'jane@example.com' }),
@@ -136,6 +145,7 @@ describe('toEventReference', () => {
       created: event.created,
       objectType: 'customer',
       objectId: 'cus_1',
+      customerId: 'cus_1',
       changedFields: ['address.postal_code', 'address.city', 'name'],
     });
     expect(JSON.stringify(reference)).not.toMatch(/jane|75001|Paris/i);
@@ -148,6 +158,17 @@ describe('toEventReference', () => {
       stripeEvent('invoice.paid', {}, { id: 'evt_1', account: 'acct_1' }),
     ].map((event) => toEventReference(event).key);
     expect(new Set(keys).size).toBe(3);
+  });
+
+  it('keeps the customer of an object that no longer exists', () => {
+    const deleted = (customer: unknown) =>
+      toEventReference(
+        stripeEvent('customer.tax_id.deleted', { object: 'tax_id', id: 'txi_1', customer }),
+      );
+    expect(deleted('cus_1')).toMatchObject({ objectId: 'txi_1', customerId: 'cus_1' });
+    expect(deleted({ object: 'customer', id: 'cus_1' }).customerId).toBe('cus_1');
+    expect(deleted({ id: 1 }).customerId).toBeNull();
+    expect(deleted(null).customerId).toBeNull();
   });
 
   it('copes with an object that has no identifier', () => {
@@ -169,6 +190,8 @@ describe('mayAffectTax', () => {
     expect(mayAffectTax(updated({ address: { country: 'FR' } }))).toBe(true);
     expect(mayAffectTax(updated({ address: null }))).toBe(true);
     expect(mayAffectTax(updated({ tax_exempt: 'none' }))).toBe(true);
+    expect(mayAffectTax(updated({ shipping: null }))).toBe(true);
+    expect(mayAffectTax(updated({ shipping: { address: { city: 'x' } } }))).toBe(true);
     expect(mayAffectTax(toEventReference(stripeEvent('customer.tax_id.updated', {})))).toBe(true);
   });
 
@@ -189,6 +212,25 @@ describe('receiveStripeWebhook', () => {
       'duplicate',
       'stored',
     ]);
+  });
+
+  it('ignores genuine events from the other mode or another account, without an error', async () => {
+    const inbox = new InMemoryWebhookInbox();
+    const store = vi.spyOn(inbox, 'store');
+    const event = stripeEvent('invoice.paid', { object: 'invoice' }, { account: 'acct_2' });
+    const options = { stripe, ...signed(event), secret, inbox };
+    expect(await receiveStripeWebhook({ ...options, expectedMode: 'live' })).toEqual({
+      status: 'ignored',
+      reason: 'mode',
+    });
+    expect(await receiveStripeWebhook({ ...options, allowedAccounts: ['acct_1'] })).toEqual({
+      status: 'ignored',
+      reason: 'account',
+    });
+    await expect(receiveStripeWebhook({ ...options, signature: 'x' })).rejects.toMatchObject({
+      code: 'WEBHOOK_SIGNATURE_INVALID',
+    });
+    expect(store).not.toHaveBeenCalled();
   });
 
   it('rejects when the inbox is down, so that Stripe delivers the event again', async () => {
