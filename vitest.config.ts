@@ -23,6 +23,10 @@ export default defineConfig({
         },
       },
       {
+        // Needs stripe-mock, on STRIPE_MOCK_URL or http://127.0.0.1:12111.
+        test: { name: 'stripe-mock', include: ['tests/stripe-mock/**/*.test.ts'] },
+      },
+      {
         // Needs SUPER PDP sandbox credentials. Never runs in CI by default.
         test: { name: 'sandbox', include: ['tests/sandbox/**/*.test.ts'], testTimeout: 60_000 },
       },

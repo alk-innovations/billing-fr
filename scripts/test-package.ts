@@ -77,7 +77,8 @@ const entries = Object.keys(manifest.exports)
     name: path === '.' ? 'index' : path.slice(2),
     specifier: path === '.' ? manifest.name : `${manifest.name}/${path.slice(2)}`,
   }));
-const identifier = (name: string) => name.replaceAll('-', '_');
+// The trailing underscore keeps `stripe` free for the Stripe client.
+const identifier = (name: string) => `${name.replaceAll('-', '_')}_`;
 
 async function checkConsumer(
   tarball: string,
@@ -134,13 +135,19 @@ async function checkConsumer(
   const withStripe = `${typed}
 import Stripe from 'stripe';
 declare const stripe: Stripe;
-export const eventId: string = webhooks.verifyStripeWebhook({ stripe, payload: '', signature: '', secret: '' }).id;
-const decision = tax.resolveTax({
+export const eventId: string = webhooks_.verifyStripeWebhook({ stripe, payload: '', signature: '', secret: '' }).id;
+const decision = tax_.resolveTax({
   seller: { country: 'FR', vatStatus: 'taxable' },
   customer: { type: 'company', address: { country: 'GP' } },
   serviceType: 'saas',
   transactionDate: '2026-12-29',
 });
+const taxRates = new stripe_.StripeTaxRates({ stripe });
+export const subscriptions = new stripe_.SubscriptionTax({ stripe, taxRates });
+export const customerCountry = async () => {
+  const customer = await stripe.customers.retrieve('cus_1', { expand: ['tax_ids'] });
+  return customer.deleted ? null : stripe_.toTaxCustomer(customer).address.country;
+};
 export const rate: number | null = decision.status === 'determined' ? decision.rate : null;
 `;
   write('types.mts', withStripe);
