@@ -132,9 +132,221 @@
       "required": [],
       "contentTypes": [],
       "response": "list_french_directory_companies"
+    },
+    "POST /v1.beta/invoice_events": {
+      "query": {},
+      "required": [],
+      "contentTypes": ["application/json"],
+      "body": {
+        "properties": {
+          "attachments": {
+            "items": {
+              "$ref": "#/schemas/invoice_event_attachment"
+            },
+            "type": "array"
+          },
+          "details": {
+            "items": {
+              "$ref": "#/schemas/invoice_event_detail"
+            },
+            "type": "array"
+          },
+          "invoice_id": {
+            "type": "integer"
+          },
+          "status_code": {
+            "$ref": "#/schemas/status_code_create"
+          }
+        },
+        "required": ["invoice_id", "status_code"],
+        "type": "object"
+      },
+      "response": "event"
+    },
+    "POST /v1.beta/b2c_transactions": {
+      "query": {},
+      "required": [],
+      "contentTypes": ["application/json"],
+      "body": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/schemas/create_b2c_transaction"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["data"],
+        "type": "object"
+      },
+      "response": "list_b2c_transactions"
+    },
+    "POST /v1.beta/b2c_payments": {
+      "query": {},
+      "required": [],
+      "contentTypes": ["application/json"],
+      "body": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/schemas/create_b2c_payment"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["data"],
+        "type": "object"
+      },
+      "response": "b2c_payment_list"
     }
   },
   "schemas": {
+    "b2c_payment": {
+      "properties": {
+        "date": {
+          "format": "date",
+          "type": "string"
+        },
+        "external_id": {
+          "maxLength": 64,
+          "type": "string"
+        },
+        "id": {
+          "type": "integer"
+        },
+        "invoice_event_id": {
+          "type": "integer"
+        },
+        "ppf_ereporting_id": {
+          "type": "integer"
+        },
+        "status": {
+          "$ref": "#/schemas/ereporting_data_status"
+        },
+        "subtotals": {
+          "items": {
+            "$ref": "#/schemas/b2c_payment_subtotal"
+          },
+          "type": "array"
+        }
+      },
+      "required": ["id", "date", "subtotals", "status"],
+      "type": "object"
+    },
+    "b2c_payment_list": {
+      "properties": {
+        "data": {
+          "items": {
+            "$ref": "#/schemas/b2c_payment"
+          },
+          "type": "array"
+        },
+        "has_more": {
+          "type": "boolean"
+        }
+      },
+      "required": ["data", "has_more"],
+      "type": "object"
+    },
+    "b2c_payment_subtotal": {
+      "properties": {
+        "amount": {
+          "format": "decimal",
+          "type": "string"
+        },
+        "currency_code": {
+          "type": "string"
+        },
+        "tax_percent": {
+          "format": "decimal",
+          "type": "string"
+        }
+      },
+      "required": ["tax_percent", "amount"],
+      "type": "object"
+    },
+    "b2c_transaction": {
+      "properties": {
+        "category_code": {
+          "enum": ["TLB1", "TPS1", "TNT1", "TMA1"],
+          "type": "string"
+        },
+        "currency": {
+          "type": "string"
+        },
+        "date": {
+          "format": "date",
+          "type": "string"
+        },
+        "external_id": {
+          "maxLength": 64,
+          "type": "string"
+        },
+        "id": {
+          "type": "integer"
+        },
+        "invoice_id": {
+          "type": "integer"
+        },
+        "ppf_ereporting_id": {
+          "type": "integer"
+        },
+        "role_code": {
+          "enum": ["BY", "SE"],
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/schemas/ereporting_data_status"
+        },
+        "tax_due_date_type_code": {
+          "type": "string"
+        },
+        "tax_exclusive_amount": {
+          "format": "decimal",
+          "type": "string"
+        },
+        "tax_subtotals": {
+          "items": {
+            "$ref": "#/schemas/b2c_transaction_subtotal"
+          },
+          "type": "array"
+        },
+        "tax_total": {
+          "format": "decimal",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "date",
+        "currency",
+        "category_code",
+        "tax_exclusive_amount",
+        "tax_total",
+        "tax_subtotals",
+        "role_code",
+        "status"
+      ],
+      "type": "object"
+    },
+    "b2c_transaction_subtotal": {
+      "properties": {
+        "tax_percent": {
+          "format": "decimal",
+          "type": "string"
+        },
+        "tax_total": {
+          "format": "decimal",
+          "type": "string"
+        },
+        "taxable_amount": {
+          "format": "decimal",
+          "type": "string"
+        }
+      },
+      "required": ["tax_percent", "taxable_amount", "tax_total"],
+      "type": "object"
+    },
     "company": {
       "properties": {
         "address": {
@@ -214,7 +426,6 @@
       "properties": {
         "created_at": {
           "format": "date-time",
-          "readOnly": true,
           "type": "string"
         },
         "direction": {
@@ -222,11 +433,9 @@
           "type": "string"
         },
         "grantee_id": {
-          "readOnly": true,
           "type": "integer"
         },
         "grantor_formal_name": {
-          "readOnly": true,
           "type": "string"
         },
         "grantor_identifier": {
@@ -239,12 +448,10 @@
           "$ref": "#/schemas/company_number_scheme"
         },
         "id": {
-          "readOnly": true,
           "type": "integer"
         },
         "verification_status": {
           "enum": ["verified", "not_verified"],
-          "readOnly": true,
           "type": "string"
         }
       },
@@ -263,6 +470,76 @@
       "enum": ["sandbox", "fr_siren", "be_numero_entreprise"],
       "type": "string"
     },
+    "create_b2c_payment": {
+      "properties": {
+        "date": {
+          "format": "date",
+          "type": "string"
+        },
+        "external_id": {
+          "maxLength": 64,
+          "type": "string"
+        },
+        "subtotals": {
+          "items": {
+            "$ref": "#/schemas/b2c_payment_subtotal"
+          },
+          "type": "array"
+        }
+      },
+      "required": ["date", "subtotals"],
+      "type": "object"
+    },
+    "create_b2c_transaction": {
+      "properties": {
+        "category_code": {
+          "enum": ["TLB1", "TPS1", "TNT1", "TMA1"],
+          "type": "string"
+        },
+        "currency": {
+          "type": "string"
+        },
+        "date": {
+          "format": "date",
+          "type": "string"
+        },
+        "external_id": {
+          "maxLength": 64,
+          "type": "string"
+        },
+        "role_code": {
+          "enum": ["BY", "SE"],
+          "type": "string"
+        },
+        "tax_due_date_type_code": {
+          "type": "string"
+        },
+        "tax_exclusive_amount": {
+          "format": "decimal",
+          "type": "string"
+        },
+        "tax_subtotals": {
+          "items": {
+            "$ref": "#/schemas/b2c_transaction_subtotal"
+          },
+          "type": "array"
+        },
+        "tax_total": {
+          "format": "decimal",
+          "type": "string"
+        }
+      },
+      "required": [
+        "date",
+        "currency",
+        "category_code",
+        "tax_exclusive_amount",
+        "tax_total",
+        "tax_subtotals",
+        "role_code"
+      ],
+      "type": "object"
+    },
     "direction": {
       "enum": ["in", "out"],
       "type": "string"
@@ -272,6 +549,10 @@
     },
     "en_invoice_overview": {
       "type": "object"
+    },
+    "ereporting_data_status": {
+      "enum": ["pending", "to_send", "sent", "error"],
+      "type": "string"
     },
     "event": {
       "properties": {
@@ -442,10 +723,22 @@
       "required": ["vat_rate", "net_amount", "currency_code", "type_code"],
       "type": "object"
     },
+    "invoice_event_attachment": {
+      "properties": {
+        "content": {
+          "format": "byte",
+          "type": "string"
+        },
+        "filename": {
+          "type": "string"
+        }
+      },
+      "required": ["content"],
+      "type": "object"
+    },
     "invoice_event_detail": {
       "properties": {
         "amounts": {
-          "deprecated": true,
           "items": {
             "$ref": "#/schemas/invoice_event_amount"
           },
@@ -587,6 +880,18 @@
       "required": ["id", "company_id", "created_at", "direction"],
       "type": "object"
     },
+    "list_b2c_transactions": {
+      "properties": {
+        "data": {
+          "items": {
+            "$ref": "#/schemas/b2c_transaction"
+          },
+          "type": "array"
+        }
+      },
+      "required": ["data"],
+      "type": "object"
+    },
     "list_events": {
       "properties": {
         "data": {
@@ -709,6 +1014,21 @@
         "ppf:flow-1-ack-error",
         "ppf:flow-1-response-ok",
         "ppf:flow-1-rejected"
+      ],
+      "type": "string"
+    },
+    "status_code_create": {
+      "enum": [
+        "fr:204",
+        "fr:205",
+        "fr:206",
+        "fr:207",
+        "fr:208",
+        "fr:209",
+        "fr:210",
+        "fr:211",
+        "fr:212",
+        "fr:220"
       ],
       "type": "string"
     },

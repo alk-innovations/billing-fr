@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   type ElectronicInvoice,
+  legalIdentifierOf,
   mapStripeDocument,
   validateInvoice,
 } from '../../../src/invoicing/index.ts';
@@ -30,6 +31,28 @@ describe('validateInvoice', () => {
   it('finds nothing wrong in a valid invoice', () => {
     expect(check({})).toEqual([]);
     expect(check({ source: live })).toEqual([]);
+  });
+
+  it('needs an identifier for a business abroad or overseas', () => {
+    const abroad = (country: string, changes: object = {}) =>
+      check({
+        scope: 'B2BINT',
+        notes: base.notes.map((note) => (note.code === 'BAR' ? { ...note, text: 'B2BINT' } : note)),
+        buyer: {
+          name: 'Exemple Étranger SA',
+          address: { ...base.buyer.address, country, postalCode: null },
+          ...changes,
+        },
+      });
+    const missing = ['buyer: BUYER_IDENTIFIER_REQUIRED'];
+    expect(abroad('BE')).toEqual(missing);
+    expect(abroad('BE', { vatNumber: 'BE0123456749' })).toEqual([]);
+    expect(abroad('US')).toEqual([]);
+    expect(abroad('YT')).toEqual(missing);
+    expect(abroad('YT', { siren: '200000008' })).toEqual([]);
+    expect(abroad('NC')).toEqual(missing);
+    const ridet = { scheme: '0228', value: '123456789' };
+    expect(abroad('NC', { localIdentifier: ridet })).toEqual([]);
   });
 
   it('says where the problem is and what to do', () => {
@@ -197,5 +220,23 @@ describe('validateInvoice', () => {
     ]);
     expect(totals({ paid: 1 })).toEqual(['totals.due: TOTALS_MISMATCH']);
     expect(totals({ paid: -1, due: 2401 })).toEqual(['totals.paid: AMOUNT_NEGATIVE']);
+  });
+});
+
+describe('legalIdentifierOf', () => {
+  it.each([
+    ['FR', { siren: '200000008', vatNumber: 'FR37200000008' }, '0002', '200000008'],
+    ['BE', { vatNumber: 'BE0123456749' }, '0223', 'BE0123456749'],
+    // Country code, then the first 16 characters of the name.
+    ['US', {}, '0227', 'USUn nom de société'],
+    ['WF', {}, '0227', 'FRWFUn nom de socié'],
+    ['PF', { localIdentifier: { scheme: '0229', value: 'A12345' } }, '0229', 'A12345'],
+  ] as const)('identifies a business of %s', (country, known, scheme, value) => {
+    const party = { name: 'Un nom de société très long', address: { country }, ...known };
+    expect(legalIdentifierOf(party)).toEqual({ scheme, value: value.slice(0, 18) });
+  });
+
+  it.each(['XX', 'MC', 'FR'])('says nothing for %s', (country) => {
+    expect(legalIdentifierOf({ name: 'Exemple', address: { country } })).toBeNull();
   });
 });

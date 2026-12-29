@@ -1,5 +1,6 @@
 import type { CalendarDate } from '../core/dates.ts';
 import { formatAmount, type MinorUnits } from '../core/money.ts';
+import { legalIdentifierOf } from './legal-identifier.ts';
 import type { ElectronicInvoice, InvoiceLine, InvoiceParty, VatBreakdown } from './model.ts';
 
 type Child = string | null | undefined | false;
@@ -42,14 +43,16 @@ function date(name: string, value: CalendarDate | null | undefined, type = 'udt'
 
 function party(name: string, value: InvoiceParty): string {
   const { address } = value;
+  const legalIdentifier = legalIdentifierOf(value);
   return group(
     name,
     text('ram:GlobalID', value.siret, attribute('schemeID', '0009')),
     text('ram:Name', value.name),
-    group(
-      'ram:SpecifiedLegalOrganization',
-      text('ram:ID', value.siren, attribute('schemeID', '0002')),
-    ),
+    legalIdentifier &&
+      group(
+        'ram:SpecifiedLegalOrganization',
+        text('ram:ID', legalIdentifier.value, attribute('schemeID', legalIdentifier.scheme)),
+      ),
     group(
       'ram:PostalTradeAddress',
       text('ram:PostcodeCode', address.postalCode),

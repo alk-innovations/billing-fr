@@ -9,6 +9,7 @@ import {
 import {
   at,
   creditNoteDocument,
+  decide,
   invoiceDocument,
   options,
   taxRate,
@@ -65,6 +66,22 @@ describe('toCii', () => {
         ),
     ],
     ['credit-note', () => cii(creditNoteDocument())],
+    [
+      'invoice-abroad',
+      () =>
+        cii(
+          invoiceDocument([{ amount: 2000, rate: taxRate(0) }], {
+            customer_address: {
+              line1: '1 rue du Modèle',
+              postal_code: '1000',
+              city: 'Bruxelles',
+              country: 'BE',
+            },
+            customer_tax_ids: [{ type: 'eu_vat', value: 'BE0123456749' }],
+          }),
+          { scope: 'B2BINT', taxDecision: decide('BE', 'BE0123456749'), buyer: {} },
+        ),
+    ],
   ])('writes %s', async (name, write) => {
     await expect(write()).toMatchFileSnapshot(`../../fixtures/cii/${name}.xml`);
   });

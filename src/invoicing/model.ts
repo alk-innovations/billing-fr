@@ -28,6 +28,11 @@ export interface InvoiceParty {
   /** Fourteen digits. */
   readonly siret?: string | null;
   readonly vatNumber?: string | null;
+  /**
+   * Registration number in New Caledonia (RIDET, scheme `0228`) or in French Polynesia (TAHITI
+   * number, scheme `0229`).
+   */
+  readonly localIdentifier?: { readonly scheme: '0228' | '0229'; readonly value: string } | null;
   readonly electronicAddress?: ElectronicAddress | null;
 }
 

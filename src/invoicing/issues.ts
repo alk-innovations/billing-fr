@@ -89,6 +89,11 @@ const ISSUES = {
     'Expected a SIRET of fourteen digits that starts with the SIREN.',
     'Correct it, or leave it out: it is optional.',
   ],
+  BUYER_IDENTIFIER_REQUIRED: [
+    'error',
+    'The administration needs an identifier for a business customer established abroad or overseas.',
+    'Provide the VAT number in the European Union, the SIREN in the French territories that use it, and localIdentifier in New Caledonia and French Polynesia.',
+  ],
   VAT_NUMBER_INVALID: [
     'error',
     'The VAT number is malformed.',

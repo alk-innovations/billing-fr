@@ -8,6 +8,7 @@ import type {
   StripeTaxAmountLike,
 } from '../../src/invoicing/index.ts';
 import type { StripeTaxRateLike } from '../../src/stripe/index.ts';
+import { type DeterminedTaxDecision, resolveTax } from '../../src/tax/index.ts';
 
 /** Every identifier here is synthetic: the numbers pass the checksums, the companies do not exist. */
 export const options: InvoiceMappingOptions = {
@@ -196,4 +197,23 @@ export function creditNoteDocument(
       ...overrides,
     },
   };
+}
+
+/** Tax decision for a business of this country. */
+export function decide(country: string, vatNumber?: string): DeterminedTaxDecision {
+  const decision = resolveTax({
+    seller: { country: 'FR', vatStatus: 'taxable' },
+    customer: {
+      type: 'company',
+      address: { country, postalCode: country === 'FR' ? '69001' : undefined },
+      vatNumber,
+      vatNumberValidation: vatNumber
+        ? { status: 'valid', vatNumber, checkedAt: '2026-12-29T10:00:00Z', source: 'vies' }
+        : undefined,
+    },
+    serviceType: 'saas',
+    transactionDate: '2026-12-29',
+  });
+  if (decision.status !== 'determined') throw new Error(decision.message);
+  return decision;
 }

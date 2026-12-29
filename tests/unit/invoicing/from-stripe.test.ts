@@ -7,10 +7,10 @@ import {
   type StripeCreditNoteDocument,
   type StripeInvoiceDocument,
 } from '../../../src/invoicing/index.ts';
-import { type DeterminedTaxDecision, resolveTax } from '../../../src/tax/index.ts';
 import {
   at,
   creditNoteDocument,
+  decide,
   invoiceDocument,
   options,
   taxRate,
@@ -28,24 +28,6 @@ function valid(...args: Parameters<typeof map>): ElectronicInvoice {
 }
 
 const codes = (result: ReturnType<typeof map>) => result.issues.map(({ code }) => code);
-
-function decide(country: string, vatNumber?: string): DeterminedTaxDecision {
-  const decision = resolveTax({
-    seller: { country: 'FR', vatStatus: 'taxable' },
-    customer: {
-      type: 'company',
-      address: { country, postalCode: country === 'FR' ? '69001' : undefined },
-      vatNumber,
-      vatNumberValidation: vatNumber
-        ? { status: 'valid', vatNumber, checkedAt: '2026-12-29T10:00:00Z', source: 'vies' }
-        : undefined,
-    },
-    serviceType: 'saas',
-    transactionDate: '2026-12-29',
-  });
-  if (decision.status !== 'determined') throw new Error(decision.message);
-  return decision;
-}
 
 const ZERO = taxRate(0, { country: null });
 

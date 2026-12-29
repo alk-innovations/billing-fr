@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   loadStripeCreditNote,
   loadStripeInvoice,
+  loadStripePayments,
   mapStripeDocument,
 } from '../../src/invoicing/index.ts';
 import { StripeTaxRates, SubscriptionTax, toTaxCustomer } from '../../src/stripe/index.ts';
@@ -81,6 +82,17 @@ describe('requests accepted by the Stripe specification', () => {
       plans.push(plan);
     }
     expect(plans.length).toBeGreaterThan(0);
+  });
+
+  it('lists the payments of an invoice and their refunds', async () => {
+    expect(await loadStripePayments(stripe, 'in_123')).toBeInstanceOf(Array);
+    // The fixture has no payment intent: send both requests for refunds directly.
+    for (const params of [{ payment_intent: 'pi_123' }, { charge: 'ch_123' }]) {
+      for await (const refund of stripe.refunds.list({ ...params, limit: 100 })) {
+        expect(refund.object).toBe('refund');
+        break;
+      }
+    }
   });
 
   it('reads invoices and credit notes, with their lines and tax rates', async () => {

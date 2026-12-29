@@ -3,6 +3,7 @@ import { divideRoundHalfUp, type ExactDecimal, parseDecimal, pow10 } from '../co
 import { type MinorUnits, sumAmounts, taxOnExclusiveAmount } from '../core/money.ts';
 import { isValidSiren, isValidSiret, parseVatNumber } from '../tax/validation/identifiers.ts';
 import { type InvoiceIssue, type InvoiceIssueCode, invoiceIssue } from './issues.ts';
+import { legalIdentifierOf } from './legal-identifier.ts';
 import type { ElectronicInvoice, InvoiceLine, InvoiceParty, LineVat } from './model.ts';
 
 /** Rates French platforms accept, past ones included (rule BR-FR-16 of the FNFE-MPE). */
@@ -188,6 +189,9 @@ export function validateInvoice(invoice: ElectronicInvoice): InvoiceIssue[] {
   const { livemode } = invoice.source;
   checkParty(invoice.seller, 'seller', { isB2B: true, livemode }, report);
   checkParty(invoice.buyer, 'buyer', { isB2B, livemode }, report);
+  if (invoice.scope === 'B2BINT' && !legalIdentifierOf(invoice.buyer)) {
+    report('BUYER_IDENTIFIER_REQUIRED', 'buyer');
+  }
   if (!invoice.seller.vatNumber) report('REQUIRED', 'seller.vatNumber');
 
   if (invoice.kind === 'credit_note' && invoice.precedingInvoices.length === 0) {
