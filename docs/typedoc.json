@@ -1,0 +1,48 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "entryPoints": [
+    "../src/index.ts",
+    "../src/tax/index.ts",
+    "../src/stripe/index.ts",
+    "../src/invoicing/index.ts",
+    "../src/reporting/index.ts",
+    "../src/providers/superpdp/index.ts",
+    "../src/webhooks/index.ts",
+    "../src/postgres/index.ts"
+  ],
+  "tsconfig": "../tsconfig.json",
+  "plugin": ["typedoc-plugin-markdown", "typedoc-vitepress-theme"],
+  "out": "./reference/api",
+  "docsRoot": ".",
+  "readme": "none",
+  "name": "API reference",
+  "excludeInternal": true,
+  "excludePrivate": true,
+  "disableSources": false,
+  "sourceLinkTemplate": "https://github.com/alk-innovations/stripe-france/blob/main/{path}#L{line}",
+  "githubPages": false,
+  "hideBreadcrumbs": true,
+  "hidePageHeader": true,
+  "useCodeBlocks": true,
+  "parametersFormat": "table",
+  "interfacePropertiesFormat": "table",
+  "typeDeclarationFormat": "table",
+  "treatWarningsAsErrors": true,
+  "intentionallyNotExported": [
+    "src/invoicing/issues.ts:ISSUES",
+    "src/reporting/references.ts:REFERENCES",
+    "src/reporting/route.ts:RouteBase",
+    "src/tax/rules/legal-references.ts:REFERENCES",
+    "src/tax/rules/rates.ts:RatePeriod",
+    "src/invoicing/payments.ts:Expandable"
+  ],
+  "tableColumnSettings": {
+    "hideDefaults": false,
+    "hideInherited": true,
+    "hideModifiers": true,
+    "hideOverrides": true,
+    "hideSources": true,
+    "hideValues": false,
+    "leftAlignHeaders": true
+  }
+}

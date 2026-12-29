@@ -1,0 +1,136 @@
+/* Deep green on a cool white: the colour of an accounting ledger, and nobody's brand. */
+:root {
+  --vp-font-family-base: "IBM Plex Sans", system-ui, sans-serif;
+  --vp-font-family-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  --vp-c-brand-1: #0f5c4a;
+  --vp-c-brand-2: #17705b;
+  --vp-c-brand-3: #0f5c4a;
+  --vp-c-brand-soft: #0f5c4a1a;
+
+  --vp-c-bg: #ffffff;
+  --vp-c-bg-alt: #f3f7f5;
+  --vp-c-bg-soft: #f3f7f5;
+  --vp-c-text-1: #14221d;
+  --vp-c-text-2: #465a52;
+  --vp-c-text-3: #5f736b;
+  --vp-c-divider: #d9e4df;
+  --vp-c-gutter: #e6eeea;
+
+  --vp-c-tip-1: #0f5c4a;
+  --vp-c-tip-soft: #0f5c4a14;
+  --vp-c-warning-1: #7a4a00;
+  --vp-c-warning-soft: #c9820026;
+
+  --vp-code-color: #0f5c4a;
+  --vp-button-brand-bg: #0f5c4a;
+  --vp-button-brand-hover-bg: #17705b;
+  --vp-button-brand-active-bg: #0b4739;
+
+  --slip-bg: #ffffff;
+  --slip-edge: #cfddd7;
+  --slip-shadow: 0 18px 40px -18px rgb(15 60 48 / 35%);
+}
+
+.dark {
+  --vp-c-brand-1: #6fd3b3;
+  --vp-c-brand-2: #57bd9d;
+  --vp-c-brand-3: #1c7d65;
+  --vp-c-brand-soft: #6fd3b322;
+
+  --vp-c-bg: #0f1614;
+  --vp-c-bg-alt: #0b110f;
+  --vp-c-bg-elv: #18211e;
+  --vp-c-bg-soft: #18211e;
+  --vp-c-text-1: #e6efeb;
+  --vp-c-text-2: #a9bab3;
+  --vp-c-text-3: #8c9f97;
+  --vp-c-divider: #2a3833;
+  --vp-c-gutter: #060a09;
+
+  --vp-c-tip-1: #6fd3b3;
+  --vp-c-tip-soft: #6fd3b31c;
+  --vp-c-warning-1: #f0b95a;
+  --vp-c-warning-soft: #f0b95a1f;
+
+  --vp-code-color: #8fe0c6;
+  --vp-button-brand-bg: #1c7d65;
+  --vp-button-brand-hover-bg: #23917a;
+  --vp-button-brand-active-bg: #17705b;
+
+  --slip-bg: #18211e;
+  --slip-edge: #33443e;
+  --slip-shadow: 0 18px 40px -18px rgb(0 0 0 / 70%);
+}
+
+::selection {
+  background: #0f5c4a33;
+}
+:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 2px;
+}
+
+.vp-doc h1,
+.vp-doc h2,
+.vp-doc h3 {
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+.vp-doc h2 {
+  margin-top: 56px;
+}
+.vp-doc a {
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+.vp-doc table {
+  font-variant-numeric: tabular-nums;
+}
+.vp-doc tr:nth-child(2n) {
+  background: none;
+}
+.vp-doc th {
+  background: var(--vp-c-bg-alt);
+  text-align: left;
+}
+/* A table that is too wide scrolls: identifiers stay in one piece. */
+.vp-doc td code {
+  white-space: nowrap;
+}
+.vp-doc td {
+  min-width: 9ch;
+}
+
+/* Landing page: the same text styles as the guide, on a wider measure. */
+.landing {
+  max-width: var(--vp-layout-max-width);
+  margin: 0 auto;
+  padding: 0 24px 96px;
+}
+@media (min-width: 768px) {
+  .landing {
+    padding-inline: 32px;
+  }
+}
+.landing.vp-doc > div > h2 {
+  border-top: 0;
+  margin: 104px 0 16px;
+  padding-top: 0;
+  font-size: 30px;
+  line-height: 1.2;
+}
+.landing.vp-doc > div > p,
+.landing.vp-doc > div > ul {
+  max-width: 70ch;
+}
+.landing.vp-doc > div > div[class*="language-"] {
+  max-width: 860px;
+}
+@media (max-width: 640px) {
+  .landing.vp-doc > div > h2 {
+    margin-top: 72px;
+    font-size: 25px;
+  }
+}
