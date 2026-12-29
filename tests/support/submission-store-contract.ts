@@ -46,13 +46,8 @@ export function describeSubmissionStore(
     });
 
     it('asks a single worker to reconcile an uncertain submission', async () => {
-      const start = await begin();
-      if (start.status !== 'started') return expect.unreachable();
-      await submissions.finish({
-        key,
-        leaseToken: start.leaseToken,
-        outcome: { status: 'uncertain' },
-      });
+      expect((await begin()).status).toBe('started');
+      await expireLeases();
       const results = await Promise.all(Array.from({ length: 10 }, () => begin()));
       expect(results.filter((result) => result.status === 'uncertain')).toHaveLength(1);
       expect(results.filter((result) => result.status === 'in_progress')).toHaveLength(9);
@@ -71,6 +66,19 @@ export function describeSubmissionStore(
         outcome: { status: 'not_sent' },
       });
       expect(await begin('v2')).toMatchObject({ status: 'started' });
+    });
+
+    it('only sends a submitted document again once it was reopened', async () => {
+      const start = await begin();
+      if (start.status !== 'started') return expect.unreachable();
+      expect(await submissions.reopen({ key, providerReference: '42' })).toBe(false);
+      const outcome = { status: 'submitted', providerReference: '42' } as const;
+      await submissions.finish({ key, leaseToken: start.leaseToken, outcome });
+      expect(await submissions.reopen({ key, providerReference: '43' })).toBe(false);
+      expect(await begin()).toMatchObject({ status: 'submitted' });
+      expect(await submissions.reopen({ key, providerReference: '42' })).toBe(true);
+      expect(await submissions.reopen({ key, providerReference: '42' })).toBe(false);
+      expect(await begin('corrected')).toMatchObject({ status: 'started' });
     });
 
     it('treats an attempt whose worker died as uncertain, and ignores that worker', async () => {
