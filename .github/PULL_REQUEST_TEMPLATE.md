@@ -10,10 +10,5 @@
 - [ ] Documentation is up to date
 - [ ] No real customer, invoice or credential appears anywhere
 
-<!-- For a change of tax treatment, keep and fill this section. -->
-
-## Tax rule
-
-- Official source:
-- Effective from:
-- What users have to do:
+<!-- For a change of tax treatment, end with the paragraph described in docs/project/tax-rules.md. It tells
+users what changes, from which date, with which source, and what to do. -->

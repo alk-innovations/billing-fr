@@ -46,8 +46,14 @@ Ouvrez une
 4. Mettez dans `TAX_RULES_VERSION` le jour du changement.
 5. Ajoutez des tests pour le dernier jour de l’ancienne règle et le premier jour de la nouvelle. Ne changez
    jamais le résultat attendu pour une date passée, sauf s’il était faux : dites-le alors dans la pull request.
-6. Utilisez le type de commit `feat(tax)` pour une nouvelle règle, ou `fix(tax)` pour une correction. Donnez
-   dans la description la source, la date et l’effet pour les utilisateurs. Elle devient la note de version.
+6. Utilisez le type de commit `feat(tax)` pour une nouvelle règle, ou `fix(tax)` pour une correction.
+7. Terminez la description de la pull request par un paragraphe destiné aux utilisateurs, en anglais. Le
+   journal des modifications le reprend, et rien d’autre de la description :
+
+   ```txt
+   BREAKING CHANGE: who gets which answer instead of which one, from which date. Source: its address.
+   What to do: for example, review the subscriptions of these customers.
+   ```
 
 Le nouveau taux d’un État membre suit les mêmes étapes, dans `rates.ts`.
 
