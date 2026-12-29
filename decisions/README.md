@@ -1,0 +1,12 @@
+# Architecture decisions
+
+Each file records one decision that shapes the library, with its reasons. A decision that no longer
+holds is not rewritten: a new one replaces it and links back.
+
+| # | Decision |
+|---|---|
+| [0001](0001-one-package-with-subpath-exports.md) | One package with subpath exports |
+| [0002](0002-build-versus-buy.md) | Build the tax engine and the mapping, reuse the rest |
+| [0003](0003-toolchain.md) | Toolchain and its version constraints |
+| [0004](0004-structural-stripe-types.md) | Structural types instead of the Stripe SDK types |
+| [0005](0005-webhook-inbox-without-payloads.md) | A webhook inbox that stores no payload |

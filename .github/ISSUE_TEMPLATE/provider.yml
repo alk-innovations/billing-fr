@@ -1,0 +1,29 @@
+name: E-invoicing provider
+description: Support another approved platform.
+labels: [provider]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Platform
+    validations:
+      required: true
+  - type: input
+    id: documentation
+    attributes:
+      label: Public API documentation
+      description: A provider cannot be added without public documentation.
+    validations:
+      required: true
+  - type: textarea
+    id: sandbox
+    attributes:
+      label: Sandbox
+      description: How can a contributor get test credentials?
+    validations:
+      required: true
+  - type: textarea
+    id: capabilities
+    attributes:
+      label: Capabilities you need
+      description: Invoices, credit notes, directory, statuses, e-reporting…

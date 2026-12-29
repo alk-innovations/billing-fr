@@ -1,0 +1,39 @@
+name: Tax rule correction
+description: A VAT, invoicing or reporting decision is wrong or outdated.
+labels: [tax-rule]
+body:
+  - type: textarea
+    id: situation
+    attributes:
+      label: Situation
+      description: Territory and kind of customer, service, transaction date. No real customer data.
+    validations:
+      required: true
+  - type: input
+    id: rule
+    attributes:
+      label: Rule identifier
+      description: The ruleId of the decision, if you have it.
+  - type: textarea
+    id: actual
+    attributes:
+      label: What the library decides
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What it should decide
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Official source
+      description: Link to BOFiP, impots.gouv.fr, Légifrance or EUR-Lex. Blog posts are not enough.
+    validations:
+      required: true
+  - type: input
+    id: effective-date
+    attributes:
+      label: Effective date

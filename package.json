@@ -1,0 +1,101 @@
+{
+  "name": "@alk-innovations/stripe-france",
+  "version": "0.0.0",
+  "description": "French VAT and electronic invoicing for Stripe Billing.",
+  "keywords": [
+    "stripe",
+    "stripe-billing",
+    "vat",
+    "tva",
+    "france",
+    "saas",
+    "billing",
+    "invoicing",
+    "e-invoicing",
+    "facturation-electronique",
+    "e-reporting",
+    "en16931",
+    "superpdp"
+  ],
+  "homepage": "https://alk-innovations.github.io/stripe-france/",
+  "bugs": {
+    "url": "https://github.com/alk-innovations/stripe-france/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/alk-innovations/stripe-france.git"
+  },
+  "license": "MIT",
+  "author": "ALK Innovations",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./webhooks": {
+      "import": {
+        "types": "./dist/webhooks.d.mts",
+        "default": "./dist/webhooks.mjs"
+      },
+      "require": {
+        "types": "./dist/webhooks.d.cts",
+        "default": "./dist/webhooks.cjs"
+      }
+    },
+    "./postgres": {
+      "import": {
+        "types": "./dist/postgres.d.mts",
+        "default": "./dist/postgres.mjs"
+      },
+      "require": {
+        "types": "./dist/postgres.d.cts",
+        "default": "./dist/postgres.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md",
+    "README.fr.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@12.31.0",
+  "publishConfig": {
+    "access": "public",
+    "provenance": true,
+    "registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test": "vitest run --project unit",
+    "test:watch": "vitest --project unit",
+    "test:coverage": "vitest run --project unit --coverage",
+    "test:postgres": "vitest run --project postgres",
+    "test:sandbox": "vitest run --project sandbox",
+    "test:package": "node scripts/test-package.ts"
+  },
+  "peerDependencies": {
+    "stripe": ">=18.0.0 <24.0.0"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/core": "^0.18.5",
+    "@biomejs/biome": "^2.6.12",
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "@vitest/coverage-v8": "^5.1.2",
+    "fast-check": "^5.0.1",
+    "pg": "^8.23.1",
+    "publint": "^0.3.25",
+    "stripe": "^23.4.0",
+    "tsdown": "^0.23.13",
+    "typescript": "6.0.3",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
