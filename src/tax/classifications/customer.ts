@@ -42,8 +42,8 @@ export type CustomerClassification =
 
 /** Facts used by {@link classifyCustomer}. */
 export interface CustomerFacts {
-  readonly type?: CustomerType | undefined;
-  readonly vatStatus?: CustomerVatStatus | undefined;
+  readonly type?: CustomerType | null | undefined;
+  readonly vatStatus?: CustomerVatStatus | null | undefined;
   /** `true` only when a validation service confirmed the number. */
   readonly hasValidVatNumber?: boolean | undefined;
 }
@@ -62,8 +62,13 @@ const taxable = (basis: ClassificationBasis): CustomerClassification => ({
  */
 export function classifyCustomer(facts: CustomerFacts): CustomerClassification {
   const { type, vatStatus, hasValidVatNumber = false } = facts;
+  // Listed one by one: `null` or an unknown word from a database is not a declaration.
+  const declaredTaxable =
+    vatStatus === 'taxable' ||
+    vatStatus === 'small_business_exemption' ||
+    vatStatus === 'exempt_activity';
   if (type === 'individual') {
-    return hasValidVatNumber || (vatStatus !== undefined && vatStatus !== 'non_taxable')
+    return hasValidVatNumber || declaredTaxable
       ? { status: 'contradictory' }
       : { status: 'non_taxable', basis: 'legal_form', legalReferences: [] };
   }
@@ -72,7 +77,7 @@ export function classifyCustomer(facts: CustomerFacts): CustomerClassification {
   if (vatStatus === 'non_taxable') {
     return { status: 'non_taxable', basis: 'declared_status', legalReferences: [] };
   }
-  if (vatStatus !== undefined) return taxable('declared_status');
+  if (declaredTaxable) return taxable('declared_status');
   return type === 'company' || type === 'sole_trader'
     ? taxable('legal_form')
     : { status: 'unknown' };

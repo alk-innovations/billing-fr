@@ -7,6 +7,7 @@ import type {
   ManualReviewReasonCode,
   MissingField,
   MissingReasonCode,
+  TaxCustomer,
   TaxDecision,
   TaxEvidence,
   TaxInput,
@@ -18,7 +19,8 @@ import { LEGAL_REFERENCES, legalReferencesOn } from './rules/legal-references.ts
 import { euStandardRate, regionalRate } from './rules/rates.ts';
 import { TAX_RULES, TAX_RULES_VERSION, type TaxRule, territoryGroup } from './rules/rules.ts';
 import { resolveTerritory, type Territory } from './territories/territories.ts';
-import { parseVatNumber } from './validation/identifiers.ts';
+import { type ParsedVatNumber, parseVatNumber } from './validation/identifiers.ts';
+import type { VatNumberValidation } from './validation/vat-number-validator.ts';
 
 const NOTICES: Readonly<Record<TaxNoticeCode, string>> = {
   BOTH_VAT_NUMBERS_ON_INVOICE:
@@ -47,6 +49,10 @@ interface Context {
   readonly transactionDate: CalendarDate;
   readonly territory: Territory | null;
   readonly evidence: readonly TaxEvidence[];
+  /** Number of the customer, when it is well formed. */
+  readonly vatNumber: ParsedVatNumber | undefined;
+  /** Validation of that very number. One about another number does not count. */
+  readonly validation: VatNumberValidation | undefined;
 }
 
 const base = (context: Context) => ({
@@ -104,6 +110,13 @@ function decide(
   extraNotices: readonly TaxNoticeCode[],
 ): TaxDecision {
   const { transactionDate, input } = context;
+  if (status === 'non_taxable' && isLocationContradicted(input.customer, territory)) {
+    return review(
+      context,
+      'LOCATION_EVIDENCE_CONTRADICTORY',
+      'The elements collected about the location of the consumer contradict the address.',
+    );
+  }
   const candidates = TAX_RULES.filter((rule) => matches(rule, context, territory, status));
   if (candidates.length === 0) {
     if (territory.kind === 'eu' && input.serviceType === 'saas') {
@@ -216,7 +229,25 @@ function decideWithoutStatus(context: Context, territory: Territory): TaxDecisio
     asConsumer.status === 'determined' &&
     sameOutcome(asBusiness, asConsumer)
   ) {
-    return { ...asBusiness, customerStatus: 'unknown' };
+    // What a consumer sale requires is kept: the customer may turn out to be one.
+    const required = asConsumer.invoiceMentions.filter(({ basis }) => basis === 'required');
+    const isNew = <T>(existing: readonly T[], same: (item: T) => boolean) => !existing.some(same);
+    return {
+      ...asBusiness,
+      customerStatus: 'unknown',
+      invoiceMentions: [
+        ...asBusiness.invoiceMentions,
+        ...required.filter(({ text }) =>
+          isNew(asBusiness.invoiceMentions, (mention) => mention.text === text),
+        ),
+      ],
+      notices: [
+        ...asBusiness.notices,
+        ...asConsumer.notices.filter(({ code }) =>
+          isNew(asBusiness.notices, (notice) => notice.code === code),
+        ),
+      ],
+    };
   }
   if (asBusiness.status === 'unsupported' && asConsumer.status === 'unsupported') return asBusiness;
   return missing(
@@ -233,48 +264,45 @@ function decideInEu(
   territory: Territory & { kind: 'eu' },
   classification: CustomerClassification,
 ): TaxDecision {
-  const { customer, seller, serviceType } = context.input;
+  const { input, vatNumber, validation } = context;
+  const { customer, seller, serviceType } = input;
+  // Checked before the status: with a valid number, even an association without economic activity
+  // is a taxable person.
+  if (vatNumber && validation?.status !== 'invalid') {
+    if (!validation) {
+      return missing(
+        context,
+        'VAT_NUMBER_NOT_VALIDATED',
+        ['customer.vatNumberValidation'],
+        'The VAT number must be validated, for example with VIES, before the reverse charge applies.',
+      );
+    }
+    if (validation.status === 'unavailable') {
+      return missing(
+        context,
+        'VAT_NUMBER_VALIDATION_UNAVAILABLE',
+        ['customer.vatNumberValidation'],
+        'The validation service could not answer, which proves nothing about the number. Try again later.',
+      );
+    }
+    if (vatNumber.country !== territory.code) {
+      return review(
+        context,
+        'VAT_NUMBER_FROM_ANOTHER_COUNTRY',
+        'The VAT number is valid but was issued by another member state than the one of the address. Find out which establishment uses the service.',
+      );
+    }
+    return decide(context, territory, 'taxable', []);
+  }
   if (classification.status === 'non_taxable') {
     return decide(context, territory, 'non_taxable', []);
-  }
-
-  const vatNumber = customer.vatNumber?.trim();
-  const validation = customer.vatNumberValidation;
-  if (vatNumber && validation?.status !== 'invalid') {
-    const parsed = parseVatNumber(vatNumber);
-    if (parsed) {
-      if (!validation || parseVatNumber(validation.vatNumber)?.normalized !== parsed.normalized) {
-        return missing(
-          context,
-          'VAT_NUMBER_NOT_VALIDATED',
-          ['customer.vatNumberValidation'],
-          'The VAT number must be validated, for example with VIES, before the reverse charge applies.',
-        );
-      }
-      if (validation.status === 'unavailable') {
-        return missing(
-          context,
-          'VAT_NUMBER_VALIDATION_UNAVAILABLE',
-          ['customer.vatNumberValidation'],
-          'The validation service could not answer, which proves nothing about the number. Try again later.',
-        );
-      }
-      if (parsed.country !== territory.code) {
-        return review(
-          context,
-          'VAT_NUMBER_FROM_ANOTHER_COUNTRY',
-          'The VAT number is valid but was issued by another member state than the one of the address. Find out which establishment uses the service.',
-        );
-      }
-      return decide(context, territory, 'taxable', []);
-    }
   }
 
   // No valid number. It does not make the customer a consumer, unless the seller chose so.
   if (seller.euBusinessWithoutVatNumber === 'charge_vat' && serviceType === 'saas') {
     return decide(context, territory, 'non_taxable', ['BUSINESS_TREATED_AS_CONSUMER']);
   }
-  if (vatNumber) {
+  if (customer.vatNumber?.trim()) {
     return missing(
       context,
       'VAT_NUMBER_INVALID',
@@ -297,15 +325,32 @@ function decideInEu(
       );
 }
 
-/** Whether an element of evidence is compatible with a territory. */
-function supports({ country }: LocationEvidence, territory: Territory): boolean {
+/** What an element of evidence says about the territory of the address. */
+function readEvidence(
+  { type, country }: LocationEvidence,
+  territory: Territory,
+): 'agrees' | 'contradicts' | 'inconclusive' {
   const code = country.trim().toUpperCase();
-  if (territory.kind === 'french') return code === territory.code || code === 'FR';
-  // Special territories share the country code of their member state: ES-CN and ES, AX and FI.
-  if (territory.kind === 'eu_special') {
-    return code === territory.code.slice(0, 2) || (territory.code === 'AX' && code === 'FI');
-  }
-  return code === territory.code;
+  const group = territoryGroup(territory);
+  const agrees =
+    group === 'metropolitan_france' || group === 'monaco'
+      ? code === 'FR' || code === 'MC'
+      : code === territory.code;
+  // A billing address that agrees is the address itself: it cannot confirm it.
+  if (agrees) return type === 'billing_address' ? 'inconclusive' : 'agrees';
+  // `FR` means metropolitan France for a network, but any French territory elsewhere.
+  const isNetwork = type === 'ip_address' || type === 'sim_card' || type === 'fixed_line';
+  if (territory.kind === 'french' && code === 'FR' && !isNetwork) return 'inconclusive';
+  // The Canary Islands or Åland are reported as Spain or Finland by most services.
+  const parent = territory.code === 'AX' ? 'FI' : territory.code.slice(0, 2);
+  if (territory.kind === 'eu_special' && code === parent) return 'inconclusive';
+  return 'contradicts';
+}
+
+/** Whether something contradicts the address of a consumer, and nothing confirms it. */
+function isLocationContradicted(customer: TaxCustomer, territory: Territory): boolean {
+  const readings = (customer.locationEvidence ?? []).map((item) => readEvidence(item, territory));
+  return readings.includes('contradicts') && !readings.includes('agrees');
 }
 
 /**
@@ -333,7 +378,21 @@ function supports({ country }: LocationEvidence, territory: Territory): boolean 
 export function resolveTax(input: TaxInput): TaxDecision {
   const { seller, customer } = input;
   const transactionDate = toCalendarDate(input.transactionDate);
-  let context: Context = { input, transactionDate, territory: null, evidence: [] };
+  const vatNumber = customer.vatNumber ? parseVatNumber(customer.vatNumber) : undefined;
+  const validation =
+    customer.vatNumberValidation &&
+    vatNumber &&
+    parseVatNumber(customer.vatNumberValidation.vatNumber)?.normalized === vatNumber.normalized
+      ? customer.vatNumberValidation
+      : undefined;
+  let context: Context = {
+    input,
+    transactionDate,
+    territory: null,
+    evidence: [],
+    vatNumber,
+    validation,
+  };
 
   // The types already forbid this, but the values may come from a database or plain JavaScript.
   if (seller.country !== 'FR' || seller.vatStatus !== 'taxable') {
@@ -341,6 +400,13 @@ export function resolveTax(input: TaxInput): TaxDecision {
       context,
       'SELLER_NOT_SUPPORTED',
       'Only sellers established in metropolitan France that charge VAT are supported.',
+    );
+  }
+  if (input.serviceType !== 'saas' && input.serviceType !== 'professional_service') {
+    return unsupported(
+      context,
+      'SERVICE_NOT_SUPPORTED',
+      'Only electronic services and professional services are supported. Goods, events or books have their own rules.',
     );
   }
 
@@ -370,19 +436,13 @@ export function resolveTax(input: TaxInput): TaxDecision {
   }
   const { territory } = resolution;
 
-  const vatNumber = customer.vatNumber ? parseVatNumber(customer.vatNumber) : undefined;
-  const validation = customer.vatNumberValidation;
-  const hasValidVatNumber =
-    validation?.status === 'valid' &&
-    vatNumber !== undefined &&
-    parseVatNumber(validation.vatNumber)?.normalized === vatNumber.normalized;
   const classification: CustomerClassification =
     customer.type === 'individual' && vatNumber && validation?.status !== 'invalid'
       ? { status: 'contradictory' }
       : classifyCustomer({
           type: customer.type,
           vatStatus: customer.vatStatus,
-          hasValidVatNumber,
+          hasValidVatNumber: validation?.status === 'valid',
         });
 
   const evidence: TaxEvidence[] = [{ type: 'customer_address', territory: territory.code }];
@@ -402,8 +462,7 @@ export function resolveTax(input: TaxInput): TaxDecision {
       consultationNumber: validation.consultationNumber ?? null,
     });
   }
-  const locationEvidence = customer.locationEvidence ?? [];
-  for (const item of locationEvidence) {
+  for (const item of customer.locationEvidence ?? []) {
     evidence.push({ type: 'location_evidence', evidence: item.type, country: item.country });
   }
   context = { ...context, territory, evidence };
@@ -415,18 +474,6 @@ export function resolveTax(input: TaxInput): TaxDecision {
       ['customer.type', 'customer.vatStatus'],
       'A private individual cannot have a VAT number or an economic activity. Use `sole_trader` for an individual who buys for a business.',
     );
-  }
-
-  if (classification.status === 'non_taxable') {
-    // The address counts as one element. Two that agree are enough, whatever the others say.
-    const agreeing = locationEvidence.filter((item) => supports(item, territory)).length;
-    if (locationEvidence.length > agreeing && agreeing === 0) {
-      return review(
-        context,
-        'LOCATION_EVIDENCE_CONTRADICTORY',
-        'The elements collected about the location of the consumer contradict the address.',
-      );
-    }
   }
 
   if (territory.kind === 'eu') return decideInEu(context, territory, classification);

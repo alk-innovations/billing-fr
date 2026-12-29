@@ -71,7 +71,11 @@ export interface LocationEvidence {
     | 'sim_card'
     | 'fixed_line'
     | 'other';
-  /** ISO 3166-1 alpha-2 country the element points to. */
+  /**
+   * ISO 3166-1 alpha-2 country or territory the element points to. Services that locate an IP
+   * address return `RE` or `NC` for the overseas territories, so `FR` means metropolitan France
+   * there. In bank details it says nothing: every French territory has IBANs that start with `FR`.
+   */
   readonly country: string;
 }
 
@@ -82,11 +86,14 @@ export interface TaxCustomer {
    * address of residence.
    */
   readonly address: TaxAddress;
-  readonly type?: CustomerType | undefined;
-  readonly vatStatus?: CustomerVatStatus | undefined;
+  readonly type?: CustomerType | null | undefined;
+  readonly vatStatus?: CustomerVatStatus | null | undefined;
   /** Only useful in other member states. */
   readonly vatNumber?: string | null | undefined;
-  /** Answer of a validation service about {@link TaxCustomer.vatNumber}. */
+  /**
+   * Answer of a validation service about {@link TaxCustomer.vatNumber}. Ignored when it is about
+   * another number, for example the one the customer had before.
+   */
   readonly vatNumberValidation?: VatNumberValidation | undefined;
   /** Elements collected about the location of a consumer, besides the address. */
   readonly locationEvidence?: readonly LocationEvidence[] | undefined;
@@ -251,7 +258,10 @@ export interface ManualReviewDecision extends DecisionBase {
 
 /** Reason of an unsupported case. */
 export type UnsupportedReasonCode =
-  'SELLER_NOT_SUPPORTED' | 'SERVICE_NOT_SUPPORTED_FOR_CUSTOMER' | 'DATE_NOT_SUPPORTED';
+  | 'SELLER_NOT_SUPPORTED'
+  | 'SERVICE_NOT_SUPPORTED'
+  | 'SERVICE_NOT_SUPPORTED_FOR_CUSTOMER'
+  | 'DATE_NOT_SUPPORTED';
 
 /** The library has no rule for this case. */
 export interface UnsupportedDecision extends DecisionBase {

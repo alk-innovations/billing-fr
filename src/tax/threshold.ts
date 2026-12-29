@@ -15,7 +15,9 @@ export interface EuConsumerTurnover {
 
 /**
  * Whether a sale to a consumer of another member state must be taxed in the country of the
- * customer because of the EUR 10,000 threshold. The sale that crosses it is already concerned.
+ * customer because of the EUR 10,000 threshold. The sale that crosses it is already concerned, and
+ * so is every other sale of the same day: French law switches "à compter du jour de ce dépassement"
+ * (CGI, art. 259 D, II, 1).
  *
  * It says nothing about the option for taxation at destination, nor about the One Stop Shop: a
  * seller who joined it is taxed at destination from the first euro.

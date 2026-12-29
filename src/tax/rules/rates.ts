@@ -69,13 +69,15 @@ export function euStandardRate(country: EuMemberStateCode, date: CalendarDate): 
  * Parts of member states that are inside the EU VAT territory but have a lower standard rate
  * (directive 2006/112/EC, art. 104 and following). Their rates are not covered.
  */
-const AREAS_WITH_THEIR_OWN_RATE: Partial<Record<EuMemberStateCode, RegExp>> = {
+const AREAS_WITH_THEIR_OWN_RATE: Partial<
+  Record<EuMemberStateCode, { readonly format: RegExp; readonly area: RegExp }>
+> = {
   // Jungholz and Mittelberg.
-  AT: /^(6691|699[123])$/,
+  AT: { format: /^\d{4}$/, area: /^(6691|699[123])$/ },
   // Islands of the Aegean Sea. Wider than the islands concerned, on purpose.
-  GR: /^(8[1-5]\d{3}|68002)$/,
+  GR: { format: /^\d{5}$/, area: /^(8[1-5]\d{3}|68002)$/ },
   // Azores and Madeira.
-  PT: /^9/,
+  PT: { format: /^\d{4}(-?\d{3})?$/, area: /^9/ },
 };
 
 /** Whether an address may benefit from a regional rate, or whether its postal code is needed. */
@@ -83,9 +85,10 @@ export function regionalRate(
   country: EuMemberStateCode,
   postalCode: string | null | undefined,
 ): 'none' | 'possible' | 'postal_code_required' {
-  const areas = AREAS_WITH_THEIR_OWN_RATE[country];
-  if (!areas) return 'none';
+  const rule = AREAS_WITH_THEIR_OWN_RATE[country];
+  if (!rule) return 'none';
   const normalized = normalizePostalCode(postalCode);
-  if (!normalized) return 'postal_code_required';
-  return areas.test(normalized) ? 'possible' : 'none';
+  // "Funchal" or "Madeira 9000" must not pass for a mainland address.
+  if (!normalized || !rule.format.test(normalized)) return 'postal_code_required';
+  return rule.area.test(normalized) ? 'possible' : 'none';
 }

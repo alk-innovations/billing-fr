@@ -31,11 +31,10 @@ export class TaxResolver {
    */
   async resolve(input: TaxResolverInput): Promise<TaxDecision> {
     const decision = resolveTax({ ...input, seller: this.#seller });
-    const { vatNumber, vatNumberValidation } = input.customer;
+    const { vatNumber } = input.customer;
     if (
       !this.#validator ||
       !vatNumber ||
-      vatNumberValidation ||
       decision.status !== 'missing_information' ||
       decision.reasonCode !== 'VAT_NUMBER_NOT_VALIDATED'
     ) {

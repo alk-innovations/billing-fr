@@ -179,6 +179,35 @@ describe('customer status', () => {
     }
   });
 
+  it('keeps what a consumer sale requires while the status is unknown', () => {
+    const codes = (decision: DeterminedTaxDecision) =>
+      decision.notices.map((notice) => notice.code);
+    const texts = (decision: DeterminedTaxDecision) =>
+      decision.invoiceMentions.map((mention) => mention.text);
+    const paris = determined(resolve({ type: 'association', ...at('FR', '75001') }));
+    expect(texts(paris)).toEqual(['Service fourni par voie électronique']);
+    const reunion = determined(resolve(association()));
+    expect(codes(reunion)).toEqual(['CUSTOMER_STATUS_UNKNOWN', 'RATE_CHOSEN_BY_SELLER']);
+    const mayotte = determined(resolve({ type: 'association', ...at('YT') }));
+    expect(codes(mayotte)).toContain('KEEP_LOCATION_EVIDENCE');
+    expect(texts(mayotte)).toEqual(['TVA non applicable – art. 294, 1 du CGI']);
+    const newYork = determined(resolve({ type: 'association', ...at('US') }));
+    expect(texts(newYork)).toEqual(['TVA non applicable – art. 259-1 du CGI']);
+    expect(codes(newYork).filter((code) => code === 'FOREIGN_TAX_MAY_APPLY')).toHaveLength(1);
+  });
+
+  it('does not read an empty or unknown value as a declaration', () => {
+    for (const vatStatus of [null, 'unknown'] as never[]) {
+      expect(resolve({ type: 'association', vatStatus, ...at('NC') })).toMatchObject({
+        customerStatus: 'unknown',
+      });
+      expect(resolve({ type: 'individual', vatStatus, ...at('FR', '75001') })).toMatchObject({
+        customerStatus: 'non_taxable',
+      });
+    }
+    expect(resolve({ type: null, ...at('NC') })).toMatchObject({ customerStatus: 'unknown' });
+  });
+
   it('asks for the status when it changes the rate', () => {
     const decision = resolve(association(), {
       seller: { ...seller, overseasConsumerRate: 'metropolitan' },
@@ -259,6 +288,24 @@ describe('businesses in other member states', () => {
     });
   });
 
+  it('are not charged VAT before the number of an association is checked', () => {
+    const customer: TaxCustomer = {
+      type: 'association',
+      vatStatus: 'non_taxable',
+      ...at('BE'),
+      vatNumber: 'BE0123456789',
+    };
+    expect(resolve(customer, { seller: oss })).toMatchObject({
+      reasonCode: 'VAT_NUMBER_NOT_VALIDATED',
+    });
+    const refused = { ...valid('BE0123456789'), status: 'invalid' } as const;
+    expect(resolve({ ...customer, vatNumberValidation: refused }, { seller: oss })).toMatchObject({
+      status: 'determined',
+      rate: 21,
+      customerStatus: 'non_taxable',
+    });
+  });
+
   it('are matched by the EL prefix in Greece', () => {
     const customer: TaxCustomer = {
       type: 'company',
@@ -295,10 +342,18 @@ describe('businesses in other member states', () => {
     }
   });
 
-  it('cannot use the validation of another number', () => {
-    expect(resolve({ ...german, vatNumberValidation: valid('DE999999999') })).toMatchObject({
-      reasonCode: 'VAT_NUMBER_NOT_VALIDATED',
-    });
+  it('cannot use the validation of another number, whatever it says', () => {
+    for (const status of ['valid', 'invalid'] as const) {
+      const vatNumberValidation = { ...valid('DE999999999'), status };
+      for (const euBusinessWithoutVatNumber of ['ask', 'charge_vat'] as const) {
+        const decision = resolve(
+          { ...german, vatNumberValidation },
+          { seller: { ...oss, euBusinessWithoutVatNumber } },
+        );
+        expect(decision).toMatchObject({ reasonCode: 'VAT_NUMBER_NOT_VALIDATED' });
+        expect(decision.evidence.map(({ type }) => type)).not.toContain('vat_number_validation');
+      }
+    }
   });
 
   it('are left to a human when the number comes from another member state', () => {
@@ -407,11 +462,21 @@ describe('consumers in other member states', () => {
         reasonCode: 'REGIONAL_RATE_POSSIBLE',
       });
     }
-    expect(resolve(consumer('PT'), { seller: oss })).toMatchObject({
-      status: 'missing_information',
-      missing: ['customer.address.postalCode'],
-    });
-    expect(resolve(consumer('PT', '1000-001'), { seller: oss })).toMatchObject({ rate: 23 });
+    for (const customer of [
+      consumer('PT'),
+      consumer('PT', 'Funchal'),
+      consumer('PT', 'Madeira 9000'),
+      consumer('AT', '06691'),
+    ]) {
+      expect(resolve(customer, { seller: oss })).toMatchObject({
+        status: 'missing_information',
+        missing: ['customer.address.postalCode'],
+      });
+    }
+    for (const postalCode of ['1000-001', '1000 001', '1000']) {
+      expect(resolve(consumer('PT', postalCode), { seller: oss })).toMatchObject({ rate: 23 });
+    }
+    expect(resolve(consumer('AT', '1010'), { seller: oss })).toMatchObject({ rate: 20 });
   });
 
   it('are not covered for professional services', () => {
@@ -449,32 +514,62 @@ describe('customers outside the EU', () => {
 });
 
 describe('location of consumers', () => {
-  const consumer = (country: string, postalCode: string, ...countries: string[]): TaxCustomer => ({
+  type Evidence = NonNullable<TaxCustomer['locationEvidence']>[number];
+  const consumer = (
+    country: string,
+    postalCode: string | undefined,
+    ...evidence: [Evidence['type'], string][]
+  ): TaxCustomer => ({
     type: 'individual',
     ...at(country, postalCode),
-    locationEvidence: countries.map((item) => ({ type: 'ip_address', country: item })),
+    locationEvidence: evidence.map(([type, code]) => ({ type, country: code })),
   });
 
-  it('is accepted with one element that agrees with the address', () => {
-    for (const customer of [
-      consumer('RE', '97400', 'RE'),
-      consumer('RE', '97400', 'FR'),
-      consumer('ES', '35001', 'ES'),
-      consumer('AX', '22100', 'FI'),
-      consumer('MC', '98000', 'MC', 'FR'),
-      consumer('FR', '75001', 'US', 'fr'),
-    ]) {
-      expect(resolve(customer).status).toBe('determined');
-    }
+  it.each([
+    ['an element that agrees', consumer('RE', '97400', ['ip_address', 'RE'])],
+    ['a French IBAN overseas', consumer('RE', '97400', ['bank_details', 'FR'])],
+    ['Spain for the Canary Islands', consumer('ES', '35001', ['ip_address', 'ES'])],
+    ['Finland for Åland', consumer('AX', '22100', ['ip_address', 'FI'])],
+    ['France for Monaco', consumer('MC', '98000', ['ip_address', 'FR'])],
+    [
+      'one that agrees, whatever the others say',
+      consumer('FR', '75001', ['ip_address', 'US'], ['bank_details', 'fr']),
+    ],
+  ])('is accepted with %s', (_name, customer) => {
+    expect(resolve(customer).status).toBe('determined');
   });
 
-  it('is left to a human when everything contradicts the address', () => {
-    for (const customer of [consumer('FR', '75001', 'US'), consumer('ES', '35001', 'AX')]) {
-      expect(resolve(customer)).toMatchObject({
-        status: 'manual_review',
-        reasonCode: 'LOCATION_EVIDENCE_CONTRADICTORY',
-      });
-    }
+  it.each([
+    ['another country', consumer('FR', '75001', ['ip_address', 'US'])],
+    ['another special territory', consumer('ES', '35001', ['ip_address', 'AX'])],
+    [
+      'a connection from metropolitan France, with an address where no VAT is due',
+      consumer('NC', '98800', ['ip_address', 'FR'], ['bank_details', 'FR']),
+    ],
+    [
+      'everything but the billing address, which only repeats the address',
+      consumer('NC', '98800', ['billing_address', 'NC'], ['ip_address', 'US']),
+    ],
+  ])('is left to a human when it is contradicted by %s', (_name, customer) => {
+    expect(resolve(customer)).toMatchObject({
+      status: 'manual_review',
+      reasonCode: 'LOCATION_EVIDENCE_CONTRADICTORY',
+    });
+  });
+
+  it('is also checked for a business charged like a consumer, and for an unknown status', () => {
+    const locationEvidence = [{ type: 'ip_address', country: 'US' }] as const;
+    expect(
+      resolve(
+        { type: 'company', ...at('BE'), locationEvidence },
+        { seller: { ...oss, euBusinessWithoutVatNumber: 'charge_vat' } },
+      ),
+    ).toMatchObject({ status: 'manual_review', reasonCode: 'LOCATION_EVIDENCE_CONTRADICTORY' });
+    expect(resolve({ type: 'association', ...at('YT'), locationEvidence })).toMatchObject({
+      status: 'missing_information',
+      reasonCode: 'CUSTOMER_STATUS_UNKNOWN',
+    });
+    expect(resolve({ type: 'company', ...at('YT'), locationEvidence }).status).toBe('determined');
   });
 });
 
@@ -504,6 +599,14 @@ describe('limits', () => {
       expect(
         resolve({ type: 'company', ...at('FR', '75001') }, { seller: other as never }),
       ).toMatchObject({ status: 'unsupported', reasonCode: 'SELLER_NOT_SUPPORTED' });
+    }
+  });
+
+  it('refuses a kind of sale it does not know', () => {
+    for (const country of ['US', 'GP']) {
+      expect(
+        resolve({ type: 'company', ...at(country) }, { serviceType: 'goods' as never }),
+      ).toMatchObject({ status: 'unsupported', reasonCode: 'SERVICE_NOT_SUPPORTED' });
     }
   });
 
@@ -634,6 +737,16 @@ describe('TaxResolver', () => {
       treatment: 'reverse_charge',
     });
     expect(validate).toHaveBeenCalledExactlyOnceWith('BE0123456789');
+  });
+
+  it('validates a corrected number despite the stored validation of the old one', async () => {
+    const validate = vi.fn(async (vatNumber: string) => valid(vatNumber));
+    const resolver = new TaxResolver({ seller, vatNumberValidator: { validate } });
+    const corrected = { ...customer, vatNumberValidation: valid('BE0999999999') };
+    expect(await resolver.resolve({ ...input, customer: corrected })).toMatchObject({
+      treatment: 'reverse_charge',
+    });
+    expect(validate).toHaveBeenCalledOnce();
   });
 
   it('makes no request when the number changes nothing', async () => {
