@@ -180,6 +180,32 @@ describe('SubscriptionTax', () => {
     expect(kept.status).toBe('up_to_date');
   });
 
+  it('never lets the option change what the customer pays', async () => {
+    const { stripe, subscriptions } = setup();
+    const inclusive = { data: [item('a', 'inclusive')], has_more: false };
+    const byStripeTax = stripe.add({ automatic_tax: { enabled: true }, items: inclusive });
+    const silent = { data: [item('a', null)], has_more: false };
+    const byRate = stripe.add({
+      default_tax_rates: [manualRate({ inclusive: true })],
+      items: silent,
+    });
+    for (const subscription of [byStripeTax, byRate]) {
+      const plan = await subscriptions.plan(subscription, decide('RE'), {
+        replaceStripeTax: true,
+        taxBehavior: 'exclusive',
+      });
+      expect(plan).toMatchObject({ status: 'blocked', taxBehavior: 'inclusive' });
+      expect(codes(plan)).toEqual(['PRICE_TAX_BEHAVIOR_CONFLICT']);
+    }
+    // The option says the same thing, or there is nothing to change.
+    const same = { replaceStripeTax: true, taxBehavior: 'inclusive' } as const;
+    expect((await subscriptions.plan(byStripeTax, decide('RE'), same)).status).toBe('change');
+    const right = await subscriptions.plan(byRate, decide('FR', '75001'), {
+      taxBehavior: 'exclusive',
+    });
+    expect(right).toMatchObject({ status: 'up_to_date', issues: [] });
+  });
+
   it('refuses a customer that Stripe exempts when VAT is due', async () => {
     const { stripe, subscriptions } = setup();
     for (const taxExempt of ['reverse', 'exempt']) {
