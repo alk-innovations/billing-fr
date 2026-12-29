@@ -22,13 +22,14 @@ export type SubmissionStart =
   | { readonly status: 'in_progress' | 'conflict' }
   | { readonly status: 'submitted'; readonly providerReference: string };
 
-/** How an attempt ended. */
+/**
+ * How an attempt ended. When nobody knows, do not finish it: the store answers `uncertain` once the
+ * lease ends.
+ */
 export type SubmissionOutcome =
   | { readonly status: 'submitted'; readonly providerReference: string }
   /** The provider refused the document, or never received it: sending it again is safe. */
-  | { readonly status: 'not_sent' }
-  /** Nobody knows whether the provider received the document. */
-  | { readonly status: 'uncertain' };
+  | { readonly status: 'not_sent' };
 
 /**
  * Durable record of submissions. It is what prevents the same accounting document from being sent
@@ -47,16 +48,30 @@ export interface SubmissionStore {
     readonly contentHash: string;
     readonly leaseSeconds: number;
   }): Promise<SubmissionStart>;
+  /**
+   * Makes the lease of an attempt last `leaseSeconds` from now. Must return `false`, and change
+   * nothing, when the attempt does not own the document any more, even if nobody took it over yet.
+   */
+  renew(options: {
+    readonly key: string;
+    readonly leaseToken: string;
+    readonly leaseSeconds: number;
+  }): Promise<boolean>;
   /** Records the outcome of an attempt. Must do nothing if the lease was lost. */
   finish(options: {
     readonly key: string;
     readonly leaseToken: string;
     readonly outcome: SubmissionOutcome;
   }): Promise<void>;
+  /**
+   * Turns a `submitted` document back into one that was not sent, because the provider discarded it.
+   * Must return `false`, and change nothing, unless it was submitted under this reference.
+   */
+  reopen(options: { readonly key: string; readonly providerReference: string }): Promise<boolean>;
 }
 
 interface Entry {
-  status: 'sending' | 'submitted' | 'not_sent' | 'uncertain';
+  status: 'sending' | 'submitted' | 'not_sent';
   contentHash: string;
   leaseToken: string;
   leaseExpiresAt: number;
@@ -105,6 +120,23 @@ export class InMemorySubmissionStore implements SubmissionStore {
     return { status: 'uncertain', leaseToken, contentChanged };
   }
 
+  async renew(options: {
+    key: string;
+    leaseToken: string;
+    leaseSeconds: number;
+  }): Promise<boolean> {
+    const entry = this.#entries.get(options.key);
+    if (
+      entry?.status !== 'sending' ||
+      entry.leaseToken !== options.leaseToken ||
+      entry.leaseExpiresAt <= this.#now()
+    ) {
+      return false;
+    }
+    entry.leaseExpiresAt = this.#now() + options.leaseSeconds * 1000;
+    return true;
+  }
+
   async finish(options: {
     key: string;
     leaseToken: string;
@@ -116,5 +148,15 @@ export class InMemorySubmissionStore implements SubmissionStore {
     entry.leaseExpiresAt = this.#now();
     entry.providerReference =
       options.outcome.status === 'submitted' ? options.outcome.providerReference : null;
+  }
+
+  async reopen(options: { key: string; providerReference: string }): Promise<boolean> {
+    const entry = this.#entries.get(options.key);
+    if (entry?.status !== 'submitted' || entry.providerReference !== options.providerReference) {
+      return false;
+    }
+    entry.status = 'not_sent';
+    entry.providerReference = null;
+    return true;
   }
 }

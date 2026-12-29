@@ -11,3 +11,5 @@ holds is not rewritten: a new one replaces it and links back.
 | [0004](0004-structural-stripe-types.md) | Structural types instead of the Stripe SDK types |
 | [0005](0005-webhook-inbox-without-payloads.md) | A webhook inbox that stores no payload |
 | [0006](0006-tax-rules-as-dated-data.md) | Tax rules as dated data |
+| [0007](0007-cii-as-the-only-invoice-format.md) | CII as the only invoice format |
+| [0008](0008-submissions-with-an-uncertain-state.md) | Submissions with an uncertain state |

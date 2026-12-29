@@ -36,6 +36,8 @@ export interface StripeTaxRateLike {
   readonly id: string;
   readonly active: boolean;
   readonly percentage: number;
+  /** Rate Stripe Tax really applied, which is 0 when it does not collect tax in the country. */
+  readonly effective_percentage?: number | null;
   readonly inclusive: boolean;
   readonly country: string | null;
   readonly metadata: Readonly<Record<string, string>> | null;

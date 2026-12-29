@@ -50,6 +50,26 @@
         "default": "./dist/stripe.cjs"
       }
     },
+    "./invoicing": {
+      "import": {
+        "types": "./dist/invoicing.d.mts",
+        "default": "./dist/invoicing.mjs"
+      },
+      "require": {
+        "types": "./dist/invoicing.d.cts",
+        "default": "./dist/invoicing.cjs"
+      }
+    },
+    "./superpdp": {
+      "import": {
+        "types": "./dist/superpdp.d.mts",
+        "default": "./dist/superpdp.mjs"
+      },
+      "require": {
+        "types": "./dist/superpdp.d.cts",
+        "default": "./dist/superpdp.cjs"
+      }
+    },
     "./webhooks": {
       "import": {
         "types": "./dist/webhooks.d.mts",
@@ -97,7 +117,8 @@
     "test:postgres": "vitest run --project postgres",
     "test:stripe-mock": "vitest run --project stripe-mock",
     "test:sandbox": "vitest run --project sandbox",
-    "test:package": "node scripts/test-package.ts"
+    "test:package": "node scripts/test-package.ts",
+    "validate:cii": "node scripts/validate-cii.ts"
   },
   "peerDependencies": {
     "stripe": ">=18.0.0 <24.0.0"
@@ -110,6 +131,7 @@
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
     "@vitest/coverage-v8": "^5.1.2",
+    "ajv": "^8.21.0",
     "fast-check": "^5.0.1",
     "pg": "^8.23.1",
     "publint": "^0.3.25",

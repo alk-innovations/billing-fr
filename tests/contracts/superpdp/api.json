@@ -1,0 +1,720 @@
+{
+  "source": "https://www.superpdp.tech/openapi/",
+  "apiVersion": "1.45.0.beta",
+  "retrieved": "2026-12-29",
+  "operations": {
+    "GET /v1.beta/invoices": {
+      "query": {
+        "direction": {
+          "$ref": "#/schemas/direction"
+        },
+        "date": {
+          "type": "string"
+        },
+        "order": {
+          "default": "asc",
+          "enum": ["asc", "desc"],
+          "type": "string"
+        },
+        "starting_after_id": {
+          "type": "integer"
+        },
+        "ending_before_id": {
+          "type": "integer"
+        },
+        "limit": {
+          "default": 100,
+          "maximum": 1000,
+          "type": "integer"
+        },
+        "expand[]": {
+          "items": {
+            "enum": [
+              "en_invoice",
+              "en_invoice.invoice",
+              "en_invoice.seller",
+              "en_invoice.buyer",
+              "en_invoice.notes",
+              "en_invoice.preceding_invoice_references",
+              "en_invoice.buyer_agent",
+              "en_invoice.payee",
+              "en_invoice.payer",
+              "en_invoice.seller_agent",
+              "en_invoice.addressed_to",
+              "en_invoice.third_party_biller",
+              "en_invoice.delivery_information",
+              "en_invoice.deliver_to_address",
+              "en_invoice.payment_instructions",
+              "en_invoice.document_level_allowances",
+              "en_invoice.document_level_charges",
+              "en_invoice.vat_break_down",
+              "en_invoice.additional_supporting_documents",
+              "en_invoice.lines",
+              "events"
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [],
+      "contentTypes": [],
+      "response": "list_invoices"
+    },
+    "POST /v1.beta/invoices": {
+      "query": {
+        "external_id": {
+          "maxLength": 64,
+          "type": "string"
+        },
+        "disable_pre_check": {
+          "type": "boolean"
+        },
+        "processing_rule": {
+          "$ref": "#/schemas/processing_rule"
+        }
+      },
+      "required": [],
+      "contentTypes": ["application/pdf", "application/xml", "multipart/form-data"],
+      "response": "invoice"
+    },
+    "GET /v1.beta/invoice_events": {
+      "query": {
+        "invoice_id": {
+          "type": "integer"
+        },
+        "starting_after_id": {
+          "type": "integer"
+        },
+        "limit": {
+          "default": 100,
+          "maximum": 1000,
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "contentTypes": [],
+      "response": "list_events"
+    },
+    "GET /v1.beta/companies/me": {
+      "query": {},
+      "required": [],
+      "contentTypes": [],
+      "response": "company"
+    },
+    "GET /v1.beta/french_directory/entries": {
+      "query": {
+        "number": {
+          "type": "string"
+        }
+      },
+      "required": ["number"],
+      "contentTypes": [],
+      "response": "list_french_directory_entries"
+    },
+    "GET /v1.beta/french_directory/companies": {
+      "query": {
+        "formal_name_starts_with": {
+          "type": "string"
+        },
+        "post_code_starts_with": {
+          "type": "string"
+        },
+        "number": {
+          "type": "string"
+        },
+        "limit": {
+          "default": 100,
+          "maximum": 1000,
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "contentTypes": [],
+      "response": "list_french_directory_companies"
+    }
+  },
+  "schemas": {
+    "company": {
+      "properties": {
+        "address": {
+          "type": "string"
+        },
+        "city": {
+          "type": "string"
+        },
+        "country": {
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "env": {
+          "enum": ["sandbox", "production"],
+          "type": "string"
+        },
+        "formal_name": {
+          "type": "string"
+        },
+        "has_vat_on_debits": {
+          "$ref": "#/schemas/has_vat_on_debits"
+        },
+        "id": {
+          "type": "integer"
+        },
+        "mandates": {
+          "items": {
+            "$ref": "#/schemas/company_mandate"
+          },
+          "type": "array"
+        },
+        "number": {
+          "type": "string"
+        },
+        "number_scheme": {
+          "$ref": "#/schemas/company_number_scheme"
+        },
+        "postcode": {
+          "type": "string"
+        },
+        "trade_name": {
+          "type": "string"
+        },
+        "vat_regime": {
+          "oneOf": [
+            {
+              "$ref": "#/schemas/vat_regime"
+            },
+            {
+              "enum": [""],
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "created_at",
+        "env",
+        "number_scheme",
+        "number",
+        "formal_name",
+        "trade_name",
+        "address",
+        "postcode",
+        "city",
+        "country",
+        "vat_regime",
+        "has_vat_on_debits"
+      ],
+      "type": "object"
+    },
+    "company_mandate": {
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "readOnly": true,
+          "type": "string"
+        },
+        "direction": {
+          "enum": ["in", "out"],
+          "type": "string"
+        },
+        "grantee_id": {
+          "readOnly": true,
+          "type": "integer"
+        },
+        "grantor_formal_name": {
+          "readOnly": true,
+          "type": "string"
+        },
+        "grantor_identifier": {
+          "type": "string"
+        },
+        "grantor_number": {
+          "type": "string"
+        },
+        "grantor_number_scheme": {
+          "$ref": "#/schemas/company_number_scheme"
+        },
+        "id": {
+          "readOnly": true,
+          "type": "integer"
+        },
+        "verification_status": {
+          "enum": ["verified", "not_verified"],
+          "readOnly": true,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "created_at",
+        "direction",
+        "grantee_id",
+        "grantor_number_scheme",
+        "grantor_number",
+        "verification_status"
+      ],
+      "type": "object"
+    },
+    "company_number_scheme": {
+      "enum": ["sandbox", "fr_siren", "be_numero_entreprise"],
+      "type": "string"
+    },
+    "direction": {
+      "enum": ["in", "out"],
+      "type": "string"
+    },
+    "en_invoice": {
+      "type": "object"
+    },
+    "en_invoice_overview": {
+      "type": "object"
+    },
+    "event": {
+      "properties": {
+        "attachments": {
+          "items": {
+            "properties": {
+              "file_name": {
+                "type": "string"
+              },
+              "index": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/schemas/event_data"
+        },
+        "details": {
+          "items": {
+            "$ref": "#/schemas/invoice_event_detail"
+          },
+          "type": "array"
+        },
+        "id": {
+          "type": "integer"
+        },
+        "invoice_id": {
+          "type": "integer"
+        },
+        "status_code": {
+          "$ref": "#/schemas/status_code"
+        },
+        "status_text": {
+          "type": "string"
+        }
+      },
+      "required": ["id", "invoice_id", "status_code", "created_at", "status_text"],
+      "type": "object"
+    },
+    "event_data": {
+      "properties": {
+        "reason": {
+          "type": "string"
+        }
+      }
+    },
+    "french_directory_company": {
+      "properties": {
+        "address": {
+          "type": "string"
+        },
+        "city": {
+          "type": "string"
+        },
+        "country": {
+          "type": "string"
+        },
+        "formal_name": {
+          "type": "string"
+        },
+        "number": {
+          "type": "string"
+        },
+        "postcode": {
+          "type": "string"
+        }
+      },
+      "required": ["number", "formal_name", "address", "postcode", "city", "country"],
+      "type": "object"
+    },
+    "french_directory_entry": {
+      "properties": {
+        "company": {
+          "$ref": "#/schemas/french_directory_company"
+        },
+        "identifier": {
+          "type": "string"
+        },
+        "is_active": {
+          "type": "boolean"
+        }
+      },
+      "required": ["company", "identifier", "is_active"],
+      "type": "object"
+    },
+    "has_vat_on_debits": {
+      "default": false,
+      "type": "boolean"
+    },
+    "http_ko": {
+      "properties": {
+        "code": {
+          "type": "integer"
+        },
+        "http_status_code": {
+          "type": "integer"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": ["http_status_code", "message"],
+      "type": "object"
+    },
+    "invoice": {
+      "properties": {
+        "company_id": {
+          "type": "integer"
+        },
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "direction": {
+          "$ref": "#/schemas/direction"
+        },
+        "en_invoice": {
+          "$ref": "#/schemas/en_invoice"
+        },
+        "events": {
+          "items": {
+            "$ref": "#/schemas/event"
+          },
+          "type": "array"
+        },
+        "external_id": {
+          "maxLength": 64,
+          "type": "string"
+        },
+        "id": {
+          "type": "integer"
+        },
+        "processing_rule": {
+          "type": "string"
+        }
+      },
+      "required": ["id", "company_id", "created_at", "direction"],
+      "type": "object"
+    },
+    "invoice_event_amount": {
+      "properties": {
+        "currency_code": {
+          "type": "string"
+        },
+        "date": {
+          "format": "date",
+          "type": "string"
+        },
+        "net_amount": {
+          "format": "decimal",
+          "type": "string"
+        },
+        "type_code": {
+          "type": "string"
+        },
+        "vat_rate": {
+          "format": "decimal",
+          "type": "string"
+        }
+      },
+      "required": ["vat_rate", "net_amount", "currency_code", "type_code"],
+      "type": "object"
+    },
+    "invoice_event_detail": {
+      "properties": {
+        "amounts": {
+          "deprecated": true,
+          "items": {
+            "$ref": "#/schemas/invoice_event_amount"
+          },
+          "type": "array"
+        },
+        "notes": {
+          "items": {
+            "$ref": "#/schemas/invoice_event_note"
+          },
+          "type": "array"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "reported_data": {
+          "items": {
+            "$ref": "#/schemas/invoice_event_reported_data"
+          },
+          "type": "array"
+        }
+      }
+    },
+    "invoice_event_note": {
+      "properties": {
+        "content_code": {
+          "type": "string"
+        },
+        "contents": {
+          "items": {
+            "$ref": "#/schemas/invoice_event_note_content"
+          },
+          "type": "array"
+        },
+        "subject": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "invoice_event_note_content": {
+      "properties": {
+        "content": {
+          "type": "string"
+        }
+      },
+      "required": ["content"],
+      "type": "object"
+    },
+    "invoice_event_reported_data": {
+      "properties": {
+        "amount": {
+          "format": "decimal",
+          "type": "string"
+        },
+        "change": {
+          "type": "boolean"
+        },
+        "change_direction_code": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        },
+        "currency_code": {
+          "type": "string"
+        },
+        "date": {
+          "format": "date",
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "location": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "quantity": {
+          "format": "decimal",
+          "type": "string"
+        },
+        "type_code": {
+          "type": "string"
+        },
+        "unit_code": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "value_numeric": {
+          "format": "decimal",
+          "type": "string"
+        },
+        "value_percent": {
+          "format": "decimal",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "invoice_overview": {
+      "properties": {
+        "company_id": {
+          "type": "integer"
+        },
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "direction": {
+          "$ref": "#/schemas/direction"
+        },
+        "en_invoice": {
+          "$ref": "#/schemas/en_invoice_overview"
+        },
+        "events": {
+          "items": {
+            "$ref": "#/schemas/event"
+          },
+          "type": "array"
+        },
+        "external_id": {
+          "maxLength": 64,
+          "type": "string"
+        },
+        "id": {
+          "type": "integer"
+        },
+        "processing_rule": {
+          "type": "string"
+        }
+      },
+      "required": ["id", "company_id", "created_at", "direction"],
+      "type": "object"
+    },
+    "list_events": {
+      "properties": {
+        "data": {
+          "items": {
+            "$ref": "#/schemas/event"
+          },
+          "type": "array"
+        },
+        "has_after": {
+          "type": "boolean"
+        }
+      },
+      "required": ["data", "has_after"],
+      "type": "object"
+    },
+    "list_french_directory_companies": {
+      "properties": {
+        "data": {
+          "items": {
+            "$ref": "#/schemas/french_directory_company"
+          },
+          "type": "array"
+        },
+        "has_more": {
+          "type": "boolean"
+        }
+      },
+      "required": ["data", "has_more"],
+      "type": "object"
+    },
+    "list_french_directory_entries": {
+      "properties": {
+        "data": {
+          "items": {
+            "$ref": "#/schemas/french_directory_entry"
+          },
+          "type": "array"
+        }
+      },
+      "required": ["data"],
+      "type": "object"
+    },
+    "list_invoices": {
+      "properties": {
+        "count": {
+          "type": "integer"
+        },
+        "data": {
+          "items": {
+            "$ref": "#/schemas/invoice_overview"
+          },
+          "type": "array"
+        },
+        "has_after": {
+          "type": "boolean"
+        },
+        "has_before": {
+          "type": "boolean"
+        }
+      },
+      "required": ["data", "count", "has_after", "has_before"],
+      "type": "object"
+    },
+    "processing_rule": {
+      "enum": [
+        "B2B",
+        "B2BInt",
+        "B2C",
+        "B2G",
+        "B2GInt",
+        "OutOfScope",
+        "B2GOutOfScope",
+        "ArchiveOnly",
+        "NotApplicable"
+      ],
+      "type": "string"
+    },
+    "status_code": {
+      "enum": [
+        "api:uploaded",
+        "api:invalid",
+        "api:validated",
+        "api:sent",
+        "api:rejected",
+        "api:received",
+        "api:acknowledged",
+        "api:accepted",
+        "fr:200",
+        "fr:201",
+        "fr:202",
+        "fr:203",
+        "fr:204",
+        "fr:205",
+        "fr:206",
+        "fr:207",
+        "fr:208",
+        "fr:209",
+        "fr:210",
+        "fr:211",
+        "fr:212",
+        "fr:213",
+        "ppf:validated",
+        "ppf:validated-ack",
+        "ppf:validated-ack-error",
+        "ppf:validated-rejected",
+        "ppf:refused",
+        "ppf:refused-ack",
+        "ppf:refused-ack-error",
+        "ppf:refused-rejected",
+        "ppf:payment-received",
+        "ppf:payment-received-ack",
+        "ppf:payment-received-ack-error",
+        "ppf:payment-received-rejected",
+        "ppf:rejected",
+        "ppf:rejected-ack",
+        "ppf:rejected-ack-error",
+        "ppf:rejected-rejected",
+        "ppf:flow-1",
+        "ppf:flow-1-ack",
+        "ppf:flow-1-ack-error",
+        "ppf:flow-1-response-ok",
+        "ppf:flow-1-rejected"
+      ],
+      "type": "string"
+    },
+    "vat_regime": {
+      "enum": ["monthly", "quarterly", "simplified", "vat_exemption"],
+      "type": "string"
+    }
+  }
+}

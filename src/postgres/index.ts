@@ -67,7 +67,7 @@ CREATE INDEX IF NOT EXISTS stripe_france_webhook_inbox_due
 CREATE TABLE IF NOT EXISTS ${schema}.stripe_france_submissions (
   key text PRIMARY KEY,
   content_hash text NOT NULL,
-  status text NOT NULL CHECK (status IN ('sending', 'submitted', 'not_sent', 'uncertain')),
+  status text NOT NULL CHECK (status IN ('sending', 'submitted', 'not_sent')),
   provider_reference text,
   attempts integer NOT NULL DEFAULT 1,
   lease_token uuid NOT NULL,
@@ -228,7 +228,7 @@ export class PostgresSubmissionStore implements SubmissionStore {
               updated_at = now()
          FROM previous
         WHERE submission.key = previous.key
-          AND (submission.status IN ('not_sent', 'uncertain')
+          AND (submission.status = 'not_sent'
                OR (submission.status = 'sending' AND submission.lease_expires_at <= now()))
         RETURNING previous.status AS previous_status,
                   previous.content_hash <> $2 AS content_changed`,
@@ -253,6 +253,21 @@ export class PostgresSubmissionStore implements SubmissionStore {
     return { status: 'in_progress' };
   }
 
+  async renew(options: {
+    key: string;
+    leaseToken: string;
+    leaseSeconds: number;
+  }): Promise<boolean> {
+    const { rows } = await this.#client.query(
+      `UPDATE ${this.#table}
+          SET lease_expires_at = now() + make_interval(secs => $3), updated_at = now()
+        WHERE key = $1 AND lease_token = $2 AND status = 'sending' AND lease_expires_at > now()
+        RETURNING key`,
+      [options.key, options.leaseToken, options.leaseSeconds],
+    );
+    return rows.length > 0;
+  }
+
   async finish(options: {
     key: string;
     leaseToken: string;
@@ -269,5 +284,16 @@ export class PostgresSubmissionStore implements SubmissionStore {
         options.outcome.status === 'submitted' ? options.outcome.providerReference : null,
       ],
     );
+  }
+
+  async reopen(options: { key: string; providerReference: string }): Promise<boolean> {
+    const { rows } = await this.#client.query(
+      `UPDATE ${this.#table}
+          SET status = 'not_sent', provider_reference = NULL, updated_at = now()
+        WHERE key = $1 AND provider_reference = $2 AND status = 'submitted'
+        RETURNING key`,
+      [options.key, options.providerReference],
+    );
+    return rows.length > 0;
   }
 }

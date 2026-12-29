@@ -1,7 +1,13 @@
 import Stripe from 'stripe';
 import { describe, expect, it } from 'vitest';
+import {
+  loadStripeCreditNote,
+  loadStripeInvoice,
+  mapStripeDocument,
+} from '../../src/invoicing/index.ts';
 import { StripeTaxRates, SubscriptionTax, toTaxCustomer } from '../../src/stripe/index.ts';
 import { type DeterminedTaxDecision, resolveTax } from '../../src/tax/index.ts';
+import { options } from '../support/stripe-documents.ts';
 
 /**
  * Sends the requests of the adapters to stripe-mock, the server Stripe generates from its OpenAPI
@@ -75,5 +81,20 @@ describe('requests accepted by the Stripe specification', () => {
       plans.push(plan);
     }
     expect(plans.length).toBeGreaterThan(0);
+  });
+
+  it('reads invoices and credit notes, with their lines and tax rates', async () => {
+    const invoice = await loadStripeInvoice(stripe, 'in_123');
+    expect(invoice).toMatchObject({ type: 'invoice', invoice: { object: 'invoice' } });
+    const creditNote = await loadStripeCreditNote(stripe, 'cn_123');
+    expect(creditNote).toMatchObject({
+      type: 'credit_note',
+      creditNote: { object: 'credit_note' },
+      invoice: { object: 'invoice' },
+    });
+    // The fixtures are drafts in dollars: what matters is that they are read without failing.
+    for (const document of [invoice, creditNote]) {
+      expect(mapStripeDocument(document, options).status).toBe('invalid');
+    }
   });
 });
