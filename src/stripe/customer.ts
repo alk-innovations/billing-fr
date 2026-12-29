@@ -14,6 +14,8 @@ export type CustomerTaxFacts = Omit<TaxCustomer, 'address'> & {
   readonly useStripeVerification?: boolean;
 };
 
+const normalized = (vatNumber: string) => parseVatNumber(vatNumber)?.normalized ?? vatNumber;
+
 /** Reads Stripe's own check of a VAT number. */
 function stripeValidation(taxId: StripeTaxIdLike): VatNumberValidation {
   // The time the status was read: Stripe does not say when it checked the number.
@@ -67,10 +69,17 @@ export function toTaxCustomer(
     );
   }
   const vatNumbers = customer.tax_ids.data.filter((taxId) => taxId.type === 'eu_vat');
-  // A business registered in several member states: the number of its own country comes first.
+  const checked = known.vatNumberValidation && normalized(known.vatNumberValidation.vatNumber);
+  // The number you checked comes first. A business registered in several member states then uses the
+  // one of its own country, and a number Stripe could verify wins over one with a typing mistake.
+  const inCountry = vatNumbers.filter(
+    ({ value }) => parseVatNumber(value)?.country === address.country,
+  );
+  const candidates = inCountry.length > 0 ? inCountry : vatNumbers;
   const taxId =
-    vatNumbers.find(({ value }) => parseVatNumber(value)?.country === address.country) ??
-    vatNumbers[0];
+    vatNumbers.find(({ value }) => normalized(value) === checked) ??
+    candidates.find(({ verification }) => verification?.status === 'verified') ??
+    candidates[0];
   if (!taxId) return { ...known, address };
   return {
     ...known,

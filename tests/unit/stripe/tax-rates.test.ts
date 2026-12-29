@@ -137,6 +137,15 @@ describe('StripeTaxRates', () => {
     expect(replacement.id).not.toBe(id);
   });
 
+  it('notices that a rate was archived since the last call', async () => {
+    const stripe = new FakeStripe();
+    const taxRates = new StripeTaxRates({ stripe });
+    const { id } = await taxRates.ensure(decide('GP'), 'exclusive');
+    const rate = stripe.rates.get(id);
+    if (rate) rate.active = false;
+    expect(await taxRates.ensure(decide('GP'), 'exclusive')).toMatchObject({ active: true });
+  });
+
   it('gets the same rate when two processes create it at once', async () => {
     const stripe = new FakeStripe();
     const rates = await Promise.all(
@@ -159,10 +168,10 @@ describe('StripeTaxRates', () => {
     const taxRates = new StripeTaxRates({
       stripe,
       stripeAccount: 'acct_1',
-      displayName: (decision) => (decision.rate === null ? 'No VAT' : 'VAT'),
+      displayName: ({ jurisdiction, percentage }) => `VAT ${jurisdiction} ${percentage}%`,
     });
     const { id } = await taxRates.ensure(decide('GP'), 'exclusive');
-    expect(stripe.rates.get(id)?.params.display_name).toBe('VAT');
+    expect(stripe.rates.get(id)?.params.display_name).toBe('VAT GP 8.5%');
     expect(stripe.requestOptions).toEqual([
       { stripeAccount: 'acct_1' },
       {
@@ -201,6 +210,11 @@ describe('isTaxRateFor', () => {
     expect(isTaxRateFor(manualRate({ percentage: 19.6 }), decide('FR'), 'exclusive')).toBe(false);
     expect(isTaxRateFor(manualRate({ inclusive: true }), decide('FR'), 'exclusive')).toBe(false);
     expect(isTaxRateFor(manualRate({ country: 'SK' }), decide('FR'), 'exclusive')).toBe(false);
+    // 20% as well, but owed to Bulgaria.
+    const bulgaria = decide('BG', 'individual');
+    expect(bulgaria.rate).toBe(20);
+    expect(isTaxRateFor(manualRate({ country: null }), bulgaria, 'exclusive')).toBe(false);
+    expect(isTaxRateFor(manualRate({ country: 'BG' }), bulgaria, 'exclusive')).toBe(true);
   });
 
   it('refuses a 0% rate made by hand, because it does not say why', () => {

@@ -27,6 +27,8 @@ export interface StripeCustomerLike {
   readonly address?: StripeAddressLike | null;
   /** Only present when expanded. */
   readonly tax_ids?: { readonly data: readonly StripeTaxIdLike[] };
+  /** `exempt` and `reverse` make Stripe charge no tax, whatever the tax rates. */
+  readonly tax_exempt?: string | null;
 }
 
 /** A tax rate. */
@@ -50,7 +52,7 @@ export interface StripeSubscriptionItemLike {
 export interface StripeSubscriptionLike {
   readonly id: string;
   readonly status: string;
-  readonly customer: string | { readonly id: string };
+  readonly customer: string | { readonly id: string; readonly tax_exempt?: string | null };
   readonly automatic_tax: { readonly enabled: boolean };
   readonly default_tax_rates?: readonly StripeTaxRateLike[] | null;
   readonly schedule?: string | object | null;

@@ -1,3 +1,4 @@
+import { toCalendarDate } from '../core/dates.ts';
 import { StripeFranceError } from '../core/errors.ts';
 import type { Issue } from '../core/issues.ts';
 import type { DeterminedTaxDecision, TaxDecision } from '../tax/decision.ts';
@@ -55,17 +56,20 @@ export interface SubscriptionTaxClient<
 export type SubscriptionTaxIssueCode =
   | 'TAX_NOT_DETERMINED'
   | 'SUBSCRIPTION_ENDED'
+  | 'SUBSCRIPTION_INCOMPLETE'
   | 'SUBSCRIPTION_HAS_SCHEDULE'
   | 'STRIPE_TAX_ENABLED'
+  | 'CUSTOMER_TAX_EXEMPT'
   | 'ITEM_TAX_RATES_WOULD_BE_REPLACED'
   | 'PRICE_TAX_BEHAVIOR_UNKNOWN'
-  | 'PRICE_TAX_BEHAVIOR_MIXED';
+  | 'PRICE_TAX_BEHAVIOR_MIXED'
+  | 'PRICE_TAX_BEHAVIOR_CONFLICT';
 
 /** Choices the library never makes for you. */
 export interface PlanSubscriptionTaxOptions {
   /**
    * Whether the prices contain the VAT. Read from `price.tax_behavior` by default, then from the
-   * tax rates in use. Needed when neither says it.
+   * tax rates in use. Needed when neither says it, or when they disagree.
    */
   readonly taxBehavior?: TaxBehavior;
   /** Turn Stripe Tax off on the subscription. Defaults to `false`: the plan is then blocked. */
@@ -122,6 +126,11 @@ const MESSAGES: Readonly<Record<SubscriptionTaxIssueCode, readonly [string, stri
     'The subscription has ended.',
     'Nothing to do: it creates no more invoices.',
   ],
+  SUBSCRIPTION_INCOMPLETE: [
+    'status',
+    'The first invoice of the subscription is not paid, and Stripe refuses changes until it is.',
+    'Plan again once the subscription is active.',
+  ],
   SUBSCRIPTION_HAS_SCHEDULE: [
     'schedule',
     'A subscription schedule sets the tax rates of each phase and would overwrite the change.',
@@ -131,6 +140,11 @@ const MESSAGES: Readonly<Record<SubscriptionTaxIssueCode, readonly [string, stri
     'automatic_tax.enabled',
     'Stripe Tax calculates the tax of this subscription.',
     'Pass replaceStripeTax: true to turn it off and use a tax rate.',
+  ],
+  CUSTOMER_TAX_EXEMPT: [
+    'customer.tax_exempt',
+    'Stripe charges no tax to this customer, whatever the tax rate, but VAT is due.',
+    "Check why the customer has tax_exempt 'exempt' or 'reverse', then set it to 'none'.",
   ],
   ITEM_TAX_RATES_WOULD_BE_REPLACED: [
     'items',
@@ -146,6 +160,11 @@ const MESSAGES: Readonly<Record<SubscriptionTaxIssueCode, readonly [string, stri
     'items',
     'Some prices contain the VAT and others do not: one tax rate cannot serve both.',
     'Set tax rates on each item yourself, or move to prices with the same tax_behavior.',
+  ],
+  PRICE_TAX_BEHAVIOR_CONFLICT: [
+    'items',
+    'A price and the tax rate in use disagree on whether the price contains the VAT.',
+    "Look at a past invoice, then pass taxBehavior: 'inclusive' or 'exclusive'. The wrong one changes what the customer pays.",
   ],
 };
 
@@ -189,8 +208,8 @@ export class SubscriptionTax<Subscription extends StripeSubscriptionLike = Strip
     options: PlanSubscriptionTaxOptions = {},
   ): Promise<SubscriptionTaxPlan> {
     const current =
-      typeof subscription === 'string'
-        ? await this.#stripe.subscriptions.retrieve(subscription, {}, this.#requestOptions)
+      typeof subscription === 'string' || typeof subscription.customer === 'string'
+        ? await this.#read(typeof subscription === 'string' ? subscription : subscription.id)
         : subscription;
     const items = await this.#items(current);
     const defaultRates = current.default_tax_rates ?? [];
@@ -199,45 +218,52 @@ export class SubscriptionTax<Subscription extends StripeSubscriptionLike = Strip
       item.tax_rates && item.tax_rates.length > 0 ? item.tax_rates : defaultRates;
 
     const issues: Issue<SubscriptionTaxIssueCode>[] = [];
-    const behaviors = new Set(
-      items.map(
-        (item): TaxBehavior | undefined =>
-          options.taxBehavior ?? priceTaxBehavior(item) ?? rateTaxBehavior(ratesOf(item)),
-      ),
-    );
+    const behaviorOf = (item: StripeSubscriptionItemLike): TaxBehavior | undefined =>
+      options.taxBehavior ?? priceTaxBehavior(item) ?? rateTaxBehavior(ratesOf(item));
+    const behaviors = new Set(items.map(behaviorOf));
     const taxBehavior = behaviors.size === 1 ? ([...behaviors][0] ?? null) : null;
+    const isCurrent =
+      decision.status === 'determined' &&
+      managedBy === 'tax_rates' &&
+      items.every((item) => fits(ratesOf(item), decision, behaviorOf(item))) &&
+      // Stripe copies the default rate to invoices, where it applies to one-off lines.
+      (defaultRates.length === 0 ||
+        fits(defaultRates, decision, 'exclusive') ||
+        fits(defaultRates, decision, 'inclusive'));
 
-    if (current.status === 'canceled' || current.status === 'incomplete_expired') {
-      issues.push(issue('SUBSCRIPTION_ENDED'));
-    }
+    if (isEnded(current)) issues.push(issue('SUBSCRIPTION_ENDED'));
+    if (current.status === 'incomplete') issues.push(issue('SUBSCRIPTION_INCOMPLETE'));
     if (current.schedule) issues.push(issue('SUBSCRIPTION_HAS_SCHEDULE'));
     if (managedBy === 'stripe_tax' && !options.replaceStripeTax) {
       issues.push(issue('STRIPE_TAX_ENABLED'));
     }
+    if (decision.status !== 'determined') {
+      issues.push(issue('TAX_NOT_DETERMINED'));
+    } else if (decision.treatment === 'taxable' && isTaxExempt(current)) {
+      issues.push(issue('CUSTOMER_TAX_EXEMPT'));
+    }
     if (behaviors.has(undefined) || behaviors.size === 0) {
       issues.push(issue('PRICE_TAX_BEHAVIOR_UNKNOWN'));
-    } else if (behaviors.size > 1) {
+    } else if (!isCurrent && behaviors.size > 1) {
       issues.push(issue('PRICE_TAX_BEHAVIOR_MIXED'));
+    } else if (
+      managedBy === 'tax_rates' &&
+      !options.taxBehavior &&
+      items.some((item) => ratesOf(item).some((rate) => behaviorOfRate(rate) !== behaviorOf(item)))
+    ) {
+      issues.push(issue('PRICE_TAX_BEHAVIOR_CONFLICT'));
     }
 
     let taxRate: TaxRateLookup | null = null;
     let itemsToClear: string[] = [];
-    let isCurrent = false;
-    if (decision.status !== 'determined') {
-      issues.push(issue('TAX_NOT_DETERMINED'));
-    } else if (taxBehavior) {
-      const fits = (rates: readonly StripeTaxRateLike[]) =>
-        rates.length === 1 && rates.every((rate) => isTaxRateFor(rate, decision, taxBehavior));
-      isCurrent = managedBy === 'tax_rates' && items.every((item) => fits(ratesOf(item)));
-      if (!isCurrent) {
-        itemsToClear = items
-          .filter((item) => (item.tax_rates?.length ?? 0) > 0 && !fits(item.tax_rates ?? []))
-          .map((item) => item.id);
-        if (itemsToClear.length > 0 && !options.replaceItemTaxRates) {
-          issues.push(issue('ITEM_TAX_RATES_WOULD_BE_REPLACED'));
-        }
-        taxRate = await this.#taxRates.find(decision, taxBehavior);
+    if (decision.status === 'determined' && taxBehavior && !isCurrent) {
+      itemsToClear = items
+        .filter(({ tax_rates: rates }) => rates?.length && !fits(rates, decision, taxBehavior))
+        .map((item) => item.id);
+      if (itemsToClear.length > 0 && !options.replaceItemTaxRates) {
+        issues.push(issue('ITEM_TAX_RATES_WOULD_BE_REPLACED'));
       }
+      taxRate = await this.#taxRates.find(decision, taxBehavior);
     }
 
     // A subscription that has ended, or already charges the right VAT, needs no change.
@@ -293,8 +319,8 @@ export class SubscriptionTax<Subscription extends StripeSubscriptionLike = Strip
    * keep theirs, and no proration is created.
    *
    * Throws `TAX_PLAN_STALE` if the tax settings of the subscription changed since the plan was
-   * made, and `TAX_DECISION_NOT_APPLICABLE` if the plan is blocked. Does nothing when the plan is
-   * `up_to_date`.
+   * made, or if the tax rule it rests on has ended, and `TAX_DECISION_NOT_APPLICABLE` if the plan is
+   * blocked. Does nothing when the plan is `up_to_date`.
    */
   async apply(plan: SubscriptionTaxPlan): Promise<{ readonly changed: boolean }> {
     if (plan.status === 'up_to_date') return { changed: false };
@@ -308,11 +334,15 @@ export class SubscriptionTax<Subscription extends StripeSubscriptionLike = Strip
         details: { issues: plan.issues.map(({ code }) => code).join(', ') },
       });
     }
-    const current = await this.#stripe.subscriptions.retrieve(
-      plan.subscriptionId,
-      {},
-      this.#requestOptions,
-    );
+    const { effectiveTo } = plan.decision;
+    if (effectiveTo !== null && toCalendarDate(new Date()) > effectiveTo) {
+      throw new StripeFranceError(
+        'TAX_PLAN_STALE',
+        'The tax rule this plan rests on has ended since the plan was made.',
+        { remediation: 'Decide again with the current date, then plan again.' },
+      );
+    }
+    const current = await this.#read(plan.subscriptionId);
     if (fingerprint(current, await this.#items(current)) !== plan.basedOn) {
       throw new StripeFranceError(
         'TAX_PLAN_STALE',
@@ -337,6 +367,11 @@ export class SubscriptionTax<Subscription extends StripeSubscriptionLike = Strip
     return { changed: true };
   }
 
+  /** The customer comes with it, to know whether it is exempt. */
+  #read(id: string): Promise<Subscription> {
+    return this.#stripe.subscriptions.retrieve(id, { expand: ['customer'] }, this.#requestOptions);
+  }
+
   async #items(subscription: Subscription): Promise<readonly StripeSubscriptionItemLike[]> {
     if (!subscription.items.has_more) return subscription.items.data;
     const items: StripeSubscriptionItemLike[] = [];
@@ -353,10 +388,30 @@ function priceTaxBehavior({ price }: StripeSubscriptionItemLike): TaxBehavior | 
   return behavior === 'inclusive' || behavior === 'exclusive' ? behavior : undefined;
 }
 
+const behaviorOfRate = (rate: StripeTaxRateLike): TaxBehavior =>
+  rate.inclusive ? 'inclusive' : 'exclusive';
+
 function rateTaxBehavior(rates: readonly StripeTaxRateLike[]): TaxBehavior | undefined {
-  const [first] = rates;
-  if (!first || rates.some((rate) => rate.inclusive !== first.inclusive)) return undefined;
-  return first.inclusive ? 'inclusive' : 'exclusive';
+  const behaviors = new Set(rates.map(behaviorOfRate));
+  return behaviors.size === 1 ? [...behaviors][0] : undefined;
+}
+
+/** Whether tax rates are exactly the one a decision calls for. */
+function fits(
+  rates: readonly StripeTaxRateLike[],
+  decision: DeterminedTaxDecision,
+  behavior: TaxBehavior | undefined,
+): boolean {
+  const [rate] = rates;
+  return Boolean(rate && rates.length === 1 && behavior && isTaxRateFor(rate, decision, behavior));
+}
+
+const isEnded = ({ status }: StripeSubscriptionLike) =>
+  status === 'canceled' || status === 'incomplete_expired';
+
+function isTaxExempt({ customer }: StripeSubscriptionLike): boolean {
+  if (typeof customer === 'string') return false;
+  return customer.tax_exempt === 'exempt' || customer.tax_exempt === 'reverse';
 }
 
 /** The settings a plan depends on, in a form that can be compared and stored. */
@@ -365,7 +420,9 @@ function fingerprint(
   items: readonly StripeSubscriptionItemLike[],
 ): string {
   return JSON.stringify([
-    subscription.status === 'canceled' || subscription.status === 'incomplete_expired',
+    isEnded(subscription),
+    subscription.status === 'incomplete',
+    isTaxExempt(subscription),
     subscription.automatic_tax.enabled,
     Boolean(subscription.schedule),
     idsOf(subscription.default_tax_rates),

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   assertOneTaxSystem,
   StripeTaxRates,
@@ -25,6 +25,10 @@ function setup(stripeAccount?: string) {
 
 const codes = (plan: { issues: readonly { code: string }[] }) =>
   plan.issues.map((issue) => issue.code);
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('SubscriptionTax', () => {
   it('moves a subscription to the rate of Guadeloupe, in two steps', async () => {
@@ -156,9 +160,97 @@ describe('SubscriptionTax', () => {
     expect(codes(await subscriptions.plan(scheduled, decide('RE')))).toEqual([
       'SUBSCRIPTION_HAS_SCHEDULE',
     ]);
+    // Stripe only accepts metadata and default_source on these.
+    const incomplete = stripe.add({ status: 'incomplete' });
+    expect(codes(await subscriptions.plan(incomplete, decide('RE')))).toEqual([
+      'SUBSCRIPTION_INCOMPLETE',
+    ]);
     const undecided = await subscriptions.plan(stripe.add(), decide('BE'));
     expect(undecided).toMatchObject({ status: 'blocked', taxRate: null });
     expect(codes(undecided)).toEqual(['TAX_NOT_DETERMINED']);
+  });
+
+  it('refuses prices and tax rates that disagree on what the customer pays', async () => {
+    const { stripe, subscriptions } = setup();
+    const { id } = stripe.add({ default_tax_rates: [manualRate({ inclusive: true })] });
+    const refused = await subscriptions.plan(id, decide('FR', '75001'));
+    expect(refused.status).toBe('blocked');
+    expect(codes(refused)).toEqual(['PRICE_TAX_BEHAVIOR_CONFLICT']);
+    const kept = await subscriptions.plan(id, decide('FR', '75001'), { taxBehavior: 'inclusive' });
+    expect(kept.status).toBe('up_to_date');
+  });
+
+  it('refuses a customer that Stripe exempts when VAT is due', async () => {
+    const { stripe, subscriptions } = setup();
+    for (const taxExempt of ['reverse', 'exempt']) {
+      const { id } = stripe.add({
+        customer: { id: 'cus_1', tax_exempt: taxExempt },
+        default_tax_rates: [manualRate()],
+      });
+      const plan = await subscriptions.plan(id, decide('FR', '75001'));
+      expect(plan.status).toBe('blocked');
+      expect(codes(plan)).toEqual(['CUSTOMER_TAX_EXEMPT']);
+      // No VAT is due in Mayotte: the exemption changes nothing.
+      expect(codes(await subscriptions.plan(id, decide('YT')))).toEqual([]);
+    }
+  });
+
+  it('reads the customer again when it was not expanded', async () => {
+    const { stripe, subscriptions } = setup();
+    const { id } = stripe.add({
+      customer: { id: 'cus_1', tax_exempt: 'reverse' },
+      default_tax_rates: [manualRate()],
+    });
+    const received = { ...stripe.add(), id, customer: 'cus_1' };
+    expect(codes(await subscriptions.plan(received, decide('FR', '75001')))).toEqual([
+      'CUSTOMER_TAX_EXEMPT',
+    ]);
+  });
+
+  it('accepts prices of both kinds when each item has the right rate', async () => {
+    const { stripe, subscriptions } = setup();
+    const items = {
+      data: [
+        item('a', 'inclusive', [manualRate({ inclusive: true })]),
+        item('b', 'exclusive', [manualRate()]),
+      ],
+      has_more: false,
+    };
+    const right = await subscriptions.plan(stripe.add({ items }), decide('FR', '75001'));
+    expect(right).toMatchObject({ status: 'up_to_date', issues: [] });
+    const wrong = await subscriptions.plan(stripe.add({ items }), decide('RE'));
+    expect(codes(wrong)).toEqual(['PRICE_TAX_BEHAVIOR_MIXED']);
+  });
+
+  it('corrects a wrong default rate even when every item has the right one', async () => {
+    const { stripe, subscriptions } = setup();
+    const { id } = stripe.add({
+      default_tax_rates: [manualRate()],
+      items: {
+        data: [item('a', 'exclusive', [manualRate({ percentage: 8.5 })])],
+        has_more: false,
+      },
+    });
+    const plan = await subscriptions.plan(id, decide('GP'));
+    expect(plan).toMatchObject({ status: 'change', itemsToClear: [] });
+    await subscriptions.apply(plan);
+    expect(stripe.store.get(id)?.default_tax_rates).toMatchObject([{ percentage: 8.5 }]);
+  });
+
+  it('refuses a plan whose rule has ended', async () => {
+    const { stripe, subscriptions } = setup();
+    const decision = resolveTax({
+      seller: { country: 'FR', vatStatus: 'taxable', overseasConsumerRate: 'metropolitan' },
+      customer: { type: 'individual', address: { country: 'RE' } },
+      serviceType: 'saas',
+      transactionDate: '2026-12-29',
+    });
+    expect(decision).toMatchObject({ rate: 20, effectiveTo: '2026-12-31' });
+    const plan = await subscriptions.plan(stripe.add().id, decision);
+    vi.useFakeTimers({ now: new Date('2027-01-04T10:00:00Z') });
+    await expect(subscriptions.apply(plan)).rejects.toMatchObject({ code: 'TAX_PLAN_STALE' });
+    vi.setSystemTime(new Date('2026-12-31T10:00:00Z'));
+    expect(await subscriptions.apply(plan)).toEqual({ changed: true });
   });
 
   it('refuses a plan made before another change', async () => {

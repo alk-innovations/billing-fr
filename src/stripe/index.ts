@@ -18,6 +18,7 @@ export {
   TAX_RATE_METADATA_KEY,
   TAX_TREATMENT_METADATA_KEY,
   type TaxBehavior,
+  type TaxRateDescription,
   type TaxRateLookup,
   type TaxRateParams,
 } from './tax-rates.ts';

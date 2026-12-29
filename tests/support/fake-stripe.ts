@@ -31,7 +31,9 @@ export class FakeStripe implements SubscriptionTaxClient<FakeSubscription> {
   readonly #replays = new Map<string, StripeTaxRateLike>();
   /** Items of subscriptions whose list is longer than what Stripe embeds. */
   readonly allItems = new Map<string, readonly StripeSubscriptionItemLike[]>();
+  /** Like Stripe, saves the error under the idempotency key and replays it. */
   failNextWrite = false;
+  readonly #failures = new Set<string>();
 
   readonly taxRates = {
     list: (_params: { limit: number }, options?: StripeRequestOptionsLike) => {
@@ -40,11 +42,13 @@ export class FakeStripe implements SubscriptionTaxClient<FakeSubscription> {
     },
     create: async (params: TaxRateParams, options?: StripeRequestOptionsLike) => {
       this.requestOptions.push(options);
-      if (this.failNextWrite) {
+      const key = options?.idempotencyKey ?? '';
+      if (this.failNextWrite || this.#failures.has(key)) {
         this.failNextWrite = false;
-        throw new Error('Stripe is down');
+        this.#failures.add(key);
+        throw Object.assign(new Error('Stripe is down'), { statusCode: 500 });
       }
-      const replay = this.#replays.get(options?.idempotencyKey ?? '');
+      const replay = this.#replays.get(key);
       if (replay) return replay;
       this.writes.push('taxRates.create');
       const rate = {
@@ -111,7 +115,7 @@ export class FakeStripe implements SubscriptionTaxClient<FakeSubscription> {
     const subscription: FakeSubscription = {
       id: `sub_${this.store.size + 1}`,
       status: 'active',
-      customer: 'cus_1',
+      customer: { id: 'cus_1', tax_exempt: 'none' },
       automatic_tax: { enabled: false },
       default_tax_rates: [],
       schedule: null,

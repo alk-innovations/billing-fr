@@ -52,6 +52,31 @@ describe('toTaxCustomer', () => {
     );
   });
 
+  it('prefers the number that was checked among several of the same country', () => {
+    const taxId = (value: string, status: string) => ({
+      type: 'eu_vat',
+      value,
+      verification: { status },
+    });
+    const twice = {
+      ...customer('BE', null),
+      tax_ids: {
+        data: [taxId('BE0123456798', 'unverified'), taxId('BE0123456789', 'verified')],
+      },
+    };
+    expect(toTaxCustomer(twice, { useStripeVerification: true })).toMatchObject({
+      vatNumber: 'BE0123456789',
+      vatNumberValidation: { status: 'valid' },
+    });
+    const vatNumberValidation = {
+      status: 'valid',
+      vatNumber: 'BE 0123.456.798',
+      checkedAt: '2026-12-29T10:00:00.000Z',
+      source: 'vies',
+    } as const;
+    expect(toTaxCustomer(twice, { vatNumberValidation }).vatNumber).toBe('BE0123456798');
+  });
+
   it("uses Stripe's verification only when asked to", () => {
     const withStatus = (status: string | null) => ({
       ...customer('BE', null),

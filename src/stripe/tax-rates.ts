@@ -51,8 +51,20 @@ export interface StripeTaxRatesOptions {
    * Label shown to customers on invoices, 50 characters at most. In French by default: `TVA`,
    * `Autoliquidation` or `TVA non applicable`. "Autoliquidation" is the wording French law
    * requires, so keep it for reverse charges.
+   *
+   * It is only used when a rate is created. A rate that exists keeps its label, which you can edit
+   * in Stripe.
    */
-  readonly displayName?: (decision: DeterminedTaxDecision) => string;
+  readonly displayName?: (rate: TaxRateDescription) => string;
+}
+
+/** What identifies a tax rate. Two decisions with the same description share one rate. */
+export interface TaxRateDescription {
+  readonly treatment: TaxTreatment;
+  /** `null` when no VAT is charged: there is one rate per treatment, whatever the country. */
+  readonly jurisdiction: string | null;
+  readonly percentage: number;
+  readonly behavior: TaxBehavior;
 }
 
 /** A tax rate that exists, or the parameters it would be created with. */
@@ -73,10 +85,10 @@ export function isTaxRateFor(
   const ownKey = taxRate.metadata?.[TAX_RATE_METADATA_KEY];
   if (ownKey) return ownKey === key;
   // A rate you made yourself charges the same VAT. Only a 0% rate needs ours, to keep the reason.
-  return (
-    decision.treatment === 'taxable' &&
-    (!taxRate.country || taxRate.country === country || taxRate.country === jurisdiction)
-  );
+  if (decision.treatment !== 'taxable') return false;
+  // Austria also has 20%: a rate without a country can only be taken for a French one.
+  if (!taxRate.country) return country === 'FR';
+  return taxRate.country === country || taxRate.country === jurisdiction;
 }
 
 function describe(decision: DeterminedTaxDecision, behavior: TaxBehavior) {
@@ -118,7 +130,10 @@ const regionNames = () => new Intl.DisplayNames(['fr'], { type: 'region' });
  */
 export class StripeTaxRates {
   readonly #options: StripeTaxRatesOptions;
-  readonly #known = new Map<string, Promise<StripeTaxRateLike>>();
+  /** Searches in progress, shared by concurrent calls. Rates may be archived, so none is kept. */
+  readonly #pending = new Map<string, Promise<StripeTaxRateLike>>();
+  /** Number of server errors per rate, see `#ensure`. */
+  readonly #serverErrors = new Map<string, number>();
 
   constructor(options: StripeTaxRatesOptions) {
     this.#options = options;
@@ -145,29 +160,37 @@ export class StripeTaxRates {
    */
   async ensure(decision: DeterminedTaxDecision, behavior: TaxBehavior): Promise<StripeTaxRateLike> {
     const { key } = describe(decision, behavior);
-    const known = this.#known.get(key);
-    if (known) return known;
-    const created = this.#ensure(decision, behavior);
-    this.#known.set(key, created);
-    // A failure must not be remembered.
-    created.catch(() => this.#known.delete(key));
-    return created;
+    const pending = this.#pending.get(key);
+    if (pending) return pending;
+    const search = this.#ensure(decision, behavior).finally(() => this.#pending.delete(key));
+    this.#pending.set(key, search);
+    return search;
   }
 
   async #ensure(
     decision: DeterminedTaxDecision,
     behavior: TaxBehavior,
   ): Promise<StripeTaxRateLike> {
-    const { active, archived, params } = await this.#search(decision, behavior);
+    const { key, active, archived, params } = await this.#search(decision, behavior);
     if (active) return active;
     // Two processes that create the same rate at once send the same key, and get the same rate. The
-    // number of archived rates is part of it, or Stripe would return the archived one again.
-    const content = JSON.stringify([params, archived]);
+    // number of archived rates is part of it, or Stripe would return the archived one again. So is
+    // the number of server errors, because Stripe replays them for a day.
+    const serverErrors = this.#serverErrors.get(key) ?? 0;
+    const content = JSON.stringify([params, archived, serverErrors]);
     const hash = createHash('sha256').update(content).digest('hex').slice(0, 32);
-    return this.#options.stripe.taxRates.create(params, {
-      ...this.#requestOptions(),
-      idempotencyKey: `stripe-france-tax-rate-${hash}`,
-    });
+    try {
+      return await this.#options.stripe.taxRates.create(params, {
+        ...this.#requestOptions(),
+        idempotencyKey: `stripe-france-tax-rate-${hash}`,
+      });
+    } catch (error) {
+      const { statusCode } = error as { statusCode?: unknown };
+      if (typeof statusCode === 'number' && statusCode >= 500) {
+        this.#serverErrors.set(key, serverErrors + 1);
+      }
+      throw error;
+    }
   }
 
   async #search(decision: DeterminedTaxDecision, behavior: TaxBehavior) {
@@ -184,7 +207,9 @@ export class StripeTaxRates {
       archived += 1;
     }
     const params: TaxRateParams = {
-      display_name: displayName?.(decision) ?? DISPLAY_NAMES[decision.treatment],
+      display_name:
+        displayName?.({ treatment: decision.treatment, jurisdiction, percentage, behavior }) ??
+        DISPLAY_NAMES[decision.treatment],
       percentage,
       inclusive: behavior === 'inclusive',
       ...(country && { country }),
@@ -195,7 +220,7 @@ export class StripeTaxRates {
         [TAX_TREATMENT_METADATA_KEY]: decision.treatment,
       },
     };
-    return { active, archived, params };
+    return { key, active, archived, params };
   }
 
   #requestOptions(): StripeRequestOptionsLike {
