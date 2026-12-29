@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { StripeFranceError } from '../../../src/core/errors.ts';
 import {
+  documentId,
   type ElectronicInvoice,
   type ElectronicInvoicingProvider,
   InMemorySubmissionStore,
   type InvoiceStatus,
   InvoiceSubmitter,
   mapStripeDocument,
-  submissionId,
 } from '../../../src/invoicing/index.ts';
 import { at, invoiceDocument, options } from '../../support/stripe-documents.ts';
 
@@ -51,6 +51,7 @@ describe('submit', () => {
     expect(await submitter.submit(invoice)).toEqual({ ...sent, sentNow: false });
     expect(provider.submitInvoice).toHaveBeenCalledExactlyOnceWith(invoice, {
       externalId: 'own:test:in_1',
+      beforeSending: expect.any(Function),
     });
   });
 
@@ -123,7 +124,7 @@ describe('an unknown outcome', () => {
     provider.findInvoice.mockResolvedValue({ providerReference: '7' });
     expect(await submitter.submit(invoice)).toEqual({ ...sent, sentNow: false });
     expect(provider.findInvoice).toHaveBeenCalledExactlyOnceWith('own:test:in_1', {
-      issueDate: '2026-12-29',
+      sentAfter: '2026-12-29T09:00:00.000Z',
     });
     expect(await submitter.submit(invoice)).toEqual({ ...sent, sentNow: false });
     expect(provider.submitInvoice).toHaveBeenCalledOnce();
@@ -149,6 +150,67 @@ describe('an unknown outcome', () => {
     const changed = map({}, [{ amount: 3000 }]);
     expect(await submitter.submit(changed)).toEqual({ status: 'conflict' });
     expect(provider.submitInvoice).toHaveBeenCalledOnce();
+  });
+});
+
+describe('a slow provider', () => {
+  /** Waits before it sends, as when it is rate limited, and counts what it really sends. */
+  const slow = (seconds: number, outcome: () => { providerReference: string }) => {
+    const sentAt: number[] = [];
+    provider.submitInvoice.mockImplementation(async (_invoice, { beforeSending }) => {
+      now += seconds * 1000;
+      await beforeSending?.();
+      sentAt.push(now);
+      return outcome();
+    });
+    return sentAt;
+  };
+
+  it('does not send once its lease has ended', async () => {
+    const sentAt = slow(301, () => ({ providerReference: '7' }));
+    expect(await submitter.submit(invoice)).toEqual({ status: 'in_progress' });
+    expect(sentAt).toEqual([]);
+  });
+
+  it('never sends together with the worker that took over', async () => {
+    let release: () => void = () => undefined;
+    const waiting = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const sent: string[] = [];
+    provider.submitInvoice.mockImplementationOnce(async (_invoice, { beforeSending }) => {
+      await waiting;
+      await beforeSending?.();
+      sent.push('first');
+      return { providerReference: '1' };
+    });
+    provider.submitInvoice.mockImplementationOnce(async (_invoice, { beforeSending }) => {
+      await beforeSending?.();
+      sent.push('second');
+      return { providerReference: '2' };
+    });
+    const first = submitter.submit(invoice);
+    now += 301_000;
+    expect(await submitter.submit(invoice)).toMatchObject({ providerReference: '2' });
+    release();
+    expect(await first).toEqual({ status: 'in_progress' });
+    expect(sent).toEqual(['second']);
+  });
+
+  it('leaves the provider the whole delay after an unknown outcome', async () => {
+    slow(295, () => {
+      now += 30_000;
+      throw unknown();
+    });
+    await expect(submitter.submit(invoice)).rejects.toMatchObject({
+      code: 'SUBMISSION_OUTCOME_UNKNOWN',
+    });
+    now += 299_000;
+    expect(await submitter.submit(invoice)).toEqual({ status: 'in_progress' });
+    expect(provider.findInvoice).not.toHaveBeenCalled();
+    now += 2_000;
+    provider.findInvoice.mockResolvedValue({ providerReference: '7' });
+    expect(await submitter.submit(invoice)).toEqual({ ...sent, sentNow: false });
   });
 });
 
@@ -192,7 +254,7 @@ describe('reopen', () => {
 
 it('gives documents an identifier of 64 characters at most', () => {
   const source = { ...invoice.source, livemode: true, stripeAccount: 'acct_1' };
-  expect(submissionId(source)).toBe('acct_1:live:in_1');
-  const long = submissionId({ ...source, stripeId: `in_${'x'.repeat(80)}` });
+  expect(documentId(source)).toBe('acct_1:live:in_1');
+  const long = documentId({ ...source, stripeId: `in_${'x'.repeat(80)}` });
   expect(long).toMatch(/^[0-9a-f]{64}$/);
 });

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { isStripeFranceError, StripeFranceError } from '../core/errors.ts';
 import { hasErrors, type InvoiceIssue } from './issues.ts';
 import type { ElectronicInvoice, InvoiceSource } from './model.ts';
-import type { ElectronicInvoicingProvider } from './provider.ts';
+import { type ElectronicInvoicingProvider, wasDiscarded } from './provider.ts';
 import type { SubmissionStore } from './submission-store.ts';
 import { validateInvoice } from './validate.ts';
 
@@ -12,8 +12,9 @@ export interface InvoiceSubmitterOptions {
   /** Durable in production, such as `PostgresSubmissionStore`. */
   readonly store: SubmissionStore;
   /**
-   * How long an attempt owns an invoice, in seconds. Defaults to 300. After an attempt whose outcome
-   * is unknown, it is also the time left to the provider before looking for the invoice.
+   * How long an attempt owns an invoice, in seconds, from the last request that may have delivered
+   * it. Defaults to 300. It must be longer than a request can last. After an attempt whose outcome is
+   * unknown, it is also the time left to the provider before looking for the invoice.
    */
   readonly leaseSeconds?: number;
 }
@@ -39,7 +40,7 @@ export type SubmissionResult =
   | { readonly status: 'in_progress' | 'conflict' };
 
 /** Identifier of a Stripe document: unique across accounts and modes, 64 characters at most. */
-export function submissionId(source: InvoiceSource): string {
+export function documentId(source: InvoiceSource): string {
   const id = [
     source.stripeAccount ?? 'own',
     source.livemode ? 'live' : 'test',
@@ -68,6 +69,13 @@ function contentHash(invoice: ElectronicInvoice): string {
     .update(canonicalJson({ ...content, totals: { excludingVat, vat, includingVat } }))
     .digest('hex');
 }
+
+const outcomeUnknown = (cause?: unknown) =>
+  new StripeFranceError(
+    'SUBMISSION_OUTCOME_UNKNOWN',
+    'The provider failed in an unexpected way: it may have received the invoice.',
+    { cause, remediation: 'Submit again later: the provider is asked first.' },
+  );
 
 /**
  * Sends invoices to a provider, once each.
@@ -115,8 +123,10 @@ export class InvoiceSubmitter {
     let start = await this.#store.begin(attempt);
     if (start.status === 'uncertain') {
       const { leaseToken } = start;
-      const externalId = submissionId(invoice.source);
-      const found = await this.#provider.findInvoice(externalId, { issueDate: invoice.issueDate });
+      const externalId = documentId(invoice.source);
+      const found = await this.#provider.findInvoice(externalId, {
+        sentAfter: invoice.source.finalizedAt,
+      });
       if (found) {
         await this.#store.finish({ key, leaseToken, outcome: { status: 'submitted', ...found } });
         return start.contentChanged
@@ -145,9 +155,7 @@ export class InvoiceSubmitter {
    * with a new number. Returns `false` when the invoice was not submitted under this reference.
    */
   async reopen(invoice: ElectronicInvoice, providerReference: string): Promise<boolean> {
-    const events = await this.#provider.getInvoiceEvents(providerReference);
-    const statuses = new Set(events.map((event) => event.status));
-    if (!statuses.has('invalid') || statuses.has('deposited') || statuses.has('issued')) {
+    if (!wasDiscarded(await this.#provider.getInvoiceEvents(providerReference))) {
       throw new StripeFranceError(
         'INVALID_ARGUMENT',
         'Only an invoice the provider found invalid, and never transmitted, can be sent again.',
@@ -159,7 +167,7 @@ export class InvoiceSubmitter {
 
   #key({ source }: ElectronicInvoice): string {
     const { name, environment } = this.#provider;
-    return `${name}:${environment}:${submissionId(source)}`;
+    return `${name}:${environment}:${documentId(source)}`;
   }
 
   #assertCanSend({ scope, source }: ElectronicInvoice): void {
@@ -184,23 +192,31 @@ export class InvoiceSubmitter {
     key: string,
     leaseToken: string,
   ): Promise<SubmissionResult> {
+    const lease = { key, leaseToken, leaseSeconds: this.#leaseSeconds };
+    let isLeaseLost = false;
+    // A provider may wait a long time before it sends, for example when it is rate limited. Another
+    // worker may have taken over in the meantime.
+    const beforeSending = async () => {
+      isLeaseLost = !(await this.#store.renew(lease));
+      if (isLeaseLost) throw outcomeUnknown();
+    };
     let sent: { readonly providerReference: string };
     try {
       sent = await this.#provider.submitInvoice(invoice, {
-        externalId: submissionId(invoice.source),
+        externalId: documentId(invoice.source),
+        beforeSending,
       });
     } catch (error) {
+      if (isLeaseLost) return { status: 'in_progress' };
       if (isStripeFranceError(error) && error.code !== 'SUBMISSION_OUTCOME_UNKNOWN') {
         await this.#store.finish({ key, leaseToken, outcome: { status: 'not_sent' } });
         throw error;
       }
-      // The lease is kept on purpose: when it ends, the store answers `uncertain`.
-      if (isStripeFranceError(error)) throw error;
-      throw new StripeFranceError(
-        'SUBMISSION_OUTCOME_UNKNOWN',
-        'The provider failed in an unexpected way: it may have received the invoice.',
-        { cause: error, remediation: 'Submit again later: the provider is asked first.' },
-      );
+      // The attempt stays open on purpose: when its lease ends, the store answers `uncertain`. The
+      // lease starts again now, to leave the provider the time to show what it received. If that
+      // fails, it still runs since the last request.
+      await this.#store.renew(lease).catch(() => false);
+      throw isStripeFranceError(error) ? error : outcomeUnknown(error);
     }
     await this.#store.finish({ key, leaseToken, outcome: { status: 'submitted', ...sent } });
     return { status: 'submitted', ...sent, sentNow: true };

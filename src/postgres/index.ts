@@ -253,6 +253,21 @@ export class PostgresSubmissionStore implements SubmissionStore {
     return { status: 'in_progress' };
   }
 
+  async renew(options: {
+    key: string;
+    leaseToken: string;
+    leaseSeconds: number;
+  }): Promise<boolean> {
+    const { rows } = await this.#client.query(
+      `UPDATE ${this.#table}
+          SET lease_expires_at = now() + make_interval(secs => $3), updated_at = now()
+        WHERE key = $1 AND lease_token = $2 AND status = 'sending' AND lease_expires_at > now()
+        RETURNING key`,
+      [options.key, options.leaseToken, options.leaseSeconds],
+    );
+    return rows.length > 0;
+  }
+
   async finish(options: {
     key: string;
     leaseToken: string;

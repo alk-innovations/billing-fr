@@ -48,6 +48,15 @@ export interface SubmissionStore {
     readonly contentHash: string;
     readonly leaseSeconds: number;
   }): Promise<SubmissionStart>;
+  /**
+   * Makes the lease of an attempt last `leaseSeconds` from now. Must return `false`, and change
+   * nothing, when the attempt does not own the document any more, even if nobody took it over yet.
+   */
+  renew(options: {
+    readonly key: string;
+    readonly leaseToken: string;
+    readonly leaseSeconds: number;
+  }): Promise<boolean>;
   /** Records the outcome of an attempt. Must do nothing if the lease was lost. */
   finish(options: {
     readonly key: string;
@@ -109,6 +118,23 @@ export class InMemorySubmissionStore implements SubmissionStore {
     // The hash stays the one of the content that may have been sent.
     Object.assign(entry, { status: 'sending', leaseToken, leaseExpiresAt });
     return { status: 'uncertain', leaseToken, contentChanged };
+  }
+
+  async renew(options: {
+    key: string;
+    leaseToken: string;
+    leaseSeconds: number;
+  }): Promise<boolean> {
+    const entry = this.#entries.get(options.key);
+    if (
+      entry?.status !== 'sending' ||
+      entry.leaseToken !== options.leaseToken ||
+      entry.leaseExpiresAt <= this.#now()
+    ) {
+      return false;
+    }
+    entry.leaseExpiresAt = this.#now() + options.leaseSeconds * 1000;
+    return true;
   }
 
   async finish(options: {

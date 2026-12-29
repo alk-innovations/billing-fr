@@ -23,6 +23,7 @@ import { invoiceDocument, options } from '../../support/stripe-documents.ts';
 const POST = 'POST /v1.beta/invoices';
 const LIST = 'GET /v1.beta/invoices';
 const EVENTS = 'GET /v1.beta/invoice_events';
+const queued = () => ({ data: [invoiceEvent(1, 'api:uploaded')], has_after: false });
 
 function invoice(): ElectronicInvoice {
   const result = mapStripeDocument(invoiceDocument(), options);
@@ -138,27 +139,81 @@ describe('submission', () => {
     expect(await refused({ includeProviderMessages: true })).toMatchObject({ cause: { message } });
   });
 
-  it('finds an earlier submission, page by page, down to the issue date', async () => {
-    const api = new FakeSuperPdp().sequence(
+  it('finds an earlier submission, page by page', async () => {
+    const api = new FakeSuperPdp().always(EVENTS, queued).sequence(
       LIST,
       () => page([sentInvoice(90, 'other'), sentInvoice(80)], { before: true }),
       () => page([sentInvoice(70, 'wanted')], { before: true }),
     );
-    expect(await connect(api).findInvoice('wanted', { issueDate: '2026-12-29' })).toEqual({
-      providerReference: '70',
-    });
-    expect(api.calls.map(({ query }) => query)).toEqual([
+    expect(await connect(api).findInvoice('wanted', { sentAfter: '2026-12-29T09:00:00Z' })).toEqual(
+      {
+        providerReference: '70',
+      },
+    );
+    expect(
+      api.calls.filter(({ path }) => path === '/v1.beta/invoices').map(({ query }) => query),
+    ).toEqual([
       { direction: 'out', order: 'desc', limit: '1000' },
       { direction: 'out', order: 'desc', limit: '1000', ending_before_id: '80' },
     ]);
 
+    // No older page is read once the invoices are older than the one looked for.
     const old = new FakeSuperPdp().always(LIST, () =>
       page([sentInvoice(60, 'other', '2026-12-01T10:00:00Z')], { before: true }),
     );
-    expect(await connect(old).findInvoice('wanted', { issueDate: '2026-12-29' })).toBeNull();
+    expect(
+      await connect(old).findInvoice('wanted', { sentAfter: '2026-12-29T09:00:00Z' }),
+    ).toBeNull();
     expect(old.calls).toHaveLength(1);
     const empty = new FakeSuperPdp().always(LIST, () => page([]));
-    expect(await connect(empty).findInvoice('wanted', { issueDate: '2026-12-29' })).toBeNull();
+    expect(
+      await connect(empty).findInvoice('wanted', { sentAfter: '2026-12-29T09:00:00Z' }),
+    ).toBeNull();
+  });
+
+  it('compares instants, not a UTC time with a French date', async () => {
+    // Finalized on 30 December at 00:30 in Paris, during a run of more than a page of invoices.
+    const api = new FakeSuperPdp().always(EVENTS, queued).sequence(
+      LIST,
+      () => page([sentInvoice(80, 'other', '2026-12-29T23:40:00Z')], { before: true }),
+      () => page([sentInvoice(70, 'wanted', '2026-12-29T23:31:00Z')]),
+    );
+    const found = await connect(api).findInvoice('wanted', { sentAfter: '2026-12-29T23:30:00Z' });
+    expect(found).toEqual({ providerReference: '70' });
+  });
+
+  it('does not take the invalid invoice for the corrected one', async () => {
+    const api = new FakeSuperPdp()
+      .always(LIST, () => page([sentInvoice(8, 'wanted'), sentInvoice(7, 'wanted')]))
+      .always(EVENTS, ({ query }) => ({
+        data: [invoiceEvent(1, query['invoice_id'] === '7' ? 'fr:200' : 'api:invalid')],
+        has_after: false,
+      }));
+    const find = () => connect(api).findInvoice('wanted', { sentAfter: '2026-12-29T09:00:00Z' });
+    expect(await find()).toEqual({ providerReference: '7' });
+    api.always(EVENTS, () => ({ data: [invoiceEvent(1, 'api:invalid')], has_after: false }));
+    expect(await find()).toBeNull();
+  });
+
+  it('asks for permission before each request that can deliver the invoice', async () => {
+    const api = new FakeSuperPdp().sequence(
+      POST,
+      () => failure(429, { headers: { 'retry-after': '1' } }),
+      () => sentInvoice(7),
+    );
+    const beforeSending = vi.fn(async () => undefined);
+    await settle(connect(api).submitInvoice(invoice(), { externalId: 'x', beforeSending }));
+    expect(beforeSending).toHaveBeenCalledTimes(2);
+
+    const refused = new FakeSuperPdp().always(POST, () => sentInvoice(7));
+    const error = new Error('Someone else is sending it');
+    const refuse = async () => {
+      throw error;
+    };
+    await expect(
+      connect(refused).submitInvoice(invoice(), { externalId: 'x', beforeSending: refuse }),
+    ).rejects.toBe(error);
+    expect(refused.calls).toEqual([]);
   });
 
   it('settles an unknown outcome without sending the invoice twice', async () => {
@@ -166,7 +221,8 @@ describe('submission', () => {
     const store = new InMemorySubmissionStore({ now: () => now });
     const api = new FakeSuperPdp()
       .always(POST, () => new TypeError('connection reset'))
-      .always(LIST, () => page([sentInvoice(7, 'own:test:in_1')]));
+      .always(LIST, () => page([sentInvoice(7, 'own:test:in_1')]))
+      .always(EVENTS, queued);
     const submitter = new InvoiceSubmitter({ provider: connect(api), store });
     await expect(submitter.submit(invoice())).rejects.toMatchObject({
       code: 'SUBMISSION_OUTCOME_UNKNOWN',

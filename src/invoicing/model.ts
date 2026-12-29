@@ -172,4 +172,9 @@ export interface InvoiceSource {
   readonly livemode: boolean;
   /** Connected account, or `null` for your own account. */
   readonly stripeAccount: string | null;
+  /**
+   * Instant Stripe finalized the document, in ISO 8601. It cannot have been sent earlier. The issue
+   * date does not tell, since you can choose it.
+   */
+  readonly finalizedAt: string;
 }

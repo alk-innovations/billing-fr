@@ -49,6 +49,8 @@ export interface SuperPdpRequest {
    *   ambiguous failure becomes `SUBMISSION_OUTCOME_UNKNOWN`.
    */
   readonly repeat: 'safe' | 'once';
+  /** Awaited right before each attempt, once the token is there. When it throws, nothing is sent. */
+  readonly beforeSending?: (() => Promise<void>) | undefined;
 }
 
 interface Failure {
@@ -126,6 +128,7 @@ export class SuperPdpClient {
       // The request itself was never sent.
       return { refused: true, error };
     }
+    await request.beforeSending?.();
     const url = new URL(request.path, BASE_URL);
     for (const [name, value] of Object.entries(request.query ?? {})) {
       if (value !== null && value !== undefined) url.searchParams.set(name, String(value));

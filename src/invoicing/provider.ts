@@ -91,12 +91,27 @@ export interface ElectronicInvoicingProvider {
    */
   submitInvoice(
     invoice: ElectronicInvoice,
-    options: { readonly externalId: string },
+    options: {
+      readonly externalId: string;
+      /**
+       * Must be awaited right before each request that can deliver the invoice, repeated ones
+       * included. When it throws, nothing may be sent any more, and the error must be passed on.
+       */
+      readonly beforeSending?: () => Promise<void>;
+    },
   ): Promise<{ readonly providerReference: string }>;
-  /** Looks for an invoice sent earlier with an external identifier. */
+  /**
+   * Looks for an invoice sent earlier with an external identifier.
+   *
+   * Must skip the ones the provider found invalid and never transmitted: a corrected invoice has the
+   * same identifier.
+   */
   findInvoice(
     externalId: string,
-    options: { readonly issueDate: string },
+    options: {
+      /** Instant before which it cannot have been sent, in ISO 8601. */
+      readonly sentAfter: string;
+    },
   ): Promise<{ readonly providerReference: string } | null>;
   /** Events of one invoice, oldest first. */
   getInvoiceEvents(providerReference: string): Promise<readonly InvoiceEvent[]>;
@@ -107,4 +122,13 @@ export interface ElectronicInvoicingProvider {
   }): Promise<InvoiceEventPage>;
   /** Looks a company up in the French directory. */
   lookupCompany(siren: string): Promise<DirectoryLookup>;
+}
+
+/**
+ * Whether the provider found an invoice invalid before it transmitted it. Such an invoice does not
+ * exist for anyone else: once corrected, it can be sent again with the same number.
+ */
+export function wasDiscarded(events: readonly InvoiceEvent[]): boolean {
+  const statuses = new Set(events.map(({ status }) => status));
+  return statuses.has('invalid') && !statuses.has('deposited') && !statuses.has('issued');
 }

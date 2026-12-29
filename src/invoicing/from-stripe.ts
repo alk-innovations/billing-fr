@@ -1,6 +1,11 @@
 import { type CalendarDate, calendarDateFromUnixSeconds, toCalendarDate } from '../core/dates.ts';
 import { formatDecimal, parseDecimal, pow10 } from '../core/decimal.ts';
-import { type MinorUnits, sumAmounts, taxInInclusiveAmount } from '../core/money.ts';
+import {
+  type MinorUnits,
+  sumAmounts,
+  taxInInclusiveAmount,
+  taxOnExclusiveAmount,
+} from '../core/money.ts';
 import { TAX_TREATMENT_METADATA_KEY } from '../stripe/tax-rates.ts';
 import type { StripeTaxRateLike } from '../stripe/types.ts';
 import type { DeterminedTaxDecision, TaxTreatment } from '../tax/decision.ts';
@@ -115,7 +120,14 @@ const percentageOf = (rate: StripeTaxRateLike) => rate.effective_percentage ?? r
 function vatOf(tax: StripeTaxAmountLike | undefined, context: TaxContext): LineVat | undefined {
   const rate = context.rates.get(tax?.tax_rate_details?.tax_rate ?? '');
   const percentage = rate ? percentageOf(rate) : 0;
-  if (percentage > 0) return { category: 'S', rate: formatDecimal(parseDecimal(percentage)) };
+  // Stripe can keep the rate on the line without applying it, for a customer it does not tax. A tax
+  // of a fraction of a cent also gives zero, but is charged.
+  const isWaived =
+    tax?.taxability_reason === 'reverse_charge' ||
+    (tax?.amount === 0 && taxOnExclusiveAmount(tax.taxable_amount ?? 0, percentage) !== 0);
+  if (percentage > 0 && !isWaived) {
+    return { category: 'S', rate: formatDecimal(parseDecimal(percentage)) };
+  }
   const treatment =
     context.decision?.treatment ??
     rate?.metadata?.[TAX_TREATMENT_METADATA_KEY] ??
@@ -224,7 +236,8 @@ function buyerOf(invoice: StripeInvoiceLike, overrides: Partial<InvoiceParty> = 
   const address = invoice.customer_address;
   const taxId = (type: string) =>
     invoice.customer_tax_ids?.find((item) => item.type === type)?.value?.replace(/\s/g, '') || null;
-  const vatNumber = parseVatNumber(taxId('eu_vat') ?? '');
+  const rawVatNumber = taxId('eu_vat');
+  const vatNumber = parseVatNumber(rawVatNumber ?? '');
   const siret = taxId('fr_siret');
   // A French VAT number ends with the SIREN, except for companies of Monaco, which have none.
   const fromVatNumber =
@@ -244,9 +257,11 @@ function buyerOf(invoice: StripeInvoiceLike, overrides: Partial<InvoiceParty> = 
     },
     siren: taxId('fr_siren') ?? siret?.slice(0, 9) ?? fromVatNumber,
     siret,
-    vatNumber: vatNumber?.normalized ?? null,
+    // A malformed number is kept, so that the validation reports it.
+    vatNumber: vatNumber?.normalized ?? rawVatNumber,
     electronicAddress: null,
-    ...overrides,
+    // `undefined` means that the caller knows nothing more. `null` clears a field.
+    ...Object.fromEntries(Object.entries(overrides).filter(([, value]) => value !== undefined)),
   };
 }
 
@@ -277,6 +292,7 @@ interface DocumentFacts {
   readonly precedingInvoices: readonly InvoiceReference[];
   readonly settlement: (total: MinorUnits, issueDate: CalendarDate) => Settlement;
   readonly stripeId: string;
+  readonly finalizedAt: number;
   readonly livemode: boolean;
   readonly currency: string;
   readonly hasShipping: boolean;
@@ -293,7 +309,13 @@ function invoiceFacts(
   issues: InvoiceIssue[],
 ): DocumentFacts {
   if (invoice.status === 'void') issues.push(invoiceIssue('VOIDED', 'status'));
-  else if (!invoice.id || !invoice.number || issueDateOf(invoice) === null) {
+  // A draft can already have a number and a date, when you choose them yourself.
+  else if (
+    !invoice.id ||
+    !invoice.number ||
+    invoice.status === 'draft' ||
+    invoice.status_transitions.finalized_at === null
+  ) {
     issues.push(invoiceIssue('NOT_FINALIZED', 'status'));
   }
   const isCredit = invoice.total < 0;
@@ -320,6 +342,7 @@ function invoiceFacts(
           };
     },
     stripeId: invoice.id ?? '',
+    finalizedAt: invoice.status_transitions.finalized_at ?? 0,
     livemode: invoice.livemode,
     currency: invoice.currency,
     hasShipping: Boolean(invoice.shipping_cost?.amount_total),
@@ -358,6 +381,7 @@ function creditNoteFacts(
       invoice.number && invoiceDate ? [{ number: invoice.number, issueDate: invoiceDate }] : [],
     settlement: (_total, issueDate) => ({ paid: 0, dueDate: issueDate }),
     stripeId: creditNote.id,
+    finalizedAt: creditNote.created,
     livemode: creditNote.livemode,
     currency: creditNote.currency,
     hasShipping: Boolean(creditNote.shipping_cost?.amount_total),
@@ -486,6 +510,7 @@ export function mapStripeDocument(
       stripeId: facts.stripeId,
       livemode: facts.livemode,
       stripeAccount: document.stripeAccount,
+      finalizedAt: new Date(facts.finalizedAt * 1000).toISOString(),
     },
   };
   const all = [...issues, ...validateInvoice(invoice)];

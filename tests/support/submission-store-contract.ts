@@ -81,6 +81,28 @@ export function describeSubmissionStore(
       expect(await begin('corrected')).toMatchObject({ status: 'started' });
     });
 
+    it('renews the lease of the worker that still owns the document', async () => {
+      const start = await begin();
+      if (start.status !== 'started') return expect.unreachable();
+      const renew = (leaseToken: string) =>
+        submissions.renew({ key, leaseToken, leaseSeconds: 60 });
+      expect(await renew(randomUUID())).toBe(false);
+      expect(await renew(start.leaseToken)).toBe(true);
+      expect(await begin()).toEqual({ status: 'in_progress' });
+      // Once the lease ended, it is too late, even if nobody took over.
+      await expireLeases();
+      expect(await renew(start.leaseToken)).toBe(false);
+      const takeover = await begin();
+      if (takeover.status !== 'uncertain') return expect.unreachable();
+      expect(await renew(start.leaseToken)).toBe(false);
+      await submissions.finish({
+        key,
+        leaseToken: takeover.leaseToken,
+        outcome: { status: 'submitted', providerReference: '42' },
+      });
+      expect(await renew(takeover.leaseToken)).toBe(false);
+    });
+
     it('treats an attempt whose worker died as uncertain, and ignores that worker', async () => {
       const start = await begin();
       if (start.status !== 'started') return expect.unreachable();

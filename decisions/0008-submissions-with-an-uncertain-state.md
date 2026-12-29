@@ -19,8 +19,10 @@ A submission goes through a store that allows one attempt at a time per Stripe d
 - Anything else throws `SUBMISSION_OUTCOME_UNKNOWN` and leaves the attempt open. When its lease ends,
   the next caller has to ask the provider for the invoice, and only sends it if it is not there. The
   same path covers a worker that died.
-- The lease is five minutes by default. That is also the time left to the provider to show an invoice
-  it received.
+- The lease is five minutes by default. It is renewed right before each request that can deliver the
+  invoice, because a provider may first wait for a token or a rate limit. A worker that lost its lease
+  sends nothing. After an unknown outcome it starts again, so the provider has the whole delay to show
+  an invoice it received.
 
 The store keeps a hash of the content, without what depends on the payment: the same invoice looks
 different before and after it is paid. Another content under the same document is a conflict that a
@@ -34,4 +36,5 @@ person must look at.
 - The guarantee depends on the provider showing within five minutes what it received. This is
   documented as an assumption, since it could not be tested without a sandbox account.
 - An invoice the provider found invalid was never transmitted, so `reopen` allows it to be sent again
-  under the same number. A refused or rejected one is final.
+  under the same number. `findInvoice` ignores it, since the corrected invoice has the same
+  identifier. A refused or rejected one is final.

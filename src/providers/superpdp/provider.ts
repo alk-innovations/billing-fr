@@ -1,12 +1,13 @@
 import { StripeFranceError } from '../../core/errors.ts';
 import { toCii } from '../../invoicing/cii.ts';
 import type { ElectronicAddress, ElectronicInvoice } from '../../invoicing/model.ts';
-import type {
-  DirectoryLookup,
-  ElectronicInvoicingProvider,
-  InvoiceEvent,
-  InvoiceEventPage,
-  InvoiceStatus,
+import {
+  type DirectoryLookup,
+  type ElectronicInvoicingProvider,
+  type InvoiceEvent,
+  type InvoiceEventPage,
+  type InvoiceStatus,
+  wasDiscarded,
 } from '../../invoicing/provider.ts';
 import { asRecord, invalidResponse, SuperPdpClient, type SuperPdpClientOptions } from './http.ts';
 
@@ -97,7 +98,7 @@ export class SuperPdpProvider implements ElectronicInvoicingProvider {
 
   async submitInvoice(
     invoice: ElectronicInvoice,
-    options: { readonly externalId: string },
+    options: { readonly externalId: string; readonly beforeSending?: () => Promise<void> },
   ): Promise<{ readonly providerReference: string }> {
     await this.#assertEnvironment();
     const body = await this.#client.request({
@@ -106,6 +107,7 @@ export class SuperPdpProvider implements ElectronicInvoicingProvider {
       query: { external_id: options.externalId, processing_rule: 'B2B' },
       body: { contentType: 'application/xml', content: toCii(invoice) },
       repeat: 'once',
+      beforeSending: options.beforeSending,
     });
     const { id } = asRecord(body);
     if (typeof id !== 'number') {
@@ -120,11 +122,12 @@ export class SuperPdpProvider implements ElectronicInvoicingProvider {
 
   async findInvoice(
     externalId: string,
-    options: { readonly issueDate: string },
+    options: { readonly sentAfter: string },
   ): Promise<{ readonly providerReference: string } | null> {
     await this.#assertEnvironment();
-    // There is no search by external_id. Invoices are read from the newest one, until they are older
-    // than the issue date: this one cannot have been sent before.
+    // There is no search by external_id. Invoices are read from the newest one, until they are too
+    // old to be this one. The hour allows for clocks that disagree.
+    const oldestUseful = Date.parse(options.sentAfter) - 3_600_000;
     let before: number | null = null;
     for (;;) {
       const page = asRecord(
@@ -136,11 +139,16 @@ export class SuperPdpProvider implements ElectronicInvoicingProvider {
         }),
       );
       const invoices = listOf(page['data']);
-      const found = invoices.find((invoice) => invoice['external_id'] === externalId);
-      if (found) return { providerReference: String(found['id']) };
+      for (const invoice of invoices) {
+        if (invoice['external_id'] !== externalId) continue;
+        const providerReference = String(invoice['id']);
+        // A corrected invoice has the same identifier as the invalid one it replaces.
+        if (wasDiscarded(await this.getInvoiceEvents(providerReference))) continue;
+        return { providerReference };
+      }
       const oldest = invoices.at(-1);
       if (!oldest || page['has_before'] !== true) return null;
-      if (String(oldest['created_at']) < options.issueDate) return null;
+      if (Date.parse(String(oldest['created_at'])) < oldestUseful) return null;
       if (typeof oldest['id'] !== 'number') throw invalidResponse();
       before = oldest['id'];
     }

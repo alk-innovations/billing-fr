@@ -25,12 +25,13 @@ export type {
   VatBreakdown,
   VatCategory,
 } from './model.ts';
-export type {
-  DirectoryLookup,
-  ElectronicInvoicingProvider,
-  InvoiceEvent,
-  InvoiceEventPage,
-  InvoiceStatus,
+export {
+  type DirectoryLookup,
+  type ElectronicInvoicingProvider,
+  type InvoiceEvent,
+  type InvoiceEventPage,
+  type InvoiceStatus,
+  wasDiscarded,
 } from './provider.ts';
 export {
   type LoadStripeDocumentOptions,
@@ -50,9 +51,9 @@ export {
 export type { SubmissionOutcome, SubmissionStart, SubmissionStore } from './submission-store.ts';
 export { InMemorySubmissionStore } from './submission-store.ts';
 export {
+  documentId,
   InvoiceSubmitter,
   type InvoiceSubmitterOptions,
   type SubmissionResult,
-  submissionId,
 } from './submitter.ts';
 export { validateInvoice } from './validate.ts';

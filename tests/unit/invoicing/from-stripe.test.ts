@@ -79,7 +79,12 @@ describe('an ordinary invoice', () => {
         { category: 'S', rate: '20', taxableAmount: 2000, taxAmount: 400, exemptionCode: null },
       ],
       totals: { excludingVat: 2000, vat: 400, includingVat: 2400, paid: 0, due: 2400 },
-      source: { stripeId: 'in_1', livemode: false, stripeAccount: null },
+      source: {
+        stripeId: 'in_1',
+        livemode: false,
+        stripeAccount: null,
+        finalizedAt: '2026-12-29T09:00:00.000Z',
+      },
     });
   });
 
@@ -339,6 +344,41 @@ describe('VAT that is not charged', () => {
     expect(map(exempted, { scope: 'B2BINT' }).invoice?.vatBreakdown[0]?.category).toBe('AE');
   });
 
+  it('does not count a rate that Stripe did not apply', () => {
+    const waived = (amount: number, reason: string) => {
+      const document = invoiceDocument([{ amount, reason }], {
+        ...abroad,
+        customer_tax_exempt: 'reverse',
+        customer_tax_ids: [{ type: 'eu_vat', value: 'BE0123456789' }],
+        total: amount,
+        amount_remaining: amount,
+      });
+      const zero = <Tax extends { amount: number }>(tax: Tax) => ({ ...tax, amount: 0 });
+      return {
+        ...document,
+        invoice: {
+          ...document.invoice,
+          total_taxes: (document.invoice.total_taxes ?? []).map(zero),
+        },
+        lines: document.lines.map((line) => ({ ...line, taxes: (line.taxes ?? []).map(zero) })),
+      };
+    };
+    for (const reason of ['reverse_charge', 'customer_exempt']) {
+      const result = map(waived(2000, reason), {
+        scope: 'B2BINT',
+        taxDecision: decide('BE', 'BE0123456789'),
+      });
+      expect(result).toMatchObject({
+        status: 'valid',
+        invoice: { vatBreakdown: [{ category: 'AE', rate: '0', taxAmount: 0 }] },
+      });
+    }
+    // 20% of 2 cents is charged, and rounds to nothing.
+    expect(map(waived(2, 'standard_rated'), { scope: 'B2C' }).invoice?.vatBreakdown).toMatchObject([
+      { category: 'S', rate: '20', taxAmount: 0 },
+    ]);
+  });
+
   it('never guesses it', () => {
     for (const [rate, reason] of [
       [null, undefined],
@@ -455,6 +495,29 @@ describe('the buyer', () => {
     });
   });
 
+  it('reports a malformed VAT number instead of dropping it', () => {
+    const document = invoiceDocument(undefined, {
+      customer_tax_ids: [
+        { type: 'fr_siren', value: '200000008' },
+        { type: 'eu_vat', value: 'FR99 200000008' },
+      ],
+    });
+    const result = map(document);
+    expect(result.issues.map(({ code, path }) => [code, path])).toEqual([
+      ['VAT_NUMBER_INVALID', 'buyer.vatNumber'],
+    ]);
+    expect(result.invoice?.buyer.vatNumber).toBe('FR99200000008');
+  });
+
+  it('keeps what Stripe knows when the caller knows nothing more', () => {
+    const unknown = { siren: undefined, vatNumber: undefined } as never;
+    expect(buyer([['eu_vat', 'FR37200000008']], 'FR', unknown)).toMatchObject({
+      siren: '200000008',
+      vatNumber: 'FR37200000008',
+    });
+    expect(buyer([['eu_vat', 'FR37200000008']], 'FR', { vatNumber: null })?.vatNumber).toBeNull();
+  });
+
   it('reports what is missing instead of failing', () => {
     const document = invoiceDocument(undefined, {
       customer_name: null,
@@ -477,6 +540,12 @@ describe('documents that cannot be transmitted', () => {
     [
       'an invoice without date',
       { effective_at: null, status_transitions: { finalized_at: null, paid_at: null } },
+      'NOT_FINALIZED',
+    ],
+    // Stripe lets you choose both on a draft.
+    [
+      'a draft that has a number and a date',
+      { status: 'draft', status_transitions: { finalized_at: null, paid_at: null } },
       'NOT_FINALIZED',
     ],
     ['a void invoice', { status: 'void' }, 'VOIDED'],
