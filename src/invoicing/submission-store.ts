@@ -1,0 +1,111 @@
+import { randomUUID } from 'node:crypto';
+
+/**
+ * State of a submission before a new attempt.
+ *
+ * - `started`: this caller owns the attempt and may send the document.
+ * - `in_progress`: another worker is sending it right now.
+ * - `submitted`: the provider already has it.
+ * - `uncertain`: an earlier attempt may or may not have reached the provider. This caller owns the
+ *   reconciliation, and must ask the provider before sending anything.
+ * - `conflict`: the same key was used for a document with another content.
+ */
+export type SubmissionStart =
+  | { readonly status: 'started' | 'uncertain'; readonly leaseToken: string }
+  | { readonly status: 'in_progress' | 'conflict' }
+  | { readonly status: 'submitted'; readonly providerReference: string };
+
+/** How an attempt ended. */
+export type SubmissionOutcome =
+  | { readonly status: 'submitted'; readonly providerReference: string }
+  /** The provider refused the document, or never received it: sending it again is safe. */
+  | { readonly status: 'not_sent' }
+  /** Nobody knows whether the provider received the document. */
+  | { readonly status: 'uncertain' };
+
+/**
+ * Durable record of submissions. It is what prevents the same accounting document from being sent
+ * twice, so in production it must be backed by a database.
+ */
+export interface SubmissionStore {
+  /**
+   * Starts an attempt. Must be atomic: of several concurrent calls with the same key, only one
+   * may get `started` or `uncertain`. An attempt whose lease expired without an outcome must come
+   * back as `uncertain`, because its worker may have died after sending.
+   */
+  begin(options: {
+    /** Unique key of the document, for example `own:live:in_123`. */
+    readonly key: string;
+    /** Hash of the document, used to detect a key reused with another content. */
+    readonly contentHash: string;
+    readonly leaseSeconds: number;
+  }): Promise<SubmissionStart>;
+  /** Records the outcome of an attempt. Must do nothing if the lease was lost. */
+  finish(options: {
+    readonly key: string;
+    readonly leaseToken: string;
+    readonly outcome: SubmissionOutcome;
+  }): Promise<void>;
+}
+
+interface Entry {
+  status: 'sending' | 'submitted' | 'not_sent' | 'uncertain';
+  contentHash: string;
+  leaseToken: string;
+  leaseExpiresAt: number;
+  providerReference: string | null;
+}
+
+/**
+ * In-memory submission store for tests and local development. Never use it in production: a restart
+ * would forget what was sent, and invoices would be sent twice.
+ */
+export class InMemorySubmissionStore implements SubmissionStore {
+  readonly #entries = new Map<string, Entry>();
+  readonly #now: () => number;
+
+  constructor(options: { readonly now?: () => number } = {}) {
+    this.#now = options.now ?? Date.now;
+  }
+
+  async begin(options: {
+    key: string;
+    contentHash: string;
+    leaseSeconds: number;
+  }): Promise<SubmissionStart> {
+    const entry = this.#entries.get(options.key);
+    const leaseToken = randomUUID();
+    const leaseExpiresAt = this.#now() + options.leaseSeconds * 1000;
+    if (!entry || entry.status === 'not_sent') {
+      this.#entries.set(options.key, {
+        status: 'sending',
+        contentHash: options.contentHash,
+        leaseToken,
+        leaseExpiresAt,
+        providerReference: null,
+      });
+      return { status: 'started', leaseToken };
+    }
+    if (entry.contentHash !== options.contentHash) return { status: 'conflict' };
+    if (entry.status === 'submitted' && entry.providerReference !== null) {
+      return { status: 'submitted', providerReference: entry.providerReference };
+    }
+    if (entry.status === 'sending' && entry.leaseExpiresAt > this.#now()) {
+      return { status: 'in_progress' };
+    }
+    Object.assign(entry, { status: 'sending', leaseToken, leaseExpiresAt });
+    return { status: 'uncertain', leaseToken };
+  }
+
+  async finish(options: {
+    key: string;
+    leaseToken: string;
+    outcome: SubmissionOutcome;
+  }): Promise<void> {
+    const entry = this.#entries.get(options.key);
+    if (entry?.status !== 'sending' || entry.leaseToken !== options.leaseToken) return;
+    entry.status = options.outcome.status;
+    entry.providerReference =
+      options.outcome.status === 'submitted' ? options.outcome.providerReference : null;
+  }
+}
