@@ -4,13 +4,17 @@ name: Release
 on:
   push:
     branches: [main]
-  # Run it from a tag to publish that release again after a failure.
+  # Publishes a release again after a failure. Always runs from main: npm accepts no other branch or tag.
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to publish again, such as v0.1.0
+        required: true
 
 permissions: {}
 
 concurrency:
-  group: release
+  group: release-${{ inputs.tag || 'main' }}
   cancel-in-progress: false
 
 jobs:
@@ -27,6 +31,7 @@ jobs:
       id-token: write
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
     steps:
       # Our organization does not let GitHub Actions open pull requests. An app may. See RELEASING.md.
       - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
@@ -44,20 +49,49 @@ jobs:
           token: ${{ steps.app.outputs.token || github.token }}
           skip-github-pull-request: ${{ vars.RELEASE_APP_CLIENT_ID == '' }}
 
-  checks:
-    name: Checks
+  commit:
+    name: Find the released commit
     needs: release-please
-    # A tag is a release that exists already: publish it again.
     if: >-
       !cancelled() && (needs.release-please.outputs.release_created == 'true' ||
-      (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v')))
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # This run may have started from another commit than the release. And anyone who can push may create a tag:
+      # only publish what went through a pull request.
+      - name: Read the tag, which must be on main and match the version
+        id: commit
+        env:
+          TAG: ${{ inputs.tag || needs.release-please.outputs.tag }}
+        run: |
+          sha=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+          git merge-base --is-ancestor "$sha" origin/main || { echo "::error::The tag is not on main."; exit 1; }
+          version=$(git show "$sha:package.json" | jq -r .version)
+          [ "$TAG" = "v$version" ] || { echo "::error::The tag does not match version $version."; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  checks:
+    name: Checks
+    needs: commit
+    if: ${{ !cancelled() && needs.commit.result == 'success' }}
     permissions:
       contents: read
     uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.commit.outputs.sha }}
 
   build:
     name: Build the package
-    needs: checks
+    needs: [commit, checks]
     if: ${{ !cancelled() && needs.checks.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -67,6 +101,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ needs.commit.outputs.sha }}
       - uses: ./.github/actions/setup
         with:
           # A poisoned cache must not reach a published package.
@@ -95,6 +130,7 @@ jobs:
       # Proves to npm that this workflow is the publisher. There is no token.
       id-token: write
     steps:
+      # The script comes from main, so that a fix of it can publish an older release.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -111,7 +147,7 @@ jobs:
 
   verify:
     name: Install from npm
-    needs: publish
+    needs: [commit, publish]
     if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -121,6 +157,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ needs.commit.outputs.sha }}
       - uses: ./.github/actions/setup
       - name: Test the package that npm serves
         run: |

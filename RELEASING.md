@@ -14,7 +14,8 @@ For maintainers. A release needs no command: merging the release pull request pu
 
 Step 1 needs the [release app](#the-release-app). Without it, open the release pull request by hand:
 
-- branch `release-please--branches--main`, title `chore: release x.y.z`, label `autorelease: pending`;
+- branch `release-please--branches--main--components--billing-fr`, title `chore: release x.y.z` and label
+  `autorelease: pending`. If one of them differs, Release Please ignores the pull request;
 - the version in `package.json` and `.release-please-manifest.json`, and its section at the top of `CHANGELOG.md`;
 - in the description, that same section between two lines `---`.
 
@@ -34,8 +35,8 @@ major version: remove `bump-minor-pre-major` from `release-please-config.json`.
 The GitHub release exists and npm does not have the version. Do not make a new version.
 
 1. Open the run and choose **Re-run failed jobs**. It publishes the tarball that was already tested.
-2. If the run is too old, run the workflow again from the tag:
-   `gh workflow run release.yml --ref v0.1.0`
+2. If the run is too old, start another one from `main`:
+   `gh workflow run release.yml --ref main -f tag=v0.1.0`
 
 Both are safe to repeat. [`publish-package.ts`](scripts/publish-package.ts) first looks at npm: it stops
 quietly if the same content is there, and fails if the content is different.
@@ -101,7 +102,8 @@ own. Once, by an owner of the organization:
 ## GitHub settings this relies on
 
 - **Variable `RELEASE_APP_CLIENT_ID`**: the release app, when it exists.
-- **Environment `npm`**: only the branch `main` and the tags `v*`.
+- **Environment `npm`**: only the branch `main`. Anyone who can push may create a tag, but `main` only changes
+  through pull requests.
 - **Pages**: deployed from GitHub Actions.
 - **Rulesets**: `main` accepts squashed pull requests with `All checks`, `PR title` and `Dependency review`.
   Tags `v*` cannot be moved or deleted.

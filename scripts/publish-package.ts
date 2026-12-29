@@ -23,7 +23,7 @@ const integrity = `sha512-${createHash('sha512').update(readFileSync(tarball)).d
 
 /** Integrity of the version on npm, or `null` when it is certain that it is not there. */
 async function published(): Promise<string | null> {
-  const url = `https://registry.npmjs.org/${manifest.name.replace('/', '%2f')}`;
+  const url = `https://registry.npmjs.org/${encodeURIComponent(manifest.name)}`;
   const response = await fetch(url, {
     signal: AbortSignal.timeout(20_000),
     headers: { 'cache-control': 'no-cache' },
