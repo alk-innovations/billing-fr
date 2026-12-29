@@ -1,6 +1,6 @@
 import type { AddressInfo } from 'node:net';
-import type { StripeFrance } from '@alk-innovations/stripe-france';
-import { postgresSchemaSql } from '@alk-innovations/stripe-france/postgres';
+import type { BillingFR } from '@alk-innovations/billing-fr';
+import { postgresSchemaSql } from '@alk-innovations/billing-fr/postgres';
 import { Pool } from 'pg';
 import Stripe from 'stripe';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -93,7 +93,7 @@ const stripe = {
 } as unknown as Stripe;
 
 const sales = new PostgresSaleStore(pool);
-let billing: StripeFrance;
+let billing: BillingFR;
 
 beforeAll(async () => {
   await pool.query(postgresSchemaSql());
@@ -108,7 +108,7 @@ afterAll(async () => {
 beforeEach(async () => {
   onTaxChange.mockClear();
   await pool.query(
-    'TRUNCATE sales, reported_payments, stripe_france_webhook_inbox, stripe_france_submissions',
+    'TRUNCATE sales, reported_payments, billing_fr_webhook_inbox, billing_fr_submissions',
   );
   document = invoiceDocument();
   refundStatus = 'succeeded';
@@ -175,7 +175,7 @@ const workflow = () =>
 
 /** Lets the time of the next attempt pass. */
 async function retry() {
-  await pool.query('UPDATE stripe_france_webhook_inbox SET due_at = now()');
+  await pool.query('UPDATE billing_fr_webhook_inbox SET due_at = now()');
   await work();
 }
 
@@ -185,7 +185,7 @@ async function work() {
   const worker = runWorker({ billing, handlers, signal: stop.signal, idleMs: 60_000 });
   await vi.waitFor(async () => {
     const { rows } = await pool.query(
-      `SELECT 1 FROM stripe_france_webhook_inbox
+      `SELECT 1 FROM billing_fr_webhook_inbox
         WHERE status = 'pending' AND due_at <= now() LIMIT 1`,
     );
     expect(rows).toEqual([]);
@@ -342,7 +342,7 @@ it('keeps working when the database does not answer for a while', async () => {
       stop.abort();
       return { claimed: 0 };
     });
-  const down = { webhooks: { process } } as unknown as StripeFrance;
+  const down = { webhooks: { process } } as unknown as BillingFR;
   await runWorker({ billing: down, handlers: {}, signal: stop.signal, idleMs: 1 });
   expect(process).toHaveBeenCalledTimes(2);
   expect(quiet).toHaveBeenCalledOnce();

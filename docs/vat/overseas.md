@@ -31,7 +31,7 @@ Stripe customers write their address in two ways: with the code of the territory
 overseas postal code. Both give the same result, and an address that contradicts itself is refused.
 
 ```ts run
-import { resolveTerritory } from '@alk-innovations/stripe-france/tax';
+import { resolveTerritory } from '@alk-innovations/billing-fr/tax';
 
 console.log(resolveTerritory({ country: 'RE' }));
 // { status: 'resolved', territory: { kind: 'french', code: 'RE' } }

@@ -1,4 +1,4 @@
-import { StripeFranceError } from './errors.ts';
+import { BillingFRError } from './errors.ts';
 
 /**
  * Exact decimal number: `units / 10^scale`. Internal representation, never exported from the
@@ -22,7 +22,7 @@ export function parseDecimal(value: DecimalInput): ExactDecimal {
   const text = typeof value === 'string' ? value : value.toString();
   const match = DECIMAL_PATTERN.exec(text);
   if (!match) {
-    throw new StripeFranceError('INVALID_AMOUNT', 'Expected a plain decimal number.', {
+    throw new BillingFRError('INVALID_AMOUNT', 'Expected a plain decimal number.', {
       remediation: 'Pass a string such as "12.50" or a finite number without exponent.',
     });
   }
@@ -51,7 +51,7 @@ export function pow10(exponent: number): bigint {
 /** Divides two integers, rounding half away from zero (commercial rounding). */
 export function divideRoundHalfUp(numerator: bigint, denominator: bigint): bigint {
   if (denominator === 0n) {
-    throw new StripeFranceError('INVALID_AMOUNT', 'Division by zero in a monetary calculation.');
+    throw new BillingFRError('INVALID_AMOUNT', 'Division by zero in a monetary calculation.');
   }
   const negative = numerator < 0n !== denominator < 0n;
   const n = numerator < 0n ? -numerator : numerator;

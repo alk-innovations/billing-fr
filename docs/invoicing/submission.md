@@ -51,13 +51,13 @@ A platform may not recognize a duplicate, and a duplicate invoice is an accounti
 Until the attempt is old enough to be checked (5 minutes by default), the answer is `in_progress`.
 
 ```ts
-import { isStripeFranceError } from '@alk-innovations/stripe-france';
+import { isBillingFRError } from '@alk-innovations/billing-fr';
 
 export async function trySending(stripeId: string) {
   try {
     return await send(stripeId);
   } catch (error) {
-    if (!isStripeFranceError(error)) throw error;
+    if (!isBillingFRError(error)) throw error;
     const canTryAgain = error.retryable || error.code === 'SUBMISSION_OUTCOME_UNKNOWN';
     return { status: canTryAgain ? 'later' : 'failed', code: error.code } as const;
   }

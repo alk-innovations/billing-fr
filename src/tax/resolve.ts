@@ -365,7 +365,7 @@ function isLocationContradicted(customer: TaxCustomer, territory: Territory): bo
  *
  * @example
  * ```ts
- * const decision = resolveTax({
+ * const decision = resolveVat({
  *   seller: { country: 'FR', vatStatus: 'taxable' },
  *   customer: { type: 'company', address: { country: 'FR', postalCode: '97110' } },
  *   serviceType: 'saas',
@@ -376,7 +376,7 @@ function isLocationContradicted(customer: TaxCustomer, territory: Territory): bo
  * }
  * ```
  */
-export function resolveTax(input: TaxInput): TaxDecision {
+export function resolveVat(input: TaxInput): TaxDecision {
   const { seller, customer } = input;
   const transactionDate = toCalendarDate(input.transactionDate);
   const vatNumber = customer.vatNumber ? parseVatNumber(customer.vatNumber) : undefined;

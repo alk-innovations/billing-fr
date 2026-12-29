@@ -99,7 +99,7 @@ export interface TaxCustomer {
   readonly locationEvidence?: readonly LocationEvidence[] | undefined;
 }
 
-/** Input of `resolveTax`. */
+/** Input of `resolveVat`. */
 export interface TaxInput {
   readonly seller: SellerTaxProfile;
   readonly customer: TaxCustomer;
@@ -273,6 +273,6 @@ export interface UnsupportedDecision extends DecisionBase {
   readonly message: string;
 }
 
-/** Result of `resolveTax`. Only `determined` carries a rate. */
+/** Result of `resolveVat`. Only `determined` carries a rate. */
 export type TaxDecision =
   DeterminedTaxDecision | MissingInformationDecision | ManualReviewDecision | UnsupportedDecision;

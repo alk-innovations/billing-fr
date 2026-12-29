@@ -6,17 +6,12 @@ description: Passer d’un client Stripe au client d’une décision de TVA.
 # Clients
 
 Stripe connaît l’adresse de facturation et les numéros fiscaux d’un client. Il ne connaît ni sa forme
-juridique, ni son statut au regard de la TVA. `toTaxCustomer` réunit les deux.
+juridique, ni son statut au regard de la TVA. `billing.customer` réunit les deux.
 
 ```ts
-import { toTaxCustomer } from '@alk-innovations/stripe-france/stripe';
-
 export async function decideFor(customerId: string) {
-  const customer = await stripe.customers.retrieve(customerId, { expand: ['tax_ids'] });
-  if (customer.deleted) throw new Error('This customer was deleted.');
-
   return billing.tax.resolve({
-    customer: toTaxCustomer(customer, {
+    customer: await billing.customer(customerId, {
       type: 'association',
       vatStatus: 'non_taxable',
     }),
@@ -26,9 +21,11 @@ export async function decideFor(customerId: string) {
 }
 ```
 
-Demandez à Stripe de développer `tax_ids` (`expand`). Sans ces numéros, la fonction lève
-`STRIPE_OBJECT_NOT_EXPANDED` : elle ne pourrait pas distinguer un client sans numéro de TVA d’un client
-dont les numéros n’ont pas été chargés.
+Un client supprimé lève `STRIPE_OBJECT_UNSUPPORTED`.
+
+Si vous avez déjà le client Stripe, passez-le à `toTaxCustomer`, qui ne fait aucune requête. Demandez-le avec
+`expand: ['tax_ids']`. Sans ces numéros, la fonction lève `STRIPE_OBJECT_NOT_EXPANDED` : elle ne pourrait pas
+distinguer un client sans numéro de TVA d’un client dont les numéros n’ont pas été chargés.
 
 Quand un client a plusieurs numéros de TVA, celui que vous avez vérifié passe en premier, puis celui de
 son pays.
@@ -51,7 +48,7 @@ Un changement d’adresse ou de numéro de TVA peut changer la TVA. Rien ne se f
 événements, refaites la décision, puis choisissez.
 
 ```ts
-import { mayAffectTax, type StripeEventReference } from '@alk-innovations/stripe-france/webhooks';
+import { mayAffectTax, type StripeEventReference } from '@alk-innovations/billing-fr/webhooks';
 
 /** Handler of `customer.updated` and `customer.tax_id.*`. */
 export async function onCustomerChanged(event: StripeEventReference) {

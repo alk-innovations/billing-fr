@@ -1,17 +1,17 @@
 ---
 title: Décisions de TVA
-description: Ce dont resolveTax a besoin, ce que la fonction renvoie, et que faire de chaque réponse.
+description: Ce dont resolveVat a besoin, ce que la fonction renvoie, et que faire de chaque réponse.
 ---
 
 # Décisions de TVA
 
-`resolveTax` décide comment une vente est taxée. C’est une fonction pure : pas de requête, pas d’horloge, pas
+`resolveVat` décide comment une vente est taxée. C’est une fonction pure : pas de requête, pas d’horloge, pas
 de valeur par défaut cachée.
 
 ```ts run
-import { resolveTax } from '@alk-innovations/stripe-france/tax';
+import { resolveVat } from '@alk-innovations/billing-fr/tax';
 
-const decision = resolveTax({
+const decision = resolveVat({
   seller: { country: 'FR', vatStatus: 'taxable' },
   customer: { type: 'company', address: { country: 'MC' } },
   serviceType: 'saas',
@@ -57,7 +57,7 @@ Quand aucune TVA n’est facturée, `rate` vaut `null` et `treatment` dit pourqu
 ## Ce qu’une décision explique
 
 ```ts
-import type { DeterminedTaxDecision } from '@alk-innovations/stripe-france/tax';
+import type { DeterminedTaxDecision } from '@alk-innovations/billing-fr/tax';
 
 export function explain(decision: DeterminedTaxDecision) {
   return {
@@ -93,7 +93,7 @@ pourquoi tel taux a été appliqué.
 `TaxResolver` fait la même chose, et n’appelle un service de vérification que si la décision en dépend.
 
 ```ts
-import { TaxResolver, ViesVatNumberValidator } from '@alk-innovations/stripe-france/tax';
+import { TaxResolver, ViesVatNumberValidator } from '@alk-innovations/billing-fr/tax';
 
 export const resolver = new TaxResolver({
   seller: { country: 'FR', vatStatus: 'taxable' },

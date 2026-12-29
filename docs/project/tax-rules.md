@@ -8,8 +8,8 @@ description: Where rules come from, how they change, and how to report a wrong d
 ## What a rule holds
 
 Rules are data, in
-[`src/tax/rules`](https://github.com/alk-innovations/stripe-france/tree/main/src/tax/rules) and
-[`src/reporting/rules.ts`](https://github.com/alk-innovations/stripe-france/blob/main/src/reporting/rules.ts).
+[`src/tax/rules`](https://github.com/alk-innovations/billing-fr/tree/main/src/tax/rules) and
+[`src/reporting/rules.ts`](https://github.com/alk-innovations/billing-fr/blob/main/src/reporting/rules.ts).
 Each one has:
 
 - an identifier that never changes meaning, and a description;
@@ -31,7 +31,7 @@ Each one has:
 ## Report a wrong decision
 
 Open a
-[tax rule correction](https://github.com/alk-innovations/stripe-france/issues/new/choose) with:
+[tax rule correction](https://github.com/alk-innovations/billing-fr/issues/new/choose) with:
 
 - the input, with invented data;
 - the decision you got, and the one you expected;

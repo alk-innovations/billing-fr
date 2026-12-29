@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { StripeFranceError } from '../core/errors.ts';
+import { BillingFRError } from '../core/errors.ts';
 import type { DeterminedTaxDecision, TaxTreatment } from '../tax/decision.ts';
 import { FRENCH_TERRITORIES } from '../tax/territories/territories.ts';
 import type { StripeRequestOptionsLike, StripeTaxRateLike } from './types.ts';
@@ -30,9 +30,9 @@ export interface StripeTaxRatesClient {
 }
 
 /** Metadata key that identifies the tax rates made by this library. */
-export const TAX_RATE_METADATA_KEY = 'stripe_france_rate';
+export const TAX_RATE_METADATA_KEY = 'billing_fr_rate';
 /** Metadata key that keeps the treatment, which a 0% rate alone would lose. */
-export const TAX_TREATMENT_METADATA_KEY = 'stripe_france_treatment';
+export const TAX_TREATMENT_METADATA_KEY = 'billing_fr_treatment';
 
 const DISPLAY_NAMES: Readonly<Record<TaxTreatment, string>> = {
   taxable: 'TVA',
@@ -94,7 +94,7 @@ export function isTaxRateFor(
 function describe(decision: DeterminedTaxDecision, behavior: TaxBehavior) {
   // The type already says so, but JavaScript callers may pass any decision.
   if (decision.status !== 'determined') {
-    throw new StripeFranceError(
+    throw new BillingFRError(
       'TAX_DECISION_NOT_APPLICABLE',
       'Only a determined tax decision can be applied in Stripe.',
       { remediation: 'Handle the other statuses first: see reasonCode and message.' },
@@ -102,7 +102,7 @@ function describe(decision: DeterminedTaxDecision, behavior: TaxBehavior) {
   }
   const percentage = decision.rate ?? 0;
   if (decision.treatment === 'taxable' && !(percentage > 0 && decision.jurisdiction)) {
-    throw new StripeFranceError(
+    throw new BillingFRError(
       'TAX_DECISION_NOT_APPLICABLE',
       'A taxable decision needs a rate above zero and a jurisdiction.',
     );
@@ -182,7 +182,7 @@ export class StripeTaxRates {
     try {
       return await this.#options.stripe.taxRates.create(params, {
         ...this.#requestOptions(),
-        idempotencyKey: `stripe-france-tax-rate-${hash}`,
+        idempotencyKey: `billing-fr-tax-rate-${hash}`,
       });
     } catch (error) {
       const { statusCode } = error as { statusCode?: unknown };

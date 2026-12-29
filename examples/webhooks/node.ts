@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage } from 'node:http';
-import { isStripeFranceError, type StripeFrance } from '@alk-innovations/stripe-france';
+import { type BillingFR, isBillingFRError } from '@alk-innovations/billing-fr';
 
 async function readRawBody(request: IncomingMessage): Promise<Buffer> {
   const chunks: Buffer[] = [];
@@ -7,7 +7,7 @@ async function readRawBody(request: IncomingMessage): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
-export const createWebhookServer = (billing: StripeFrance) =>
+export const createWebhookServer = (billing: BillingFR) =>
   createServer(async (request, response) => {
     if (request.method !== 'POST' || request.url !== '/webhooks/stripe') {
       response.writeHead(404).end();
@@ -19,7 +19,7 @@ export const createWebhookServer = (billing: StripeFrance) =>
       await billing.webhooks.receive({ payload, signature });
       response.writeHead(200).end();
     } catch (error) {
-      const isForged = isStripeFranceError(error) && error.code === 'WEBHOOK_SIGNATURE_INVALID';
+      const isForged = isBillingFRError(error) && error.code === 'WEBHOOK_SIGNATURE_INVALID';
       // With 500, Stripe delivers the event again later.
       response.writeHead(isForged ? 400 : 500).end();
     }

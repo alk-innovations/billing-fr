@@ -14,7 +14,7 @@ calculate their tax, and their invoices have no VAT.
 ## 1. Look, without changing anything
 
 ```ts
-import { toTaxCustomer } from '@alk-innovations/stripe-france/stripe';
+import { toTaxCustomer } from '@alk-innovations/billing-fr/stripe';
 
 export async function report() {
   const plans = billing.subscriptions.planAll(

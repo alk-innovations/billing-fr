@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { routeSale } from '@alk-innovations/stripe-france/reporting';
-import { resolveTax } from '@alk-innovations/stripe-france/tax';
+import { routeSale } from '@alk-innovations/billing-fr/reporting';
+import { resolveVat } from '@alk-innovations/billing-fr/tax';
 import { useData } from 'vitepress';
 import { computed } from 'vue';
 
@@ -25,7 +25,7 @@ const groups = computed(() => [
 
 function answer(country: string, postalCode: string | undefined, type: 'company' | 'individual') {
   const vatNumber = country === 'BE' && type === 'company' ? 'BE0123456749' : undefined;
-  const decision = resolveTax({
+  const decision = resolveVat({
     seller: { country: 'FR', vatStatus: 'taxable', euConsumerSales: { taxedIn: 'france' } },
     customer: {
       type,

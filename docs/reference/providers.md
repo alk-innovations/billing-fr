@@ -28,7 +28,7 @@ import {
   type ElectronicInvoice,
   type ElectronicInvoicingProvider,
   toCii,
-} from '@alk-innovations/stripe-france/invoicing';
+} from '@alk-innovations/billing-fr/invoicing';
 
 export abstract class MyPlatform implements ElectronicInvoicingProvider {
   readonly name = 'my-platform';
@@ -65,12 +65,12 @@ Three rules matter more than the others:
    invoice. If it throws, send nothing.
 
 To propose a platform for the library, open a
-[provider request](https://github.com/alk-innovations/stripe-france/issues/new/choose).
+[provider request](https://github.com/alk-innovations/billing-fr/issues/new/choose).
 
 ## Use another tax engine
 
 ```ts
-import { StripeFrance, type TaxDecider } from '@alk-innovations/stripe-france';
+import { BillingFR, type TaxDecider } from '@alk-innovations/billing-fr';
 
 const decider: TaxDecider = {
   async resolve(input) {
@@ -78,7 +78,7 @@ const decider: TaxDecider = {
   },
 };
 
-export const billing = new StripeFrance({
+export const billing = new BillingFR({
   stripe,
   seller: { country: 'FR', vatStatus: 'taxable' },
   tax: { managedBy: 'external', decider },

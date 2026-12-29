@@ -7,7 +7,7 @@ import {
   mapStripeDocument,
 } from '../../src/invoicing/index.ts';
 import { StripeTaxRates, SubscriptionTax, toTaxCustomer } from '../../src/stripe/index.ts';
-import { type DeterminedTaxDecision, resolveTax } from '../../src/tax/index.ts';
+import { type DeterminedTaxDecision, resolveVat } from '../../src/tax/index.ts';
 import { options } from '../support/stripe-documents.ts';
 
 /**
@@ -24,7 +24,7 @@ const stripe = new Stripe('sk_test_123', {
   maxNetworkRetries: 0,
 });
 
-const decision = resolveTax({
+const decision = resolveVat({
   seller: { country: 'FR', vatStatus: 'taxable' },
   customer: { type: 'company', address: { country: 'GP' } },
   serviceType: 'saas',

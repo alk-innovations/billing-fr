@@ -57,7 +57,7 @@ const modules: Readonly<Record<string, string>> = {
 };
 const exported = await Promise.all(
   Object.entries(modules).map(async ([path, file]) => ({
-    specifier: `@alk-innovations/stripe-france${path}`,
+    specifier: `@alk-innovations/billing-fr${path}`,
     names: Object.keys((await import(`${root}src/${file}`)) as object),
   })),
 );

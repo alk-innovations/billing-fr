@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { isStripeFranceError, StripeFrance } from '@alk-innovations/stripe-france';
+import { BillingFR, isBillingFRError } from '@alk-innovations/billing-fr';
 import {
   BadRequestException,
   Controller,
@@ -17,7 +17,7 @@ import type { Request } from 'express';
 
 @Controller('webhooks/stripe')
 class StripeWebhookController {
-  constructor(@Inject(StripeFrance) private readonly billing: StripeFrance) {}
+  constructor(@Inject(BillingFR) private readonly billing: BillingFR) {}
 
   @Post()
   @HttpCode(200)
@@ -29,7 +29,7 @@ class StripeWebhookController {
     try {
       await this.billing.webhooks.receive({ payload: request.rawBody, signature });
     } catch (error) {
-      if (isStripeFranceError(error) && error.code === 'WEBHOOK_SIGNATURE_INVALID') {
+      if (isBillingFRError(error) && error.code === 'WEBHOOK_SIGNATURE_INVALID') {
         throw new BadRequestException();
       }
       // NestJS answers 500, and Stripe delivers the event again later.
@@ -40,16 +40,16 @@ class StripeWebhookController {
 
 @Module({})
 export class BillingModule {
-  static register(billing: StripeFrance): DynamicModule {
+  static register(billing: BillingFR): DynamicModule {
     return {
       module: BillingModule,
       controllers: [StripeWebhookController],
-      providers: [{ provide: StripeFrance, useValue: billing }],
-      exports: [StripeFrance],
+      providers: [{ provide: BillingFR, useValue: billing }],
+      exports: [BillingFR],
     };
   }
 }
 
-export const createNestApp = (billing: StripeFrance) =>
+export const createNestApp = (billing: BillingFR) =>
   // `rawBody` keeps the exact bytes that Stripe signed.
   NestFactory.create(BillingModule.register(billing), { rawBody: true, logger: false });

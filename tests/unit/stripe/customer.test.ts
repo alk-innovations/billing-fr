@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { toTaxCustomer } from '../../../src/stripe/index.ts';
-import { resolveTax } from '../../../src/tax/index.ts';
+import { resolveVat } from '../../../src/tax/index.ts';
 
 const seller = { country: 'FR', vatStatus: 'taxable' } as const;
 const sale = { seller, serviceType: 'saas', transactionDate: '2026-12-29' } as const;
@@ -24,7 +24,7 @@ describe('toTaxCustomer', () => {
       vatStatus: 'non_taxable',
       address: { country: 'FR', postalCode: '97110' },
     });
-    expect(resolveTax({ ...sale, customer: result })).toMatchObject({ rate: 8.5 });
+    expect(resolveVat({ ...sale, customer: result })).toMatchObject({ rate: 8.5 });
   });
 
   it('refuses to guess when the tax IDs are not loaded', () => {
@@ -102,7 +102,7 @@ describe('toTaxCustomer', () => {
 
   it('leaves a customer without address to the tax engine', () => {
     const result = toTaxCustomer({ id: 'cus_1', address: null, tax_ids: { data: [] } });
-    expect(resolveTax({ ...sale, customer: result })).toMatchObject({
+    expect(resolveVat({ ...sale, customer: result })).toMatchObject({
       status: 'missing_information',
       reasonCode: 'ADDRESS_INCOMPLETE',
     });

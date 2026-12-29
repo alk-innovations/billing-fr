@@ -1,9 +1,9 @@
 ---
 layout: page
 sidebar: false
-title: TVA française et facturation électronique pour Stripe Billing
-titleTemplate: stripe-france
-description: Bibliothèque TypeScript qui décide la TVA en France, à Monaco, outre-mer et en Europe, puis transforme les factures Stripe en factures électroniques exigées par la France.
+title: TVA française, facturation électronique et e-reporting
+titleTemplate: Billing FR
+description: Boîte à outils TypeScript open source qui décide la TVA en France, à Monaco, outre-mer et en Europe, puis transforme les factures Stripe en factures électroniques exigées par la France.
 ---
 
 <div class="landing vp-doc"><div>
@@ -21,15 +21,14 @@ particuliers qui paient la TVA de leur propre pays.
 Réponses de la bibliothèque pour un abonnement vendu le 1er septembre 2027 par une petite entreprise.
 [Voir tous les cas](./guide/supported-scenarios.md).
 
-## Stripe continue de faire son travail
+## Seule, ou avec Stripe
 
-Les abonnements, les paiements, les factures et les avoirs restent dans Stripe. Vous appelez la
-bibliothèque là où Stripe s’arrête. D’abord, pour décider la TVA :
+Le calcul de la TVA ne demande ni compte, ni client Stripe :
 
 ```ts
-import { resolveTax } from '@alk-innovations/stripe-france/tax';
+import { resolveVat } from '@alk-innovations/billing-fr/tax';
 
-export const decision = resolveTax({
+export const decision = resolveVat({
   seller: { country: 'FR', vatStatus: 'taxable' },
   customer: { type: 'company', address: { country: 'FR', postalCode: '97110' } },
   serviceType: 'saas',
@@ -38,14 +37,16 @@ export const decision = resolveTax({
 // status: 'determined', rate: 8.5, ruleId: 'overseas-business', legalReferences: […]
 ```
 
-Ensuite, pour corriger un abonnement, après avoir vu ce qui changerait :
+Avec Stripe Billing, les abonnements, les paiements, les factures et les avoirs restent dans Stripe. La même
+décision corrige un abonnement, après que vous avez vu ce qui changerait :
 
 ```ts
 const plan = await billing.subscriptions.plan('sub_123', decision);
 if (plan.status === 'change') await billing.subscriptions.apply(plan);
 ```
 
-Enfin, pour envoyer la facture électronique, une seule fois, même si la connexion est coupée :
+Et elle transforme une facture Stripe en facture électronique, envoyée une seule fois par SUPER PDP, même si
+la connexion est coupée :
 
 ```ts
 const prepared = await billing.invoices.prepare('in_123', { decision });

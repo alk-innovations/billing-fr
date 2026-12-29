@@ -1,5 +1,5 @@
 import type { SellerTaxProfile, TaxDecision, TaxInput } from './decision.ts';
-import { resolveTax } from './resolve.ts';
+import { resolveVat } from './resolve.ts';
 import type { VatNumberValidator } from './validation/vat-number-validator.ts';
 
 /** Options of {@link TaxResolver}. */
@@ -26,11 +26,11 @@ export class TaxResolver {
   }
 
   /**
-   * Same as `resolveTax`. The validator is only called when the decision depends on it: a customer
+   * Same as `resolveVat`. The validator is only called when the decision depends on it: a customer
    * in France, overseas or outside the EU never causes a network request.
    */
   async resolve(input: TaxResolverInput): Promise<TaxDecision> {
-    const decision = resolveTax({ ...input, seller: this.#seller });
+    const decision = resolveVat({ ...input, seller: this.#seller });
     const { vatNumber } = input.customer;
     if (
       !this.#validator ||
@@ -40,7 +40,7 @@ export class TaxResolver {
     ) {
       return decision;
     }
-    return resolveTax({
+    return resolveVat({
       ...input,
       seller: this.#seller,
       customer: {

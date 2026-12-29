@@ -150,7 +150,7 @@ const VAT_NOT_APPLICABLE_OVERSEAS: RuleMention = {
  * The VAT rules, for a seller established in metropolitan France.
  *
  * To change one, end it with `effectiveTo` and add another with the next day as `effectiveFrom`.
- * See https://alk-innovations.github.io/stripe-france/project/tax-rules.
+ * See https://alk-innovations.github.io/billing-fr/project/tax-rules.
  */
 export const TAX_RULES: readonly TaxRule[] = [
   {

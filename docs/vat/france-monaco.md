@@ -11,7 +11,7 @@ description: The same rate for metropolitan France, Corsica and Monaco, charged 
 Paris from Pointe-à-Pitre. Corsica has a code of its own, and the same rate for services:
 
 ```ts run
-import { resolveTerritory } from '@alk-innovations/stripe-france/tax';
+import { resolveTerritory } from '@alk-innovations/billing-fr/tax';
 
 console.log(resolveTerritory({ country: 'FR' }));
 // { status: 'incomplete', missing: 'postalCode' }

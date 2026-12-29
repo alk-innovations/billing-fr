@@ -11,7 +11,7 @@ description: Le même taux en France métropolitaine, en Corse et à Monaco, fac
 distingue pas Paris de Pointe-à-Pitre. La Corse a son propre code, et le même taux pour les services :
 
 ```ts run
-import { resolveTerritory } from '@alk-innovations/stripe-france/tax';
+import { resolveTerritory } from '@alk-innovations/billing-fr/tax';
 
 console.log(resolveTerritory({ country: 'FR' }));
 // { status: 'incomplete', missing: 'postalCode' }

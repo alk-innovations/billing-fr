@@ -1,5 +1,5 @@
 import type { CalendarDate } from '../core/dates.ts';
-import { StripeFranceError } from '../core/errors.ts';
+import { BillingFRError } from '../core/errors.ts';
 import { type MinorUnits, sumAmounts } from '../core/money.ts';
 import type { ReportedPayment } from '../invoicing/payments.ts';
 import type { ReportedTransaction, ReportedVat } from './records.ts';
@@ -47,7 +47,7 @@ function unique<Item extends { readonly id: string; readonly livemode: boolean }
   for (const record of records) {
     const known = byId.get(record.id);
     if (known && JSON.stringify(known) !== JSON.stringify(record)) {
-      throw new StripeFranceError(
+      throw new BillingFRError(
         'INVALID_ARGUMENT',
         'Two records have the same identifier and a different content.',
         { details: { id: record.id }, remediation: 'Keep the right one.' },
@@ -57,7 +57,7 @@ function unique<Item extends { readonly id: string; readonly livemode: boolean }
   }
   const all = [...byId.values()];
   if (new Set(all.map(({ livemode }) => livemode)).size > 1) {
-    throw new StripeFranceError(
+    throw new BillingFRError(
       'INVALID_ARGUMENT',
       'Records of the live mode and of a test mode cannot be added up.',
     );

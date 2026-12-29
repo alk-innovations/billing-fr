@@ -1,4 +1,4 @@
-import { StripeFranceError } from './core/errors.ts';
+import { BillingFRError } from './core/errors.ts';
 import { mapStripeDocument } from './invoicing/from-stripe.ts';
 import type {
   ElectronicAddress,
@@ -23,14 +23,21 @@ import type { ReportingProvider } from './reporting/provider.ts';
 import { toReportedTransaction } from './reporting/records.ts';
 import { type DeterminedRoute, type ReportingRoute, routeSale } from './reporting/route.ts';
 import type { CompanySize } from './reporting/rules.ts';
-import { SubscriptionTax, type SubscriptionTaxClient } from './stripe/subscription-tax.ts';
 import {
-  StripeTaxRates,
-  type StripeTaxRatesClient,
-  type StripeTaxRatesOptions,
-} from './stripe/tax-rates.ts';
+  StripeAdapter,
+  type StripeAdapterClient,
+  type StripeAdapterOptions,
+} from './stripe/adapter.ts';
+import type { CustomerTaxFacts } from './stripe/customer.ts';
+import type { SubscriptionTax } from './stripe/subscription-tax.ts';
+import type { StripeTaxRates } from './stripe/tax-rates.ts';
 import type { StripeSubscriptionLike } from './stripe/types.ts';
-import type { DeterminedTaxDecision, SellerTaxProfile, TaxDecision } from './tax/decision.ts';
+import type {
+  DeterminedTaxDecision,
+  SellerTaxProfile,
+  TaxCustomer,
+  TaxDecision,
+} from './tax/decision.ts';
 import { TaxResolver, type TaxResolverInput } from './tax/resolver.ts';
 import type { VatNumberValidator } from './tax/validation/vat-number-validator.ts';
 import type { WebhookInbox } from './webhooks/inbox.ts';
@@ -43,11 +50,10 @@ import {
 } from './webhooks/process.ts';
 import type { VerifyStripeWebhookOptions, WebhookVerifier } from './webhooks/verify.ts';
 
-/** The part of the Stripe client used by {@link StripeFrance}. Pass your `Stripe` instance. */
-export type StripeFranceClient<
+/** The part of the Stripe client used by {@link BillingFR}. Pass your `Stripe` instance. */
+export type BillingFRStripeClient<
   Subscription extends StripeSubscriptionLike = StripeSubscriptionLike,
-> = SubscriptionTaxClient<Subscription> &
-  StripeTaxRatesClient &
+> = StripeAdapterClient<Subscription> &
   StripeCreditNoteClient &
   StripePaymentsClient &
   WebhookVerifier;
@@ -72,17 +78,13 @@ export type TaxSystem =
     }
   | { readonly managedBy: 'external'; readonly decider: TaxDecider };
 
-/** Options of {@link StripeFrance}. */
-export interface StripeFranceOptions<
+/** Options of {@link BillingFR}. */
+export interface BillingFROptions<
   Subscription extends StripeSubscriptionLike = StripeSubscriptionLike,
-> {
-  readonly stripe: StripeFranceClient<Subscription>;
-  /** Connected account to work on. Defaults to the account of the API key. */
-  readonly stripeAccount?: string;
+> extends StripeAdapterOptions<Subscription> {
+  readonly stripe: BillingFRStripeClient<Subscription>;
   readonly seller: SellerTaxProfile;
   readonly tax: TaxSystem;
-  /** Label of the tax rates on invoices. See {@link StripeTaxRatesOptions}. */
-  readonly taxRateName?: StripeTaxRatesOptions['displayName'];
   /** Needed by `invoices`. */
   readonly invoicing?: {
     /** What your invoices say about you. */
@@ -141,24 +143,24 @@ export type PreparedInvoice =
     };
 
 const notConfigured = (section: string) =>
-  new StripeFranceError(
+  new BillingFRError(
     'INVALID_CONFIGURATION',
-    `StripeFrance was created without the "${section}" option.`,
+    `BillingFR was created without the "${section}" option.`,
     { remediation: `Pass "${section}" to the constructor.`, details: { option: section } },
   );
 
-/** Prepares and submits invoices. See {@link StripeFrance.invoices}. */
-export class StripeFranceInvoices {
+/** Prepares and submits invoices. See {@link BillingFR.invoices}. */
+export class BillingFRInvoices {
   readonly #stripe: StripeCreditNoteClient & StripePaymentsClient;
   readonly #account: LoadStripeDocumentOptions;
-  readonly #options: NonNullable<StripeFranceOptions['invoicing']>;
+  readonly #options: NonNullable<BillingFROptions['invoicing']>;
   readonly #submitter: InvoiceSubmitter;
 
   /** @internal */
   constructor(
     stripe: StripeCreditNoteClient & StripePaymentsClient,
     account: LoadStripeDocumentOptions,
-    options: NonNullable<StripeFranceOptions['invoicing']>,
+    options: NonNullable<BillingFROptions['invoicing']>,
   ) {
     this.#stripe = stripe;
     this.#account = account;
@@ -272,7 +274,7 @@ export class StripeFranceInvoices {
       return { status: 'reported' };
     }
     if (!providerReference) {
-      throw new StripeFranceError(
+      throw new BillingFRError(
         'INVALID_ARGUMENT',
         'The payment of an electronic invoice needs the reference of that invoice.',
         { remediation: 'Submit the invoice first, and pass the reference it returns.' },
@@ -286,7 +288,7 @@ export class StripeFranceInvoices {
     if (provider.reportTransactions && provider.reportPayments) {
       return provider as ElectronicInvoicingProvider & ReportingProvider;
     }
-    throw new StripeFranceError(
+    throw new BillingFRError(
       'PROVIDER_CAPABILITY_UNSUPPORTED',
       'This platform cannot report sales that have no electronic invoice.',
       { details: { provider: provider.name } },
@@ -294,13 +296,13 @@ export class StripeFranceInvoices {
   }
 }
 
-/** Receives and processes webhooks. See {@link StripeFrance.webhooks}. */
-export class StripeFranceWebhooks {
+/** Receives and processes webhooks. See {@link BillingFR.webhooks}. */
+export class BillingFRWebhooks {
   readonly #stripe: WebhookVerifier;
-  readonly #options: NonNullable<StripeFranceOptions['webhooks']>;
+  readonly #options: NonNullable<BillingFROptions['webhooks']>;
 
   /** @internal */
-  constructor(stripe: WebhookVerifier, options: NonNullable<StripeFranceOptions['webhooks']>) {
+  constructor(stripe: WebhookVerifier, options: NonNullable<BillingFROptions['webhooks']>) {
     this.#stripe = stripe;
     this.#options = options;
   }
@@ -326,7 +328,7 @@ export class StripeFranceWebhooks {
  *
  * @example
  * ```ts
- * const billing = new StripeFrance({
+ * const billing = new BillingFR({
  *   stripe,
  *   seller: { country: 'FR', vatStatus: 'taxable' },
  *   tax: { managedBy: 'library' },
@@ -338,17 +340,16 @@ export class StripeFranceWebhooks {
  * });
  * ```
  */
-export class StripeFrance<Subscription extends StripeSubscriptionLike = StripeSubscriptionLike> {
+export class BillingFR<Subscription extends StripeSubscriptionLike = StripeSubscriptionLike> {
   /** Decides the VAT of a sale. Writes nothing. */
   readonly tax: TaxDecider;
   readonly #managedBy: TaxSystem['managedBy'];
-  readonly #taxRates: StripeTaxRates;
-  readonly #subscriptions: SubscriptionTax<Subscription>;
-  readonly #invoices: StripeFranceInvoices | undefined;
-  readonly #webhooks: StripeFranceWebhooks | undefined;
+  readonly #adapter: StripeAdapter<Subscription>;
+  readonly #invoices: BillingFRInvoices | undefined;
+  readonly #webhooks: BillingFRWebhooks | undefined;
 
-  constructor(options: StripeFranceOptions<Subscription>) {
-    const { stripe, stripeAccount, tax, taxRateName, invoicing, webhooks } = options;
+  constructor(options: BillingFROptions<Subscription>) {
+    const { stripe, stripeAccount, tax, invoicing, webhooks } = options;
     const account = stripeAccount ? { stripeAccount } : {};
     this.#managedBy = tax.managedBy;
     this.tax =
@@ -358,47 +359,43 @@ export class StripeFrance<Subscription extends StripeSubscriptionLike = StripeSu
             seller: options.seller,
             ...(tax.vatNumberValidator && { vatNumberValidator: tax.vatNumberValidator }),
           });
-    this.#taxRates = new StripeTaxRates({
-      stripe,
-      ...account,
-      ...(taxRateName && { displayName: taxRateName }),
-    });
-    this.#subscriptions = new SubscriptionTax<Subscription>({
-      stripe,
-      taxRates: this.#taxRates,
-      ...account,
-    });
-    this.#invoices = invoicing && new StripeFranceInvoices(stripe, account, invoicing);
-    this.#webhooks = webhooks && new StripeFranceWebhooks(stripe, webhooks);
+    this.#adapter = new StripeAdapter<Subscription>(options);
+    this.#invoices = invoicing && new BillingFRInvoices(stripe, account, invoicing);
+    this.#webhooks = webhooks && new BillingFRWebhooks(stripe, webhooks);
+  }
+
+  /** Reads a Stripe customer the way `tax.resolve` expects it. See {@link StripeAdapter.customer}. */
+  customer(customerId: string, facts?: CustomerTaxFacts): Promise<TaxCustomer> {
+    return this.#adapter.customer(customerId, facts);
   }
 
   /** Finds and creates tax rates. Throws when Stripe Tax is in charge. */
   get taxRates(): StripeTaxRates {
     this.#assertCanWriteTax();
-    return this.#taxRates;
+    return this.#adapter.taxRates;
   }
 
   /** Reviews and changes the VAT of subscriptions. Throws when Stripe Tax is in charge. */
   get subscriptions(): SubscriptionTax<Subscription> {
     this.#assertCanWriteTax();
-    return this.#subscriptions;
+    return this.#adapter.subscriptions;
   }
 
   /** Electronic invoices and e-reporting. Needs the `invoicing` option. */
-  get invoices(): StripeFranceInvoices {
+  get invoices(): BillingFRInvoices {
     if (!this.#invoices) throw notConfigured('invoicing');
     return this.#invoices;
   }
 
   /** Stripe webhooks. Needs the `webhooks` option. */
-  get webhooks(): StripeFranceWebhooks {
+  get webhooks(): BillingFRWebhooks {
     if (!this.#webhooks) throw notConfigured('webhooks');
     return this.#webhooks;
   }
 
   #assertCanWriteTax(): void {
     if (this.#managedBy !== 'stripe_tax') return;
-    throw new StripeFranceError(
+    throw new BillingFRError(
       'INCOMPATIBLE_TAX_CONFIGURATION',
       'Stripe Tax is in charge of the VAT: the library does not write tax rates.',
       { remediation: "Pass tax: { managedBy: 'library' } to move away from Stripe Tax." },

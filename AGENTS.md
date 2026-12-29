@@ -3,9 +3,9 @@
 For agents that change this repository. To integrate the library in an application, read
 [`docs/ai-integration/index.md`](docs/ai-integration/index.md) instead.
 
-stripe-france adds French VAT and electronic invoicing to Stripe Billing. One npm package, several
-entry points, no runtime dependency. A wrong answer costs users money and tax penalties: being right
-comes before being complete.
+Billing FR adds French VAT, electronic invoicing and e-reporting to existing billing, first of all Stripe
+Billing. One npm package, several entry points, no runtime dependency. A wrong answer costs users money and
+tax penalties: being right comes before being complete.
 
 Priorities: first the VAT engine and its Stripe adapters, then electronic invoicing with SUPER PDP. Out of
 scope: managing subscriptions or payments in place of Stripe, other platforms, connectors to other billing
@@ -22,10 +22,10 @@ or banking services, a hosted service, a second package.
 | `src/reporting` | Routing, periods, totals. Pure |
 | `src/webhooks`, `src/postgres` | Webhook inbox, durable stores |
 | `src/providers/superpdp` | Adapter of one platform |
-| `src/stripe-france.ts` | `StripeFrance`, which connects the parts |
+| `src/billing-fr.ts` | `BillingFR`, which connects the parts |
 | `examples` | Tested, and included in the documentation |
 | `docs` | Site, in English and in `docs/fr` |
-| `skills/stripe-france` | Skill for the agents of our users, shipped in the package |
+| `skills/billing-fr` | Skill for the agents of our users, shipped in the package |
 | `decisions` | Why things are the way they are. Read the one that covers what you change |
 
 ## Commands
@@ -52,7 +52,7 @@ STRIPE_MOCK_URL=… pnpm test:stripe-mock  # local stripe-mock
 - Nothing reads the environment, logs, or does work when imported.
 - Amounts are integers in the smallest unit of the currency. Use `src/core/money.ts`, never floats.
 - An unknown is a value (`missing_information`, `manual_review`, `unsupported`), not a default rate.
-- Errors are `StripeFranceError` with a stable code and a remediation. No customer data, no secret and
+- Errors are `BillingFRError` with a stable code and a remediation. No customer data, no secret and
   no payload in a message. A new code also goes in `docs/scripts/content.ts`.
 - Stripe types are structural (`StripeInvoiceLike`), so that several SDK versions work.
 - Sending twice is worse than not sending: never retry a submission whose outcome is unknown.

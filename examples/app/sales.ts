@@ -1,5 +1,5 @@
-import type { PreparedInvoice } from '@alk-innovations/stripe-france';
-import type { DeterminedTaxDecision } from '@alk-innovations/stripe-france/tax';
+import type { PreparedInvoice } from '@alk-innovations/billing-fr';
+import type { DeterminedTaxDecision } from '@alk-innovations/billing-fr/tax';
 import type { Pool } from 'pg';
 
 /**

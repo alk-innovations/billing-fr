@@ -1,16 +1,16 @@
 ---
-name: stripe-france
-description: Integrate @alk-innovations/stripe-france into an application that bills with Stripe. Use when a French SaaS seller needs the right VAT for customers in France, Monaco, Guadeloupe, Martinique, Réunion, French Guiana, Mayotte, New Caledonia, the EU or elsewhere, when replacing or completing Stripe Tax, or when sending Stripe invoices as French electronic invoices (facturation électronique, e-reporting, SUPER PDP).
+name: billing-fr
+description: Integrate @alk-innovations/billing-fr into an application that bills with Stripe. Use when a French SaaS seller needs the right VAT for customers in France, Monaco, Guadeloupe, Martinique, Réunion, French Guiana, Mayotte, New Caledonia, the EU or elsewhere, when replacing or completing Stripe Tax, or when sending Stripe invoices as French electronic invoices (facturation électronique, e-reporting, SUPER PDP).
 license: MIT
 compatibility: Node.js 22 or later, server side only, with the Stripe SDK 18 to 23.
 ---
 
-# Integrate stripe-france
+# Integrate Billing FR
 
 The library decides VAT, writes Stripe tax rates and prepares electronic invoices. A mistake here
 charges people wrongly, so work in this order and stop where a person must answer.
 
-Full documentation: <https://alk-innovations.github.io/stripe-france/llms.txt>. The types in the
+Full documentation: <https://alk-innovations.github.io/billing-fr/llms.txt>. The types in the
 package are the reference: if a name is not exported, it does not exist. Do not invent it.
 
 ## Rules that always apply
@@ -57,14 +57,14 @@ Never guess these answers from the code.
 
 ## 3. Install and configure
 
-Use the package manager of the project: `npm install @alk-innovations/stripe-france`. `stripe` must be
+Use the package manager of the project: `npm install @alk-innovations/billing-fr`. `stripe` must be
 installed too. Create one shared instance, next to the Stripe client:
 
 ```ts
-import { StripeFrance } from '@alk-innovations/stripe-france';
-import { ViesVatNumberValidator } from '@alk-innovations/stripe-france/tax';
+import { BillingFR } from '@alk-innovations/billing-fr';
+import { ViesVatNumberValidator } from '@alk-innovations/billing-fr/tax';
 
-export const billing = new StripeFrance({
+export const billing = new BillingFR({
   stripe,
   seller: { country: 'FR', vatStatus: 'taxable' },
   tax: { managedBy: 'library', vatNumberValidator: new ViesVatNumberValidator() },
@@ -76,17 +76,16 @@ The library never reads the environment: pass secrets from the configuration of 
 
 ## 4. Map the customers
 
-`toTaxCustomer` reads the address and the tax IDs of a Stripe customer. The application adds what
-Stripe does not know: the type, and the VAT status when it is known.
+`billing.customer` reads the address and the tax IDs of a Stripe customer. The application adds what Stripe does
+not know: the type, and the VAT status when it is known. `toTaxCustomer` does the same without a request, for a
+customer already retrieved with `expand: ['tax_ids']`.
 
 ```ts
-import { type CustomerTaxFacts, toTaxCustomer } from '@alk-innovations/stripe-france/stripe';
+import type { CustomerTaxFacts } from '@alk-innovations/billing-fr/stripe';
 
 export async function decideVat(customerId: string, facts: CustomerTaxFacts, date: Date) {
-  const customer = await stripe.customers.retrieve(customerId, { expand: ['tax_ids'] });
-  if (customer.deleted) throw new Error('This customer was deleted.');
   return billing.tax.resolve({
-    customer: toTaxCustomer(customer, facts),
+    customer: await billing.customer(customerId, facts),
     serviceType: 'saas',
     transactionDate: date,
   });
@@ -97,7 +96,7 @@ If the application does not know `facts.type`, add a question to the sign-up or 
 the database, with these values. Do not derive it from the name of the customer.
 
 ```ts
-import type { CustomerType, CustomerVatStatus } from '@alk-innovations/stripe-france/tax';
+import type { CustomerType, CustomerVatStatus } from '@alk-innovations/billing-fr/tax';
 
 export const customerTypes: Record<CustomerType, string> = {
   company: 'Company',
@@ -122,7 +121,7 @@ Store the decision with the invoice. It explains the VAT later, and a credit not
 ## 5. New subscriptions
 
 ```ts
-import { assertOneTaxSystem } from '@alk-innovations/stripe-france/stripe';
+import { assertOneTaxSystem } from '@alk-innovations/billing-fr/stripe';
 
 export async function subscribe(customerId: string, priceId: string) {
   const taxRate = await billing.taxRates.ensure(decision, 'exclusive');

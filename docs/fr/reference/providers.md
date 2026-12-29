@@ -27,7 +27,7 @@ import {
   type ElectronicInvoice,
   type ElectronicInvoicingProvider,
   toCii,
-} from '@alk-innovations/stripe-france/invoicing';
+} from '@alk-innovations/billing-fr/invoicing';
 
 export abstract class MyPlatform implements ElectronicInvoicingProvider {
   readonly name = 'my-platform';
@@ -64,12 +64,12 @@ Trois règles comptent plus que les autres :
    réservée à ce worker. Si elle lève une erreur, n’envoyez rien.
 
 Pour proposer une plateforme à ajouter à la bibliothèque, ouvrez une
-[demande de fournisseur](https://github.com/alk-innovations/stripe-france/issues/new/choose).
+[demande de fournisseur](https://github.com/alk-innovations/billing-fr/issues/new/choose).
 
 ## Utiliser un autre moteur de TVA
 
 ```ts
-import { StripeFrance, type TaxDecider } from '@alk-innovations/stripe-france';
+import { BillingFR, type TaxDecider } from '@alk-innovations/billing-fr';
 
 const decider: TaxDecider = {
   async resolve(input) {
@@ -77,7 +77,7 @@ const decider: TaxDecider = {
   },
 };
 
-export const billing = new StripeFrance({
+export const billing = new BillingFR({
   stripe,
   seller: { country: 'FR', vatStatus: 'taxable' },
   tax: { managedBy: 'external', decider },

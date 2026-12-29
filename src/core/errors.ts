@@ -2,7 +2,7 @@
  * Stable, machine-readable error codes. Codes are part of the public API: a code is never reused
  * with another meaning, and removing one is a breaking change.
  */
-export const STRIPE_FRANCE_ERROR_CODES = [
+export const BILLING_FR_ERROR_CODES = [
   'INVALID_ARGUMENT',
   'INVALID_AMOUNT',
   'INVALID_DATE',
@@ -29,14 +29,14 @@ export const STRIPE_FRANCE_ERROR_CODES = [
   'SUBMISSION_OUTCOME_UNKNOWN',
 ] as const;
 
-/** One of {@link STRIPE_FRANCE_ERROR_CODES}. */
-export type StripeFranceErrorCode = (typeof STRIPE_FRANCE_ERROR_CODES)[number];
+/** One of {@link BILLING_FR_ERROR_CODES}. */
+export type BillingFRErrorCode = (typeof BILLING_FR_ERROR_CODES)[number];
 
 /** Structured, non-sensitive context attached to an error. */
 export type ErrorDetails = Readonly<Record<string, string | number | boolean | null>>;
 
-/** Options accepted by {@link StripeFranceError}. */
-export interface StripeFranceErrorOptions {
+/** Options accepted by {@link BillingFRError}. */
+export interface BillingFRErrorOptions {
   /** What the developer or operator should do next. */
   readonly remediation?: string;
   /** Non-sensitive context. Never put customer data, invoice content or credentials here. */
@@ -53,13 +53,13 @@ export interface StripeFranceErrorOptions {
 /**
  * The only error class thrown by this library.
  *
- * Switch on {@link StripeFranceError.code}, never on the message: messages may change in any
+ * Switch on {@link BillingFRError.code}, never on the message: messages may change in any
  * release. Messages never contain customer data or credentials.
  */
-export class StripeFranceError extends Error {
-  override readonly name = 'StripeFranceError';
+export class BillingFRError extends Error {
+  override readonly name = 'BillingFRError';
   /** Stable machine-readable code. */
-  readonly code: StripeFranceErrorCode;
+  readonly code: BillingFRErrorCode;
   /** What to do next, when the library knows. */
   readonly remediation: string | undefined;
   /** Non-sensitive structured context. */
@@ -67,11 +67,7 @@ export class StripeFranceError extends Error {
   /** Whether repeating the same call is safe and may succeed. */
   readonly retryable: boolean;
 
-  constructor(
-    code: StripeFranceErrorCode,
-    message: string,
-    options: StripeFranceErrorOptions = {},
-  ) {
+  constructor(code: BillingFRErrorCode, message: string, options: BillingFRErrorOptions = {}) {
     super(message, options.cause === undefined ? undefined : { cause: options.cause });
     this.code = code;
     this.remediation = options.remediation;
@@ -81,14 +77,14 @@ export class StripeFranceError extends Error {
 }
 
 /**
- * Type guard for {@link StripeFranceError}. Works across the ESM and CommonJS builds, where
+ * Type guard for {@link BillingFRError}. Works across the ESM and CommonJS builds, where
  * `instanceof` would fail if both were loaded in one process.
  */
-export function isStripeFranceError(error: unknown): error is StripeFranceError {
+export function isBillingFRError(error: unknown): error is BillingFRError {
   return (
     error instanceof Error &&
-    error.name === 'StripeFranceError' &&
+    error.name === 'BillingFRError' &&
     'code' in error &&
-    (STRIPE_FRANCE_ERROR_CODES as readonly unknown[]).includes(error.code)
+    (BILLING_FR_ERROR_CODES as readonly unknown[]).includes(error.code)
   );
 }

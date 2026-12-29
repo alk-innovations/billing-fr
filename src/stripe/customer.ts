@@ -1,4 +1,4 @@
-import { StripeFranceError } from '../core/errors.ts';
+import { BillingFRError } from '../core/errors.ts';
 import type { TaxCustomer } from '../tax/decision.ts';
 import { parseVatNumber } from '../tax/validation/identifiers.ts';
 import type { VatNumberValidation } from '../tax/validation/vat-number-validator.ts';
@@ -31,7 +31,7 @@ function stripeValidation(taxId: StripeTaxIdLike): VatNumberValidation {
 }
 
 /**
- * Turns a Stripe customer into the customer `resolveTax` expects.
+ * Turns a Stripe customer into the customer `resolveVat` expects.
  *
  * Stripe knows the billing address and the tax IDs. It does not know the legal form of the customer
  * nor its VAT status: pass them in `facts`, or the decision may ask for them.
@@ -58,7 +58,7 @@ export function toTaxCustomer(
   };
   if (known.vatNumber !== undefined) return { ...known, address };
   if (!customer.tax_ids) {
-    throw new StripeFranceError(
+    throw new BillingFRError(
       'STRIPE_OBJECT_NOT_EXPANDED',
       'The tax IDs of the customer are not loaded.',
       { remediation: "Retrieve the customer with expand: ['tax_ids']." },

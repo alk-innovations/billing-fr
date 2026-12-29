@@ -9,9 +9,9 @@ A service sold to a customer outside the European Union is not located in France
 charged, to a business or to a consumer.
 
 ```ts run
-import { resolveTax } from '@alk-innovations/stripe-france/tax';
+import { resolveVat } from '@alk-innovations/billing-fr/tax';
 
-const decision = resolveTax({
+const decision = resolveVat({
   seller: { country: 'FR', vatStatus: 'taxable' },
   customer: { type: 'company', address: { country: 'CH' } },
   serviceType: 'saas',

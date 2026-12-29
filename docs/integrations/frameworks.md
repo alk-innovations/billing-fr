@@ -9,7 +9,7 @@ The library does not depend on a framework. Only the webhook endpoint differs, b
 has its own way to give the **raw body**.
 
 These examples are tested in the repository with real signatures. `billing` is your
-[`StripeFrance`](../stripe/configuration.md) instance.
+[`BillingFR`](../stripe/configuration.md) instance.
 
 ::: code-group
 

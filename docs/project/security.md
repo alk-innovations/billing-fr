@@ -8,7 +8,7 @@ description: Where your data goes, what the library never does, and how to repor
 ## Report a vulnerability
 
 Do not open a public issue. Use
-[private vulnerability reporting](https://github.com/alk-innovations/stripe-france/security/advisories/new)
+[private vulnerability reporting](https://github.com/alk-innovations/billing-fr/security/advisories/new)
 on GitHub.
 
 ## What the library does

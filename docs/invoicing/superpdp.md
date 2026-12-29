@@ -21,7 +21,7 @@ invoices, with its public validator. Try your own cases before production.
 3. Pass them to the provider.
 
 ```ts
-import { SuperPdpProvider } from '@alk-innovations/stripe-france/superpdp';
+import { SuperPdpProvider } from '@alk-innovations/billing-fr/superpdp';
 
 export const superPdp = new SuperPdpProvider({
   clientId: process.env.SUPERPDP_CLIENT_ID ?? '',
@@ -48,7 +48,7 @@ The API only answers from the European Union: choose the region of your servers 
 4. Read its events until `deposited`.
 5. Do the same with a credit note, a business abroad, a consumer and a payment.
 
-Please [tell us](https://github.com/alk-innovations/stripe-france/issues) what you find, without any
+Please [tell us](https://github.com/alk-innovations/billing-fr/issues) what you find, without any
 real data.
 
 ## What is covered

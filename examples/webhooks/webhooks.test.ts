@@ -1,6 +1,6 @@
 import type { AddressInfo } from 'node:net';
-import { StripeFrance } from '@alk-innovations/stripe-france';
-import { InMemoryWebhookInbox, type WebhookInbox } from '@alk-innovations/stripe-france/webhooks';
+import { BillingFR } from '@alk-innovations/billing-fr';
+import { InMemoryWebhookInbox, type WebhookInbox } from '@alk-innovations/billing-fr/webhooks';
 import Stripe from 'stripe';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { stripeEvent } from '../../tests/support/stripe-events.ts';
@@ -13,7 +13,7 @@ import { createWebhookServer } from './node.ts';
 const secret = 'whsec_example';
 const stripe = new Stripe('sk_test_example');
 let inbox: WebhookInbox;
-let billing: StripeFrance;
+let billing: BillingFR;
 let close: () => unknown = () => undefined;
 
 beforeEach(() => {
@@ -26,7 +26,7 @@ beforeEach(() => {
     fail: (claimed, failure) => inbox.fail(claimed, failure),
     replay: (key) => inbox.replay(key),
   };
-  billing = new StripeFrance({
+  billing = new BillingFR({
     stripe,
     seller: { country: 'FR', vatStatus: 'taxable' },
     tax: { managedBy: 'library' },

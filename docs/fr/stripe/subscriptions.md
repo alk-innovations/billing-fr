@@ -63,7 +63,7 @@ jamais sur un prix : un taux ajouté à un prix TTC facturerait la TVA deux foi
 un changement de règles.
 
 ```ts
-import { toTaxCustomer } from '@alk-innovations/stripe-france/stripe';
+import { toTaxCustomer } from '@alk-innovations/billing-fr/stripe';
 
 export async function review() {
   const plans = billing.subscriptions.planAll(async ({ customer }) => {

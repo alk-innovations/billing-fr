@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { type ReportingRoute, routeSale } from '@alk-innovations/stripe-france/reporting';
-import { resolveTax } from '@alk-innovations/stripe-france/tax';
+import { type ReportingRoute, routeSale } from '@alk-innovations/billing-fr/reporting';
+import { resolveVat } from '@alk-innovations/billing-fr/tax';
 import { useData } from 'vitepress';
 import { computed, ref } from 'vue';
 
@@ -46,7 +46,7 @@ const TODAY = '2026-12-29';
 const decision = computed(() => {
   const { country, postalCode } = PLACES[place.value];
   const vatNumber = asksVatNumber.value && hasVatNumber.value ? 'BE0123456749' : undefined;
-  return resolveTax({
+  return resolveVat({
     seller: { country: 'FR', vatStatus: 'taxable', euConsumerSales: { taxedIn: 'france' } },
     customer: {
       type: kind.value,

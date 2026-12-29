@@ -137,7 +137,7 @@ const localized = (items: DefaultTheme.SidebarItem[], locale: Locale): DefaultTh
 
 export function navOf(locale: Locale, version: string): DefaultTheme.NavItem[] {
   const prefix = prefixOf(locale);
-  const repository = 'https://github.com/alk-innovations/stripe-france';
+  const repository = 'https://github.com/alk-innovations/billing-fr';
   const text = (en: string, fr: string) => (locale === 'fr' ? fr : en);
   return [
     {

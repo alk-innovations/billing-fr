@@ -32,8 +32,8 @@ SUPER PDP. La bibliothèque lui remet donc chaque vente avec un identifiant stab
 fois ne compte qu’une fois.
 
 ```ts
-import type { ElectronicInvoice } from '@alk-innovations/stripe-france/invoicing';
-import { toReportedTransaction } from '@alk-innovations/stripe-france/reporting';
+import type { ElectronicInvoice } from '@alk-innovations/billing-fr/invoicing';
+import { toReportedTransaction } from '@alk-innovations/billing-fr/reporting';
 
 export async function report(invoice: ElectronicInvoice) {
   const transaction = toReportedTransaction(invoice, 'TPS1');
@@ -44,7 +44,7 @@ export async function report(invoice: ElectronicInvoice) {
 Pour une plateforme qui attend des totaux, ou pour comparer avec votre comptabilité :
 
 ```ts
-import { totalTransactionsByDay } from '@alk-innovations/stripe-france/reporting';
+import { totalTransactionsByDay } from '@alk-innovations/billing-fr/reporting';
 
 export async function totals(from: string, to: string) {
   return totalTransactionsByDay(await transactions.between(from, to));
@@ -63,7 +63,7 @@ Une vente déclarée par erreur s’annule par son inverse. Déclarez ensuite la
 besoin de son propre identifiant.
 
 ```ts
-import { type ReportedTransaction, reverseRecord } from '@alk-innovations/stripe-france/reporting';
+import { type ReportedTransaction, reverseRecord } from '@alk-innovations/billing-fr/reporting';
 
 export async function replace(wrong: ReportedTransaction, right: ReportedTransaction) {
   await provider.reportTransactions([

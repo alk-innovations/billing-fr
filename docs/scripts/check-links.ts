@@ -4,7 +4,7 @@ import { join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const output = fileURLToPath(new URL('../.vitepress/dist', import.meta.url));
-const base = '/stripe-france/';
+const base = '/billing-fr/';
 const site = 'https://alk-innovations.github.io';
 
 const pages = globSync('**/*.html', { cwd: output });

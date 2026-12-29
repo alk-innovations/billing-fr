@@ -1,5 +1,5 @@
 {
-  "name": "stripe-france-docs",
+  "name": "billing-fr-docs",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,7 +9,7 @@
     "preview": "vitepress preview"
   },
   "devDependencies": {
-    "@alk-innovations/stripe-france": "workspace:*",
+    "@alk-innovations/billing-fr": "workspace:*",
     "@fontsource/ibm-plex-mono": "^5.2.7",
     "@fontsource/ibm-plex-sans": "^5.2.8",
     "typedoc": "0.28.20",

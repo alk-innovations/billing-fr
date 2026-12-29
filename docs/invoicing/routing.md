@@ -5,14 +5,14 @@ description: Know whether a sale needs an electronic invoice, a report, or a per
 
 # Routing
 
-`routeSale` says what the reform requires for a sale. It is pure, like `resolveTax`, and starts from
+`routeSale` says what the reform requires for a sale. It is pure, like `resolveVat`, and starts from
 the tax decision.
 
 ```ts run
-import { routeSale } from '@alk-innovations/stripe-france/reporting';
-import { resolveTax } from '@alk-innovations/stripe-france/tax';
+import { routeSale } from '@alk-innovations/billing-fr/reporting';
+import { resolveVat } from '@alk-innovations/billing-fr/tax';
 
-const decision = resolveTax({
+const decision = resolveVat({
   seller: { country: 'FR', vatStatus: 'taxable' },
   customer: { type: 'company', address: { country: 'FR', postalCode: '69001' } },
   serviceType: 'saas',

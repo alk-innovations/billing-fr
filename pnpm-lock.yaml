@@ -244,7 +244,7 @@ importers:
 
   docs:
     devDependencies:
-      '@alk-innovations/stripe-france':
+      '@alk-innovations/billing-fr':
         specifier: workspace:*
         version: link:..
       '@fontsource/ibm-plex-mono':
@@ -274,7 +274,7 @@ importers:
 
   examples:
     dependencies:
-      '@alk-innovations/stripe-france':
+      '@alk-innovations/billing-fr':
         specifier: workspace:*
         version: link:..
       '@nestjs/common':

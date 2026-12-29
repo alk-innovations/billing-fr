@@ -1,4 +1,4 @@
-import { StripeFranceError } from '../core/errors.ts';
+import { BillingFRError } from '../core/errors.ts';
 import type { StripeEventLike } from './event-reference.ts';
 
 /** The part of the Stripe client used to verify signatures. Pass your `Stripe` instance. */
@@ -53,7 +53,7 @@ export function verifyStripeWebhook<Event extends StripeEventLike>(
   const { payload } = options;
   const signature = [options.signature ?? []].flat().join(',');
   if (typeof payload !== 'string' && !(payload instanceof Uint8Array)) {
-    throw new StripeFranceError(
+    throw new BillingFRError(
       'WEBHOOK_SIGNATURE_INVALID',
       'The webhook payload must be the raw request body.',
       {
@@ -63,21 +63,21 @@ export function verifyStripeWebhook<Event extends StripeEventLike>(
     );
   }
   if (!signature) {
-    throw new StripeFranceError(
+    throw new BillingFRError(
       'WEBHOOK_SIGNATURE_INVALID',
       'The stripe-signature header is missing.',
     );
   }
   const secrets = typeof options.secret === 'string' ? [options.secret] : options.secret;
   if (secrets.length === 0 || secrets.some((secret) => !secret)) {
-    throw new StripeFranceError('INVALID_CONFIGURATION', 'A webhook signing secret is required.');
+    throw new BillingFRError('INVALID_CONFIGURATION', 'A webhook signing secret is required.');
   }
   const { toleranceSeconds } = options;
   if (
     toleranceSeconds !== undefined &&
     !(toleranceSeconds > 0 && Number.isFinite(toleranceSeconds))
   )
-    throw new StripeFranceError(
+    throw new BillingFRError(
       'INVALID_CONFIGURATION',
       'toleranceSeconds must be a positive number of seconds.',
     );
@@ -99,7 +99,7 @@ export function verifyStripeWebhook<Event extends StripeEventLike>(
   }
   if (!event) {
     // Stripe's error embeds the payload and the header, so it is reduced to its type.
-    throw new StripeFranceError(
+    throw new BillingFRError(
       'WEBHOOK_SIGNATURE_INVALID',
       'The webhook signature could not be verified.',
       {
@@ -111,7 +111,7 @@ export function verifyStripeWebhook<Event extends StripeEventLike>(
   }
 
   if (options.expectedMode && event.livemode !== (options.expectedMode === 'live')) {
-    throw new StripeFranceError(
+    throw new BillingFRError(
       'WEBHOOK_MODE_MISMATCH',
       `Received a ${event.livemode ? 'live' : 'test'} event on a ${options.expectedMode} endpoint.`,
     );
@@ -121,7 +121,7 @@ export function verifyStripeWebhook<Event extends StripeEventLike>(
     event.account &&
     !options.allowedAccounts.includes(event.account)
   ) {
-    throw new StripeFranceError(
+    throw new BillingFRError(
       'WEBHOOK_ACCOUNT_MISMATCH',
       'Received an event from an account that is not allowed.',
     );

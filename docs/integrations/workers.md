@@ -31,7 +31,7 @@ when a customer moves. `resume` sends a sale that someone has settled, with its 
 <<< ../../examples/app/main.ts
 
 The whole application is in
-[`examples/`](https://github.com/alk-innovations/stripe-france/tree/main/examples), and tested with a
+[`examples/`](https://github.com/alk-innovations/billing-fr/tree/main/examples), and tested with a
 real database.
 
 ## Without a long-running process

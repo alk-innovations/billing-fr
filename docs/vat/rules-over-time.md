@@ -9,10 +9,10 @@ Each rule and each rate has a period. The date of the sale selects them, so a sa
 decided with the rules of 2024, whatever the version of the library.
 
 ```ts run
-import { resolveTax } from '@alk-innovations/stripe-france/tax';
+import { resolveVat } from '@alk-innovations/billing-fr/tax';
 
 const sale = (transactionDate: string) =>
-  resolveTax({
+  resolveVat({
     seller: { country: 'FR', vatStatus: 'taxable' },
     customer: { type: 'individual', address: { country: 'GP' } },
     serviceType: 'saas',

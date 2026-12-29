@@ -19,9 +19,9 @@
     "noEmit": true,
     // Examples and documentation import the package by its name.
     "paths": {
-      "@alk-innovations/stripe-france": ["./src/index.ts"],
-      "@alk-innovations/stripe-france/superpdp": ["./src/providers/superpdp/index.ts"],
-      "@alk-innovations/stripe-france/*": ["./src/*/index.ts"]
+      "@alk-innovations/billing-fr": ["./src/index.ts"],
+      "@alk-innovations/billing-fr/superpdp": ["./src/providers/superpdp/index.ts"],
+      "@alk-innovations/billing-fr/*": ["./src/*/index.ts"]
     }
   },
   "include": [

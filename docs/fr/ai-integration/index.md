@@ -1,6 +1,6 @@
 ---
 title: Agents IA
-description: Donner à un agent de code tout ce qu’il faut pour intégrer stripe-france sans rien inventer.
+description: Donner à un agent de code tout ce qu’il faut pour intégrer Billing FR sans rien inventer.
 ---
 
 # Agents IA
@@ -10,35 +10,35 @@ ce qui suit est produit à partir des mêmes pages que ce site.
 
 | Ressource | Usage |
 |---|---|
-| [`/llms.txt`](https://alk-innovations.github.io/stripe-france/llms.txt) | Liste des pages, pour choisir lesquelles lire (en anglais) |
-| [`/llms-full.txt`](https://alk-innovations.github.io/stripe-france/llms-full.txt) | Toutes les pages dans un seul fichier (en anglais) |
-| N’importe quelle page avec `.md` à la fin | La page en Markdown, comme [`/fr/vat/engine.md`](https://alk-innovations.github.io/stripe-france/fr/vat/engine.md) |
+| [`/llms.txt`](https://alk-innovations.github.io/billing-fr/llms.txt) | Liste des pages, pour choisir lesquelles lire (en anglais) |
+| [`/llms-full.txt`](https://alk-innovations.github.io/billing-fr/llms-full.txt) | Toutes les pages dans un seul fichier (en anglais) |
+| N’importe quelle page avec `.md` à la fin | La page en Markdown, comme [`/fr/vat/engine.md`](https://alk-innovations.github.io/billing-fr/fr/vat/engine.md) |
 | Les types du paquet | Chaque export a sa documentation |
 | [Le skill](#install-the-skill) | Une méthode, étape par étape, avec ses contrôles |
 
 ## Installer le skill {#install-the-skill}
 
-Le [skill `stripe-france`](https://github.com/alk-innovations/stripe-france/tree/main/skills/stripe-france) suit
+Le [skill `billing-fr`](https://github.com/alk-innovations/billing-fr/tree/main/skills/billing-fr) suit
 le format ouvert [Agent Skills](https://agentskills.io/). C’est un dossier de fichiers Markdown.
 
 Avec l’outil [`skills`](https://github.com/vercel-labs/skills), pour Claude Code, Codex, Cursor et d’autres :
 
 ```sh
-npx skills add alk-innovations/stripe-france
+npx skills add alk-innovations/billing-fr
 ```
 
 Ou copiez-le depuis le paquet installé. Pour Claude Code :
 
 ```sh
 mkdir -p .claude/skills
-cp -R node_modules/@alk-innovations/stripe-france/skills/stripe-france .claude/skills/
+cp -R node_modules/@alk-innovations/billing-fr/skills/billing-fr .claude/skills/
 ```
 
 Codex et Cursor lisent plutôt `.agents/skills`.
 
 Demandez ensuite, par exemple :
 
-> Utilise le skill stripe-france pour facturer la bonne TVA à nos clients de Guadeloupe et de Monaco.
+> Utilise le skill billing-fr pour facturer la bonne TVA à nos clients de Guadeloupe et de Monaco.
 
 ## Repères pour l’agent
 

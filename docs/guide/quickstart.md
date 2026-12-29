@@ -10,12 +10,12 @@ This page decides the VAT of a customer in Guadeloupe, then charges it on a Stri
 
 ## 1. Decide the VAT
 
-`resolveTax` is a pure function. It needs no account and makes no request.
+`resolveVat` is a pure function. It needs no account and makes no request.
 
 ```ts run
-import { resolveTax } from '@alk-innovations/stripe-france/tax';
+import { resolveVat } from '@alk-innovations/billing-fr/tax';
 
-const decision = resolveTax({
+const decision = resolveVat({
   seller: { country: 'FR', vatStatus: 'taxable' },
   customer: { type: 'company', address: { country: 'FR', postalCode: '97110' } },
   serviceType: 'saas',
@@ -33,9 +33,9 @@ The address says `FR`, and the postal code is in Guadeloupe: the rate is 8.5%, n
 When something is missing, the answer says what. It is never a silent 0%.
 
 ```ts run
-import { resolveTax } from '@alk-innovations/stripe-france/tax';
+import { resolveVat } from '@alk-innovations/billing-fr/tax';
 
-const decision = resolveTax({
+const decision = resolveVat({
   seller: { country: 'FR', vatStatus: 'taxable' },
   customer: { type: 'company', address: { country: 'BE' } },
   serviceType: 'saas',
@@ -50,14 +50,16 @@ if (decision.status === 'missing_information') {
 
 ## 2. Connect Stripe
 
+Install the Stripe SDK with `npm install stripe`. Then configure everything once.
+
 ```ts
 import Stripe from 'stripe';
-import { StripeFrance } from '@alk-innovations/stripe-france';
-import { ViesVatNumberValidator } from '@alk-innovations/stripe-france/tax';
+import { BillingFR } from '@alk-innovations/billing-fr';
+import { ViesVatNumberValidator } from '@alk-innovations/billing-fr/tax';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY ?? '');
 
-export const billing = new StripeFrance({
+export const billing = new BillingFR({
   stripe,
   seller: { country: 'FR', vatStatus: 'taxable' },
   tax: { managedBy: 'library', vatNumberValidator: new ViesVatNumberValidator() },
@@ -67,14 +69,9 @@ export const billing = new StripeFrance({
 ## 3. Create a subscription with the right VAT
 
 ```ts
-import { toTaxCustomer } from '@alk-innovations/stripe-france/stripe';
-
 export async function subscribe(customerId: string, priceId: string) {
-  const customer = await stripe.customers.retrieve(customerId, { expand: ['tax_ids'] });
-  if (customer.deleted) throw new Error('This customer was deleted.');
-
   const decision = await billing.tax.resolve({
-    customer: toTaxCustomer(customer, { type: 'company' }),
+    customer: await billing.customer(customerId, { type: 'company' }),
     serviceType: 'saas',
     transactionDate: new Date(),
   });

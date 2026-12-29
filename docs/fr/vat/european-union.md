@@ -11,9 +11,9 @@ Un professionnel d’un autre État membre qui a un **numéro de TVA valide** do
 Vous n’en facturez pas, et votre facture doit porter la mention *Autoliquidation* et les deux numéros de TVA.
 
 ```ts run
-import { resolveTax } from '@alk-innovations/stripe-france/tax';
+import { resolveVat } from '@alk-innovations/billing-fr/tax';
 
-const decision = resolveTax({
+const decision = resolveVat({
   seller: { country: 'FR', vatStatus: 'taxable' },
   customer: {
     type: 'company',
@@ -59,9 +59,9 @@ Le lieu d’imposition dépend de votre situation. C’est donc à vous de l’i
 | Même situation, avec un numéro de TVA dans chaque pays | `{ taxedIn: 'customer_country', collectedThrough: 'local_registration' }` |
 
 ```ts run
-import { resolveTax } from '@alk-innovations/stripe-france/tax';
+import { resolveVat } from '@alk-innovations/billing-fr/tax';
 
-const decision = resolveTax({
+const decision = resolveVat({
   seller: {
     country: 'FR',
     vatStatus: 'taxable',
@@ -82,7 +82,7 @@ console.log(decision.status === 'determined' && [decision.rate, decision.jurisdi
 déjà taxée à destination, comme toutes les autres ventes du même jour.
 
 ```ts run
-import { exceedsEuConsumerThreshold } from '@alk-innovations/stripe-france/tax';
+import { exceedsEuConsumerThreshold } from '@alk-innovations/billing-fr/tax';
 
 console.log(exceedsEuConsumerThreshold({ previousYear: 420_000, currentYear: 999_000, sale: 1_900 }));
 // true

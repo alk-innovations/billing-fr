@@ -1,4 +1,4 @@
-import { isStripeFranceError, StripeFrance } from '@alk-innovations/stripe-france';
+import { BillingFR, isBillingFRError } from '@alk-innovations/billing-fr';
 import {
   InMemorySubmissionStore,
   type InvoiceSeller,
@@ -6,11 +6,11 @@ import {
   loadStripeInvoice,
   mapStripeDocument,
   toCii,
-} from '@alk-innovations/stripe-france/invoicing';
-import { toTaxCustomer } from '@alk-innovations/stripe-france/stripe';
-import { SuperPdpProvider } from '@alk-innovations/stripe-france/superpdp';
-import type { DeterminedTaxDecision, TaxDecision } from '@alk-innovations/stripe-france/tax';
-import { InMemoryWebhookInbox } from '@alk-innovations/stripe-france/webhooks';
+} from '@alk-innovations/billing-fr/invoicing';
+import { toTaxCustomer } from '@alk-innovations/billing-fr/stripe';
+import { SuperPdpProvider } from '@alk-innovations/billing-fr/superpdp';
+import type { DeterminedTaxDecision, TaxDecision } from '@alk-innovations/billing-fr/tax';
+import { InMemoryWebhookInbox } from '@alk-innovations/billing-fr/webhooks';
 import type Stripe from 'stripe';
 import type { CustomerRecord } from './project/src/customers.ts';
 
@@ -33,7 +33,7 @@ const store = new InMemorySubmissionStore();
 const inbox = new InMemoryWebhookInbox();
 
 function billingFor(stripe: Stripe) {
-  return new StripeFrance({
+  return new BillingFR({
     stripe,
     seller: { country: 'FR', vatStatus: 'taxable' },
     tax: { managedBy: 'library' },
@@ -142,7 +142,7 @@ export async function receive(stripe: Stripe, payload: string, signature: string
     await billingFor(stripe).webhooks.receive({ payload, signature });
     return 200;
   } catch (error) {
-    if (isStripeFranceError(error) && error.code === 'WEBHOOK_SIGNATURE_INVALID') return 400;
+    if (isBillingFRError(error) && error.code === 'WEBHOOK_SIGNATURE_INVALID') return 400;
     throw error;
   }
 }

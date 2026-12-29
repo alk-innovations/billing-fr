@@ -13,7 +13,7 @@ description: Comment les éléments s’articulent, ce qu’ils stockent et quel
 4. La plateforme reçoit chaque document une seule fois. Elle informe le client et l’administration
    fiscale.
 
-- **Les règles sont des fonctions pures.** `resolveTax` et `routeSale` prennent des faits et rendent une
+- **Les règles sont des fonctions pures.** `resolveVat` et `routeSale` prennent des faits et rendent une
   décision. Elles ne font aucune requête et ne lisent pas l’horloge : la date est un paramètre. Les mêmes
   données donnent toujours la même réponse.
 - **Les adaptateurs font peu de choses.** Ils lisent et écrivent les objets Stripe avec le client que vous
@@ -49,4 +49,4 @@ Il n’y a aucune autre requête, et aucune non plus à l’import d’un module
 ## Les décisions de conception
 
 Elles sont consignées dans les
-[comptes rendus de décisions d’architecture](https://github.com/alk-innovations/stripe-france/tree/main/decisions).
+[comptes rendus de décisions d’architecture](https://github.com/alk-innovations/billing-fr/tree/main/decisions).

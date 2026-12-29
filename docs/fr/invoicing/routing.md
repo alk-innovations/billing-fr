@@ -5,14 +5,14 @@ description: Savoir si une vente demande une facture électronique, une déclara
 
 # Aiguillage
 
-`routeSale` dit ce que la réforme exige pour une vente. C’est une fonction pure, comme `resolveTax`, et
+`routeSale` dit ce que la réforme exige pour une vente. C’est une fonction pure, comme `resolveVat`, et
 elle part de la décision de TVA.
 
 ```ts run
-import { routeSale } from '@alk-innovations/stripe-france/reporting';
-import { resolveTax } from '@alk-innovations/stripe-france/tax';
+import { routeSale } from '@alk-innovations/billing-fr/reporting';
+import { resolveVat } from '@alk-innovations/billing-fr/tax';
 
-const decision = resolveTax({
+const decision = resolveVat({
   seller: { country: 'FR', vatStatus: 'taxable' },
   customer: { type: 'company', address: { country: 'FR', postalCode: '69001' } },
   serviceType: 'saas',

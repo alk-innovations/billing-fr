@@ -1,9 +1,9 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { StripeFrance } from '@alk-innovations/stripe-france';
-import type { WebhookHandlers } from '@alk-innovations/stripe-france/webhooks';
+import type { BillingFR } from '@alk-innovations/billing-fr';
+import type { WebhookHandlers } from '@alk-innovations/billing-fr/webhooks';
 
 export interface WorkerOptions {
-  readonly billing: StripeFrance;
+  readonly billing: BillingFR;
   readonly handlers: WebhookHandlers;
   /** Ends the worker once the current batch is done. */
   readonly signal: AbortSignal;

@@ -19,7 +19,7 @@
   "excludeInternal": true,
   "excludePrivate": true,
   "disableSources": false,
-  "sourceLinkTemplate": "https://github.com/alk-innovations/stripe-france/blob/main/{path}#L{line}",
+  "sourceLinkTemplate": "https://github.com/alk-innovations/billing-fr/blob/main/{path}#L{line}",
   "githubPages": false,
   "hideBreadcrumbs": true,
   "hidePageHeader": true,

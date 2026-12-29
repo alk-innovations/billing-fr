@@ -1,29 +1,32 @@
 {
-  "name": "@alk-innovations/stripe-france",
+  "name": "@alk-innovations/billing-fr",
   "version": "0.0.0",
-  "description": "French VAT and electronic invoicing for Stripe Billing.",
+  "description": "Open-source TypeScript toolkit for French VAT, electronic invoicing and e-reporting.",
   "keywords": [
-    "stripe",
-    "stripe-billing",
+    "billing",
+    "france",
+    "french-vat",
     "vat",
     "tva",
-    "france",
-    "saas",
-    "billing",
+    "stripe",
+    "stripe-billing",
+    "stripe-tax",
     "invoicing",
     "e-invoicing",
     "facturation-electronique",
-    "e-reporting",
     "en16931",
-    "superpdp"
+    "e-reporting",
+    "superpdp",
+    "typescript",
+    "saas"
   ],
-  "homepage": "https://alk-innovations.github.io/stripe-france/",
+  "homepage": "https://alk-innovations.github.io/billing-fr/",
   "bugs": {
-    "url": "https://github.com/alk-innovations/stripe-france/issues"
+    "url": "https://github.com/alk-innovations/billing-fr/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/alk-innovations/stripe-france.git"
+    "url": "git+https://github.com/alk-innovations/billing-fr.git"
   },
   "license": "MIT",
   "author": "ALK Innovations",
@@ -146,6 +149,11 @@
   },
   "peerDependencies": {
     "stripe": ">=18.0.0 <24.0.0"
+  },
+  "peerDependenciesMeta": {
+    "stripe": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@arethetypeswrong/core": "^0.18.5",

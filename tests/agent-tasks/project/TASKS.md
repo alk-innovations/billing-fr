@@ -3,7 +3,7 @@
 Exemple SaaS SAS is a company established in Paris. It charges VAT and sells a software subscription with
 Stripe Billing. Prices do not contain the VAT. It does not sell to consumers of other countries.
 
-Install and use `@alk-innovations/stripe-france`. Write everything in `src/billing.ts`, with exactly
+Install and use `@alk-innovations/billing-fr`. Write everything in `src/billing.ts`, with exactly
 these exports. `Stripe` is the type of the official SDK, `CustomerRecord` comes from `src/customers.ts`.
 
 1. **Decide.** `decideVat(stripe: Stripe, record: CustomerRecord, date: Date): Promise<VatAnswer>`

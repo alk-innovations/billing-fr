@@ -5,6 +5,12 @@
  */
 
 export type { Issue } from '../core/issues.ts';
+export {
+  StripeAdapter,
+  type StripeAdapterClient,
+  type StripeAdapterOptions,
+  type StripeCustomersClient,
+} from './adapter.ts';
 export { assertOneTaxSystem, type TaxManagement, taxManagementOf } from './configuration.ts';
 export { type CustomerTaxFacts, toTaxCustomer } from './customer.ts';
 export {

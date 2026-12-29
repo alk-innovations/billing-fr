@@ -13,7 +13,7 @@ const connectionString = process.env['DATABASE_URL'];
 if (!connectionString) throw new Error('Set DATABASE_URL to a disposable PostgreSQL database.');
 
 const pool = new pg.Pool({ connectionString, max: 10 });
-const schema = 'stripe_france_test';
+const schema = 'billing_fr_test';
 const inbox = new PostgresWebhookInbox({ client: pool, schema });
 const submissions = new PostgresSubmissionStore({ client: pool, schema });
 
@@ -25,9 +25,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await pool.query(
-    `TRUNCATE ${schema}.stripe_france_webhook_inbox, ${schema}.stripe_france_submissions`,
-  );
+  await pool.query(`TRUNCATE ${schema}.billing_fr_webhook_inbox, ${schema}.billing_fr_submissions`);
 });
 
 afterAll(async () => {
@@ -40,10 +38,10 @@ const reference = (overrides: Record<string, unknown> = {}) =>
 
 const expireLeases = async () => {
   await pool.query(
-    `UPDATE ${schema}.stripe_france_webhook_inbox SET due_at = now() - interval '1 second'`,
+    `UPDATE ${schema}.billing_fr_webhook_inbox SET due_at = now() - interval '1 second'`,
   );
   await pool.query(
-    `UPDATE ${schema}.stripe_france_submissions SET lease_expires_at = now() - interval '1 second'`,
+    `UPDATE ${schema}.billing_fr_submissions SET lease_expires_at = now() - interval '1 second'`,
   );
 };
 

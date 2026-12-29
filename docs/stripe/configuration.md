@@ -1,23 +1,23 @@
 ---
 title: Configuration
-description: Configure everything once with StripeFrance, and choose who sets the VAT.
+description: Configure everything once with BillingFR, and choose who sets the VAT.
 ---
 
 # Configuration
 
-`StripeFrance` holds the configuration and connects the parts. Creating it makes no request.
+`BillingFR` holds the configuration and connects the parts. Creating it makes no request.
 
 ```ts
 import Stripe from 'stripe';
-import { StripeFrance } from '@alk-innovations/stripe-france';
-import { PostgresSubmissionStore, PostgresWebhookInbox } from '@alk-innovations/stripe-france/postgres';
-import { SuperPdpProvider } from '@alk-innovations/stripe-france/superpdp';
-import { ViesVatNumberValidator } from '@alk-innovations/stripe-france/tax';
+import { BillingFR } from '@alk-innovations/billing-fr';
+import { PostgresSubmissionStore, PostgresWebhookInbox } from '@alk-innovations/billing-fr/postgres';
+import { SuperPdpProvider } from '@alk-innovations/billing-fr/superpdp';
+import { ViesVatNumberValidator } from '@alk-innovations/billing-fr/tax';
 
 const { STRIPE_SECRET_KEY = '', STRIPE_WEBHOOK_SECRET = '' } = process.env;
 const { SUPERPDP_CLIENT_ID = '', SUPERPDP_CLIENT_SECRET = '' } = process.env;
 
-export const billing = new StripeFrance({
+export const billing = new BillingFR({
   stripe: new Stripe(STRIPE_SECRET_KEY),
 
   // What the VAT depends on.
@@ -62,6 +62,7 @@ The library never reads the environment: your code does.
 | Property | Role | Needs |
 |---|---|---|
 | `billing.tax` | Decides the VAT | |
+| `billing.customer` | Reads a Stripe customer for `billing.tax` | |
 | `billing.taxRates` | Finds and creates tax rates | |
 | `billing.subscriptions` | Reviews and changes subscriptions | |
 | `billing.invoices` | Electronic invoices and e-reporting | `invoicing` |
@@ -69,6 +70,31 @@ The library never reads the environment: your code does.
 
 Using a part that was not configured throws `INVALID_CONFIGURATION`, with the name of the missing
 option.
+
+## One part only {#one-part-only}
+
+Every part also works without `BillingFR`. To set the VAT of Stripe subscriptions and nothing else, use
+`StripeAdapter`:
+
+```ts
+import { StripeAdapter } from '@alk-innovations/billing-fr/stripe';
+import { resolveVat } from '@alk-innovations/billing-fr/tax';
+
+const adapter = new StripeAdapter({ stripe });
+
+const decision = resolveVat({
+  seller: { country: 'FR', vatStatus: 'taxable' },
+  customer: await adapter.customer('cus_123', { type: 'company' }),
+  serviceType: 'saas',
+  transactionDate: new Date(),
+});
+
+const plan = await adapter.subscriptions.plan('sub_123', decision);
+if (plan.status === 'change') await adapter.subscriptions.apply(plan);
+```
+
+`resolveVat` makes no request. To check European VAT numbers, use
+[`TaxResolver`](../vat/vat-numbers.md) instead.
 
 ## Who sets the VAT
 
@@ -86,7 +112,7 @@ With `stripe_tax`, access to `billing.taxRates` and `billing.subscriptions` thro
 For your own Stripe requests, `assertOneTaxSystem` refuses parameters that mix both:
 
 ```ts
-import { assertOneTaxSystem } from '@alk-innovations/stripe-france/stripe';
+import { assertOneTaxSystem } from '@alk-innovations/billing-fr/stripe';
 
 export const session = await stripe.checkout.sessions.create(
   assertOneTaxSystem({

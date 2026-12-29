@@ -15,7 +15,7 @@ statutory rule.
   and its sources. The engine selects at most one rule and holds no rate of its own.
 - A rule is never edited once released. It is ended with `effectiveTo`, and another one starts the
   next day. The same goes for the rates of member states.
-- `resolveTax` is a pure, synchronous function of its input. The caller gives the transaction date.
+- `resolveVat` is a pure, synchronous function of its input. The caller gives the transaction date.
   VAT numbers are validated before, by `TaxResolver` or by the caller.
 - Only a `determined` decision carries a rate. "No VAT" is `rate: null` with a treatment, never `0`,
   so that a missing rule cannot pass for a zero rate.

@@ -1,25 +1,25 @@
 /**
  * The whole library, configured once for one seller and one Stripe account.
  *
- * @module stripe-france
+ * @module billing-fr
  */
 
 export {
-  type ErrorDetails,
-  isStripeFranceError,
-  STRIPE_FRANCE_ERROR_CODES,
-  StripeFranceError,
-  type StripeFranceErrorCode,
-  type StripeFranceErrorOptions,
-} from './core/errors.ts';
-export {
+  BillingFR,
+  type BillingFRInvoices,
+  type BillingFROptions,
+  type BillingFRStripeClient,
+  type BillingFRWebhooks,
   type PreparedInvoice,
   type PrepareInvoiceOptions,
-  StripeFrance,
-  type StripeFranceClient,
-  type StripeFranceInvoices,
-  type StripeFranceOptions,
-  type StripeFranceWebhooks,
   type TaxDecider,
   type TaxSystem,
-} from './stripe-france.ts';
+} from './billing-fr.ts';
+export {
+  BILLING_FR_ERROR_CODES,
+  BillingFRError,
+  type BillingFRErrorCode,
+  type BillingFRErrorOptions,
+  type ErrorDetails,
+  isBillingFRError,
+} from './core/errors.ts';

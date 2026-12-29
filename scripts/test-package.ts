@@ -15,7 +15,7 @@ import { formatMessage } from 'publint/utils';
 import manifest from '../package.json' with { type: 'json' };
 
 const root = resolve(import.meta.dirname, '..');
-const workspace = mkdtempSync(join(tmpdir(), 'stripe-france-package-'));
+const workspace = mkdtempSync(join(tmpdir(), 'billing-fr-package-'));
 async function run(command: string, args: string[], cwd: string): Promise<string> {
   try {
     return (await promisify(execFile)(command, args, { cwd, encoding: 'utf8' })).stdout;
@@ -39,7 +39,7 @@ const ALLOWED = [
   /^README(\.fr)?\.md$/,
   /^CHANGELOG\.md$/,
   /^dist\/[\w.-]+\.(mjs|cjs|d\.mts|d\.cts)$/,
-  /^skills\/stripe-france\/[\w/.-]+\.(md|ts|sql)$/,
+  /^skills\/billing-fr\/[\w/.-]+\.(md|ts|sql)$/,
 ];
 
 async function checkContent(tarball: string): Promise<void> {
@@ -136,7 +136,7 @@ async function checkConsumer(
 import Stripe from 'stripe';
 declare const stripe: Stripe;
 export const eventId: string = webhooks_.verifyStripeWebhook({ stripe, payload: '', signature: '', secret: '' }).id;
-const decision = tax_.resolveTax({
+const decision = tax_.resolveVat({
   seller: { country: 'FR', vatStatus: 'taxable' },
   customer: { type: 'company', address: { country: 'GP' } },
   serviceType: 'saas',
@@ -144,6 +144,7 @@ const decision = tax_.resolveTax({
 });
 const taxRates = new stripe_.StripeTaxRates({ stripe });
 export const subscriptions = new stripe_.SubscriptionTax({ stripe, taxRates });
+export const adapter = new stripe_.StripeAdapter({ stripe });
 export const customerCountry = async () => {
   const customer = await stripe.customers.retrieve('cus_1', { expand: ['tax_ids'] });
   return customer.deleted ? null : stripe_.toTaxCustomer(customer).address.country;
@@ -162,7 +163,7 @@ export const invoice = async () => {
   }) && document.invoice.number;
 };
 export const billing = async () => {
-  const facade = new index_.StripeFrance({
+  const facade = new index_.BillingFR({
     stripe,
     seller: { country: 'FR', vatStatus: 'taxable' },
     tax: { managedBy: 'library' },
@@ -198,6 +199,41 @@ export const rate: number | null = decision.status === 'determined' ? decision.r
   console.log(`consumer: ${packageManager}, stripe ${stripe}: ESM, CommonJS and types work`);
 }
 
+/** The VAT engine must install, run and compile in a project that knows nothing about Stripe. */
+async function checkTaxOnly(tarball: string): Promise<void> {
+  const cwd = join(workspace, 'tax-only');
+  mkdirSync(cwd);
+  writeFileSync(
+    join(cwd, 'package.json'),
+    JSON.stringify({
+      name: 'consumer',
+      private: true,
+      dependencies: { [manifest.name]: `file:${tarball}` },
+      devDependencies: { typescript: manifest.devDependencies.typescript },
+    }),
+  );
+  await run('npm', ['install', '--no-audit', '--no-fund', '--strict-peer-deps'], cwd);
+  const installed = readdirSync(join(cwd, 'node_modules')).filter((name) => !name.startsWith('.'));
+  if (installed.sort().join() !== '@alk-innovations,typescript') {
+    throw new Error(`The VAT engine installs more than itself: ${installed.join(', ')}`);
+  }
+  const code = `import { resolveVat } from '${manifest.name}/tax';
+const decision = resolveVat({
+  seller: { country: 'FR', vatStatus: 'taxable' },
+  customer: { type: 'company', address: { country: 'FR', postalCode: '97110' } },
+  serviceType: 'saas',
+  transactionDate: '2026-12-29',
+});
+if (decision.status !== 'determined' || decision.rate !== 8.5) throw new Error(decision.status);
+`;
+  writeFileSync(join(cwd, 'tax.mts'), code);
+  // Node.js 22 needs the flag, later versions accept it.
+  await run('node', ['--experimental-strip-types', '--no-warnings', 'tax.mts'], cwd);
+  const tsc = join('node_modules', 'typescript', 'bin', 'tsc');
+  await run('node', [tsc, '--noEmit', '--strict', '--module', 'nodenext', 'tax.mts'], cwd);
+  console.log('consumer: npm, without Stripe: the VAT engine works alone');
+}
+
 try {
   const existing = process.argv[2];
   const tarball = existing ? resolve(existing) : await pack();
@@ -207,6 +243,7 @@ try {
     // The oldest and the newest major versions the peer dependency range allows.
     checkConsumer(tarball, 'npm', '^23.0.0'),
     checkConsumer(tarball, 'pnpm', '^18.0.0'),
+    checkTaxOnly(tarball),
   ]);
   for (const result of results) {
     if (result.status === 'fulfilled') continue;

@@ -1,6 +1,6 @@
 ---
 title: AI agents
-description: Give a coding agent what it needs to integrate stripe-france without inventing anything.
+description: Give a coding agent what it needs to integrate Billing FR without inventing anything.
 ---
 
 # AI agents
@@ -10,36 +10,36 @@ documentation. Everything below is generated from the same pages as this site.
 
 | Resource | Use |
 |---|---|
-| [`/llms.txt`](https://alk-innovations.github.io/stripe-france/llms.txt) | Index of the pages, to pick from |
-| [`/llms-full.txt`](https://alk-innovations.github.io/stripe-france/llms-full.txt) | Every page in one file |
-| Any page with `.md` at the end | The page in Markdown, such as [`/vat/engine.md`](https://alk-innovations.github.io/stripe-france/vat/engine.md) |
+| [`/llms.txt`](https://alk-innovations.github.io/billing-fr/llms.txt) | Index of the pages, to pick from |
+| [`/llms-full.txt`](https://alk-innovations.github.io/billing-fr/llms-full.txt) | Every page in one file |
+| Any page with `.md` at the end | The page in Markdown, such as [`/vat/engine.md`](https://alk-innovations.github.io/billing-fr/vat/engine.md) |
 | The types in the package | Each export has its documentation |
 | [The skill](#install-the-skill) | A method, step by step, with its checks |
 
 ## Install the skill
 
-The [`stripe-france` skill](https://github.com/alk-innovations/stripe-france/tree/main/skills/stripe-france)
+The [`billing-fr` skill](https://github.com/alk-innovations/billing-fr/tree/main/skills/billing-fr)
 follows the open [Agent Skills](https://agentskills.io/) format. It is a folder with Markdown files.
 
 With the [`skills`](https://github.com/vercel-labs/skills) tool, for Claude Code, Codex, Cursor and
 others:
 
 ```sh
-npx skills add alk-innovations/stripe-france
+npx skills add alk-innovations/billing-fr
 ```
 
 Or copy it from the package you installed. For Claude Code:
 
 ```sh
 mkdir -p .claude/skills
-cp -R node_modules/@alk-innovations/stripe-france/skills/stripe-france .claude/skills/
+cp -R node_modules/@alk-innovations/billing-fr/skills/billing-fr .claude/skills/
 ```
 
 Codex and Cursor read `.agents/skills` instead.
 
 Then ask, for example:
 
-> Use the stripe-france skill to charge the right VAT to our customers in Guadeloupe and Monaco.
+> Use the billing-fr skill to charge the right VAT to our customers in Guadeloupe and Monaco.
 
 ## Facts for the agent
 

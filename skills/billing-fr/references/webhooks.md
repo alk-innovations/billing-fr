@@ -7,7 +7,7 @@ Stripe delivers an event at least once, in any order. The endpoint stores it, an
 Print the SQL, and add it to the migrations of the project. Do not run it at start-up.
 
 ```ts
-import { postgresSchemaSql } from '@alk-innovations/stripe-france/postgres';
+import { postgresSchemaSql } from '@alk-innovations/billing-fr/postgres';
 
 console.log(postgresSchemaSql());
 ```
@@ -18,11 +18,11 @@ stores are for tests only: they forget everything when the process stops.
 ## Configuration
 
 ```ts
-import { StripeFrance } from '@alk-innovations/stripe-france';
-import { PostgresWebhookInbox } from '@alk-innovations/stripe-france/postgres';
+import { BillingFR } from '@alk-innovations/billing-fr';
+import { PostgresWebhookInbox } from '@alk-innovations/billing-fr/postgres';
 
 export function createBilling(webhookSecret: string, mode: 'test' | 'live') {
-  return new StripeFrance({
+  return new BillingFR({
     stripe,
     seller: { country: 'FR', vatStatus: 'taxable' },
     tax: { managedBy: 'library' },
@@ -38,7 +38,7 @@ export function createBilling(webhookSecret: string, mode: 'test' | 'live') {
 ## Endpoint
 
 ```ts
-import { isStripeFranceError } from '@alk-innovations/stripe-france';
+import { isBillingFRError } from '@alk-innovations/billing-fr';
 
 export async function POST(request: Request): Promise<Response> {
   const payload = await request.text(); // the raw body, never request.json()
@@ -47,7 +47,7 @@ export async function POST(request: Request): Promise<Response> {
     await billing.webhooks.receive({ payload, signature });
     return new Response(null, { status: 200 });
   } catch (error) {
-    if (isStripeFranceError(error) && error.code === 'WEBHOOK_SIGNATURE_INVALID') {
+    if (isBillingFRError(error) && error.code === 'WEBHOOK_SIGNATURE_INVALID') {
       return new Response(null, { status: 400 });
     }
     throw error; // 500: Stripe delivers it again
@@ -58,7 +58,7 @@ export async function POST(request: Request): Promise<Response> {
 Raw body elsewhere: Express `express.raw({ type: 'application/json' })` on this route, before
 `express.json()`. NestJS `NestFactory.create(AppModule, { rawBody: true })`, then `request.rawBody`.
 Fastify: a content type parser with `parseAs: 'buffer'`, in a plugin of its own. Complete files:
-<https://github.com/alk-innovations/stripe-france/tree/main/examples/webhooks>.
+<https://github.com/alk-innovations/billing-fr/tree/main/examples/webhooks>.
 
 If the application has an endpoint already, keep it and add `receive` for these events, or create a
 second endpoint in Stripe with its own secret. Do not process the same workflow in both.

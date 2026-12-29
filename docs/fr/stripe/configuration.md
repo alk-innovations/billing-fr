@@ -1,24 +1,24 @@
 ---
 title: Configuration
-description: Tout configurer une seule fois avec StripeFrance, et choisir qui fixe la TVA.
+description: Tout configurer une seule fois avec BillingFR, et choisir qui fixe la TVA.
 ---
 
 # Configuration
 
-`StripeFrance` contient la configuration et relie les différentes parties. Sa création n’envoie aucune
+`BillingFR` contient la configuration et relie les différentes parties. Sa création n’envoie aucune
 requête.
 
 ```ts
 import Stripe from 'stripe';
-import { StripeFrance } from '@alk-innovations/stripe-france';
-import { PostgresSubmissionStore, PostgresWebhookInbox } from '@alk-innovations/stripe-france/postgres';
-import { SuperPdpProvider } from '@alk-innovations/stripe-france/superpdp';
-import { ViesVatNumberValidator } from '@alk-innovations/stripe-france/tax';
+import { BillingFR } from '@alk-innovations/billing-fr';
+import { PostgresSubmissionStore, PostgresWebhookInbox } from '@alk-innovations/billing-fr/postgres';
+import { SuperPdpProvider } from '@alk-innovations/billing-fr/superpdp';
+import { ViesVatNumberValidator } from '@alk-innovations/billing-fr/tax';
 
 const { STRIPE_SECRET_KEY = '', STRIPE_WEBHOOK_SECRET = '' } = process.env;
 const { SUPERPDP_CLIENT_ID = '', SUPERPDP_CLIENT_SECRET = '' } = process.env;
 
-export const billing = new StripeFrance({
+export const billing = new BillingFR({
   stripe: new Stripe(STRIPE_SECRET_KEY),
 
   // What the VAT depends on.
@@ -63,6 +63,7 @@ La bibliothèque ne lit jamais les variables d’environnement : c’est votre 
 | Propriété | Rôle | Nécessite |
 |---|---|---|
 | `billing.tax` | Décide la TVA | |
+| `billing.customer` | Lit un client Stripe pour `billing.tax` | |
 | `billing.taxRates` | Trouve et crée les Tax Rates | |
 | `billing.subscriptions` | Contrôle et modifie les abonnements | |
 | `billing.invoices` | Factures électroniques et e-reporting | `invoicing` |
@@ -70,6 +71,31 @@ La bibliothèque ne lit jamais les variables d’environnement : c’est votre 
 
 Utiliser une partie qui n’a pas été configurée lève `INVALID_CONFIGURATION`, avec le nom de l’option
 manquante.
+
+## Une seule partie {#one-part-only}
+
+Chaque partie fonctionne aussi sans `BillingFR`. Pour gérer la TVA des abonnements Stripe et rien d’autre,
+utilisez `StripeAdapter` :
+
+```ts
+import { StripeAdapter } from '@alk-innovations/billing-fr/stripe';
+import { resolveVat } from '@alk-innovations/billing-fr/tax';
+
+const adapter = new StripeAdapter({ stripe });
+
+const decision = resolveVat({
+  seller: { country: 'FR', vatStatus: 'taxable' },
+  customer: await adapter.customer('cus_123', { type: 'company' }),
+  serviceType: 'saas',
+  transactionDate: new Date(),
+});
+
+const plan = await adapter.subscriptions.plan('sub_123', decision);
+if (plan.status === 'change') await adapter.subscriptions.apply(plan);
+```
+
+`resolveVat` ne fait aucune requête. Pour vérifier les numéros de TVA européens, utilisez plutôt
+[`TaxResolver`](../vat/vat-numbers.md).
 
 ## Qui fixe la TVA {#who-sets-the-vat}
 
@@ -88,7 +114,7 @@ comparer.
 Pour vos propres requêtes Stripe, `assertOneTaxSystem` refuse les paramètres qui mélangent les deux :
 
 ```ts
-import { assertOneTaxSystem } from '@alk-innovations/stripe-france/stripe';
+import { assertOneTaxSystem } from '@alk-innovations/billing-fr/stripe';
 
 export const session = await stripe.checkout.sessions.create(
   assertOneTaxSystem({

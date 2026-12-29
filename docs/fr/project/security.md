@@ -8,7 +8,7 @@ description: Où vont vos données, ce que la bibliothèque ne fait jamais, et c
 ## Signaler une vulnérabilité
 
 N’ouvrez pas d’issue publique. Utilisez le
-[signalement privé de vulnérabilité](https://github.com/alk-innovations/stripe-france/security/advisories/new)
+[signalement privé de vulnérabilité](https://github.com/alk-innovations/billing-fr/security/advisories/new)
 de GitHub.
 
 ## Ce que fait la bibliothèque

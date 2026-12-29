@@ -11,9 +11,9 @@ A business in another member state with a **valid VAT number** owes the VAT in i
 charge none, and your invoice must carry *Autoliquidation* and both VAT numbers.
 
 ```ts run
-import { resolveTax } from '@alk-innovations/stripe-france/tax';
+import { resolveVat } from '@alk-innovations/billing-fr/tax';
 
-const decision = resolveTax({
+const decision = resolveVat({
   seller: { country: 'FR', vatStatus: 'taxable' },
   customer: {
     type: 'company',
@@ -59,9 +59,9 @@ Where the sale is taxed depends on your situation, so you have to say it:
 | Same, with a VAT number in each country | `{ taxedIn: 'customer_country', collectedThrough: 'local_registration' }` |
 
 ```ts run
-import { resolveTax } from '@alk-innovations/stripe-france/tax';
+import { resolveVat } from '@alk-innovations/billing-fr/tax';
 
-const decision = resolveTax({
+const decision = resolveVat({
   seller: {
     country: 'FR',
     vatStatus: 'taxable',
@@ -82,7 +82,7 @@ console.log(decision.status === 'determined' && [decision.rate, decision.jurisdi
 is already taxed at destination, and so is every other sale of the same day.
 
 ```ts run
-import { exceedsEuConsumerThreshold } from '@alk-innovations/stripe-france/tax';
+import { exceedsEuConsumerThreshold } from '@alk-innovations/billing-fr/tax';
 
 console.log(exceedsEuConsumerThreshold({ previousYear: 420_000, currentYear: 999_000, sale: 1_900 }));
 // true

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { isStripeFranceError, StripeFranceError } from '../core/errors.ts';
+import { BillingFRError, isBillingFRError } from '../core/errors.ts';
 import { documentId } from './document-id.ts';
 import { hasErrors, type InvoiceIssue } from './issues.ts';
 import type { ElectronicInvoice } from './model.ts';
@@ -81,7 +81,7 @@ function contentHash(invoice: ElectronicInvoice): string {
 }
 
 const outcomeUnknown = (cause?: unknown) =>
-  new StripeFranceError(
+  new BillingFRError(
     'SUBMISSION_OUTCOME_UNKNOWN',
     'The provider failed in an unexpected way: it may have received the invoice.',
     { cause, remediation: 'Submit again later: the provider is asked first.' },
@@ -176,7 +176,7 @@ export class InvoiceSubmitter {
    */
   async reopen(invoice: ElectronicInvoice, providerReference: string): Promise<boolean> {
     if (!wasDiscarded(await this.#provider.getInvoiceEvents(providerReference))) {
-      throw new StripeFranceError(
+      throw new BillingFRError(
         'INVALID_ARGUMENT',
         'Only an invoice the provider found invalid, and never transmitted, can be sent again.',
         { remediation: 'After a refusal or a rejection, issue a credit note and a new invoice.' },
@@ -192,14 +192,14 @@ export class InvoiceSubmitter {
 
   #assertCanSend({ scope, source }: ElectronicInvoice): void {
     if (scope !== 'B2B' && scope !== 'B2BINT') {
-      throw new StripeFranceError(
+      throw new BillingFRError(
         'INVALID_ARGUMENT',
         'Invoices to consumers are not sent to a platform: it does not need their identity.',
         { remediation: 'Report these sales in daily totals, with toReportedTransaction.' },
       );
     }
     if (source.livemode !== (this.#provider.environment === 'production')) {
-      throw new StripeFranceError(
+      throw new BillingFRError(
         'PROVIDER_ENVIRONMENT_MISMATCH',
         'Live invoices go to the production environment, and test invoices to the sandbox.',
         { details: { livemode: source.livemode, environment: this.#provider.environment } },
@@ -253,7 +253,7 @@ export class InvoiceSubmitter {
       sent = await send(beforeSending);
     } catch (error) {
       if (isLeaseLost) return { status: 'in_progress' };
-      if (isStripeFranceError(error) && error.code !== 'SUBMISSION_OUTCOME_UNKNOWN') {
+      if (isBillingFRError(error) && error.code !== 'SUBMISSION_OUTCOME_UNKNOWN') {
         await this.#store.finish({ key, leaseToken, outcome: { status: 'not_sent' } });
         throw error;
       }
@@ -261,7 +261,7 @@ export class InvoiceSubmitter {
       // lease starts again now, to leave the provider the time to show what it received. If that
       // fails, it still runs since the last request.
       await this.#store.renew(lease).catch(() => false);
-      throw isStripeFranceError(error) ? error : outcomeUnknown(error);
+      throw isBillingFRError(error) ? error : outcomeUnknown(error);
     }
     await this.#store.finish({ key, leaseToken, outcome: { status: 'submitted', ...sent } });
     return { status: 'submitted', ...sent, sentNow: true };

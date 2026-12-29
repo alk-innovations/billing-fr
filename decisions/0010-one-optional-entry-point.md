@@ -4,13 +4,13 @@ Date: 2026-12-29. Status: accepted.
 
 ## Context
 
-The parts of the library are usable alone: `resolveTax` needs no Stripe client, and an application on
+The parts of the library are usable alone: `resolveVat` needs no Stripe client, and an application on
 Stripe Tax can send electronic invoices. An application that uses all of them has to repeat the
 seller, the account and the store, and to connect the tax decision, the route and the mapping.
 
 ## Decision
 
-`StripeFrance`, in the main entry point, holds the configuration and makes these connections. It adds
+`BillingFR`, in the main entry point, holds the configuration and makes these connections. It adds
 no rule of its own.
 
 - `tax.managedBy` is mandatory. With `stripe_tax`, access to the classes that write tax rates throws

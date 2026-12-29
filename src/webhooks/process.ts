@@ -1,5 +1,5 @@
 import { type BackoffOptions, backoffDelay } from '../core/backoff.ts';
-import { isStripeFranceError } from '../core/errors.ts';
+import { isBillingFRError } from '../core/errors.ts';
 import { type StripeEventReference, toEventReference } from './event-reference.ts';
 import type { ClaimedEvent, WebhookInbox } from './inbox.ts';
 import { type VerifyStripeWebhookOptions, verifyStripeWebhook } from './verify.ts';
@@ -25,7 +25,7 @@ export async function receiveStripeWebhook(
   try {
     event = toEventReference(verifyStripeWebhook(options));
   } catch (error) {
-    const code = isStripeFranceError(error) ? error.code : undefined;
+    const code = isBillingFRError(error) ? error.code : undefined;
     if (code === 'WEBHOOK_MODE_MISMATCH') return { status: 'ignored', reason: 'mode' };
     if (code === 'WEBHOOK_ACCOUNT_MISMATCH') return { status: 'ignored', reason: 'account' };
     throw error;
@@ -148,7 +148,7 @@ export async function processWebhookInbox(
     try {
       await handlers[item.event.type]?.(item.event);
     } catch (error) {
-      await fail(item, isStripeFranceError(error) ? error.code : 'HANDLER_FAILED', error);
+      await fail(item, isBillingFRError(error) ? error.code : 'HANDLER_FAILED', error);
       continue;
     }
     await inbox.complete(item);

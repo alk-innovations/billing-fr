@@ -12,7 +12,7 @@ A tax rate must be known when the subscription is created. So the address comes 
 Ask for the address in your own form, save it on the Stripe customer, decide, then open Checkout.
 
 ```ts
-import { assertOneTaxSystem, toTaxCustomer } from '@alk-innovations/stripe-france/stripe';
+import { assertOneTaxSystem, toTaxCustomer } from '@alk-innovations/billing-fr/stripe';
 
 export async function openCheckout(customerId: string, priceId: string) {
   const customer = await stripe.customers.retrieve(customerId, { expand: ['tax_ids'] });

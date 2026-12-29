@@ -16,7 +16,7 @@ platform.
 
 ## Decision
 
-- `routeSale` is a pure function on dated rules, like `resolveTax`. It answers `manual_review` when no
+- `routeSale` is a pure function on dated rules, like `resolveVat`. It answers `manual_review` when no
   official text settles a case, and marks the rules that rest on a deduction as `inferred`.
 - `ReportingProvider` takes single sales and payments, with stable identifiers. A provider must ignore
   the ones it knows, so that a call can be repeated.

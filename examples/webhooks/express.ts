@@ -1,7 +1,7 @@
-import { isStripeFranceError, type StripeFrance } from '@alk-innovations/stripe-france';
+import { type BillingFR, isBillingFRError } from '@alk-innovations/billing-fr';
 import express from 'express';
 
-export function createExpressApp(billing: StripeFrance) {
+export function createExpressApp(billing: BillingFR) {
   const app = express();
 
   // Before `express.json()`, which would replace the raw body.
@@ -16,7 +16,7 @@ export function createExpressApp(billing: StripeFrance) {
         });
         response.sendStatus(200);
       } catch (error) {
-        const isForged = isStripeFranceError(error) && error.code === 'WEBHOOK_SIGNATURE_INVALID';
+        const isForged = isBillingFRError(error) && error.code === 'WEBHOOK_SIGNATURE_INVALID';
         // With 500, Stripe delivers the event again later.
         response.sendStatus(isForged ? 400 : 500);
       }

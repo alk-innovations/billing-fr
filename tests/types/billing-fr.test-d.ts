@@ -1,14 +1,14 @@
 import type { Stripe } from 'stripe';
 import { expectTypeOf, test } from 'vitest';
-import { type PreparedInvoice, StripeFrance } from '../../src/index.ts';
+import { BillingFR, type PreparedInvoice } from '../../src/index.ts';
 import { loadStripePayments } from '../../src/invoicing/index.ts';
 
 declare const stripe: Stripe;
 declare const prepared: PreparedInvoice;
-declare const billing: StripeFrance;
+declare const billing: BillingFR;
 
 test('the client of the Stripe SDK is accepted, and its types are kept', () => {
-  const typed = new StripeFrance({
+  const typed = new BillingFR({
     stripe,
     seller: { country: 'FR', vatStatus: 'taxable' },
     tax: { managedBy: 'library' },
@@ -21,7 +21,7 @@ test('the client of the Stripe SDK is accepted, and its types are kept', () => {
 });
 
 test('an external tax engine must be given', () => {
-  new StripeFrance({
+  new BillingFR({
     stripe,
     seller: { country: 'FR', vatStatus: 'taxable' },
     // @ts-expect-error The decider is missing.

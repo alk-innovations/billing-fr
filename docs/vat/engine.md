@@ -1,16 +1,16 @@
 ---
 title: VAT decisions
-description: What resolveTax needs, what it returns, and what to do with each answer.
+description: What resolveVat needs, what it returns, and what to do with each answer.
 ---
 
 # VAT decisions
 
-`resolveTax` decides how a sale is taxed. It is pure: no request, no clock, no hidden default.
+`resolveVat` decides how a sale is taxed. It is pure: no request, no clock, no hidden default.
 
 ```ts run
-import { resolveTax } from '@alk-innovations/stripe-france/tax';
+import { resolveVat } from '@alk-innovations/billing-fr/tax';
 
-const decision = resolveTax({
+const decision = resolveVat({
   seller: { country: 'FR', vatStatus: 'taxable' },
   customer: { type: 'company', address: { country: 'MC' } },
   serviceType: 'saas',
@@ -56,7 +56,7 @@ When no VAT is charged, `rate` is `null` and `treatment` says why: `reverse_char
 ## What a decision explains
 
 ```ts
-import type { DeterminedTaxDecision } from '@alk-innovations/stripe-france/tax';
+import type { DeterminedTaxDecision } from '@alk-innovations/billing-fr/tax';
 
 export function explain(decision: DeterminedTaxDecision) {
   return {
@@ -92,7 +92,7 @@ a rate was used.
 `TaxResolver` does the same, and calls a validator only when the decision depends on it.
 
 ```ts
-import { TaxResolver, ViesVatNumberValidator } from '@alk-innovations/stripe-france/tax';
+import { TaxResolver, ViesVatNumberValidator } from '@alk-innovations/billing-fr/tax';
 
 export const resolver = new TaxResolver({
   seller: { country: 'FR', vatStatus: 'taxable' },

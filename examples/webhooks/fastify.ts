@@ -1,7 +1,7 @@
-import { isStripeFranceError, type StripeFrance } from '@alk-innovations/stripe-france';
+import { type BillingFR, isBillingFRError } from '@alk-innovations/billing-fr';
 import { fastify } from 'fastify';
 
-export function createFastifyApp(billing: StripeFrance) {
+export function createFastifyApp(billing: BillingFR) {
   const app = fastify();
 
   // In a plugin of its own, so that the other routes still receive parsed JSON.
@@ -19,7 +19,7 @@ export function createFastifyApp(billing: StripeFrance) {
         });
         return reply.code(200).send();
       } catch (error) {
-        const isForged = isStripeFranceError(error) && error.code === 'WEBHOOK_SIGNATURE_INVALID';
+        const isForged = isBillingFRError(error) && error.code === 'WEBHOOK_SIGNATURE_INVALID';
         // With 500, Stripe delivers the event again later.
         return reply.code(isForged ? 400 : 500).send();
       }

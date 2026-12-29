@@ -23,7 +23,7 @@ idempotency key.
 
 ## What identifies a rate
 
-The library marks its rates with the metadata `stripe_france_rate`. It covers the treatment, the
+The library marks its rates with the metadata `billing_fr_rate`. It covers the treatment, the
 percentage, the country of the VAT and whether prices contain it. `ensure` never returns a rate you
 created yourself.
 
@@ -46,9 +46,9 @@ way the invoice says why there is no VAT, and the electronic invoice can be made
 *Autoliquidation* is required by law. To change the others, pass `taxRateName`:
 
 ```ts
-import { StripeFrance } from '@alk-innovations/stripe-france';
+import { BillingFR } from '@alk-innovations/billing-fr';
 
-export const english = new StripeFrance({
+export const english = new BillingFR({
   stripe,
   seller: { country: 'FR', vatStatus: 'taxable' },
   tax: { managedBy: 'library' },
