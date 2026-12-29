@@ -14,10 +14,10 @@ same dates, same totals to the cent.
 everything. It writes nothing.
 
 ```ts
-export async function look(stripeId: string) {
-  const prepared = await billing.invoices.prepare(stripeId, {
-    decision,
-  });
+import type { DeterminedTaxDecision } from '@alk-innovations/billing-fr/tax';
+
+export async function look(stripeId: string, decision: DeterminedTaxDecision) {
+  const prepared = await billing.invoices.prepare(stripeId, { decision });
 
   switch (prepared.status) {
     case 'ready':
@@ -68,7 +68,9 @@ export async function decideForPastInvoice(invoiceId: string, customerId: string
 Pass it in `buyer`. A field you leave out keeps the value found in Stripe.
 
 ```ts
-export const withDetails = () =>
+import type { DeterminedTaxDecision } from '@alk-innovations/billing-fr/tax';
+
+export const withDetails = (decision: DeterminedTaxDecision) =>
   billing.invoices.prepare('in_123', {
     decision,
     buyer: {
@@ -142,8 +144,9 @@ with another platform or to test your data:
 ```ts
 import { loadStripeInvoice, mapStripeDocument, toCii } from '@alk-innovations/billing-fr/invoicing';
 import { routeSale } from '@alk-innovations/billing-fr/reporting';
+import type { DeterminedTaxDecision } from '@alk-innovations/billing-fr/tax';
 
-export async function convert(invoiceId: string) {
+export async function convert(invoiceId: string, decision: DeterminedTaxDecision) {
   const document = await loadStripeInvoice(stripe, invoiceId);
   const route = routeSale({
     decision,

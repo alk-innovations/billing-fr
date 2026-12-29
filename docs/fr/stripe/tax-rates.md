@@ -9,7 +9,9 @@ Dans Stripe, on ne peut ni changer le pourcentage d’un Tax Rate, ni le supprim
 `ensure` cherche donc d’abord le taux, et ne le crée qu’une fois.
 
 ```ts
-export async function rateOf() {
+import type { DeterminedTaxDecision } from '@alk-innovations/billing-fr/tax';
+
+export async function rateOf(decision: DeterminedTaxDecision) {
   const lookup = await billing.taxRates.find(decision, 'exclusive');
   if (lookup.status === 'to_create') console.log('Would create', lookup.params);
 

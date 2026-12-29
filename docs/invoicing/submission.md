@@ -8,7 +8,9 @@ description: Send each invoice once, follow what happens to it, and handle refus
 ## Send
 
 ```ts
-export async function send(stripeId: string) {
+import type { DeterminedTaxDecision } from '@alk-innovations/billing-fr/tax';
+
+export async function send(stripeId: string, decision: DeterminedTaxDecision) {
   const prepared = await billing.invoices.prepare(stripeId, { decision });
   if (prepared.status !== 'ready') return prepared;
 
@@ -52,10 +54,11 @@ Until the attempt is old enough to be checked (5 minutes by default), the answer
 
 ```ts
 import { isBillingFRError } from '@alk-innovations/billing-fr';
+import type { DeterminedTaxDecision } from '@alk-innovations/billing-fr/tax';
 
-export async function trySending(stripeId: string) {
+export async function trySending(stripeId: string, decision: DeterminedTaxDecision) {
   try {
-    return await send(stripeId);
+    return await send(stripeId, decision);
   } catch (error) {
     if (!isBillingFRError(error)) throw error;
     const canTryAgain = error.retryable || error.code === 'SUBMISSION_OUTCOME_UNKNOWN';
@@ -106,7 +109,13 @@ An invoice that the platform found `invalid` was never transmitted, so it does n
 data, then allow it to be sent again with the same number:
 
 ```ts
-export async function sendAgain(stripeId: string, providerReference: string) {
+import type { DeterminedTaxDecision } from '@alk-innovations/billing-fr/tax';
+
+export async function sendAgain(
+  stripeId: string,
+  providerReference: string,
+  decision: DeterminedTaxDecision,
+) {
   const prepared = await billing.invoices.prepare(stripeId, { decision });
   if (prepared.status !== 'ready') return prepared;
   await billing.invoices.reopen(prepared.invoice, providerReference);

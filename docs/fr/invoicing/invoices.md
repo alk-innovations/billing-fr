@@ -14,10 +14,10 @@ numéro, mêmes dates, mêmes totaux au centime près.
 n’écrit rien.
 
 ```ts
-export async function look(stripeId: string) {
-  const prepared = await billing.invoices.prepare(stripeId, {
-    decision,
-  });
+import type { DeterminedTaxDecision } from '@alk-innovations/billing-fr/tax';
+
+export async function look(stripeId: string, decision: DeterminedTaxDecision) {
+  const prepared = await billing.invoices.prepare(stripeId, { decision });
 
   switch (prepared.status) {
     case 'ready':
@@ -68,7 +68,9 @@ export async function decideForPastInvoice(invoiceId: string, customerId: string
 Passez-le dans `buyer`. Un champ que vous omettez garde la valeur trouvée dans Stripe.
 
 ```ts
-export const withDetails = () =>
+import type { DeterminedTaxDecision } from '@alk-innovations/billing-fr/tax';
+
+export const withDetails = (decision: DeterminedTaxDecision) =>
   billing.invoices.prepare('in_123', {
     decision,
     buyer: {
@@ -144,8 +146,9 @@ exemple avec une autre plateforme ou pour tester vos données :
 ```ts
 import { loadStripeInvoice, mapStripeDocument, toCii } from '@alk-innovations/billing-fr/invoicing';
 import { routeSale } from '@alk-innovations/billing-fr/reporting';
+import type { DeterminedTaxDecision } from '@alk-innovations/billing-fr/tax';
 
-export async function convert(invoiceId: string) {
+export async function convert(invoiceId: string, decision: DeterminedTaxDecision) {
   const document = await loadStripeInvoice(stripe, invoiceId);
   const route = routeSale({
     decision,

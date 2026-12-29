@@ -122,8 +122,13 @@ Store the decision with the invoice. It explains the VAT later, and a credit not
 
 ```ts
 import { assertOneTaxSystem } from '@alk-innovations/billing-fr/stripe';
+import type { DeterminedTaxDecision } from '@alk-innovations/billing-fr/tax';
 
-export async function subscribe(customerId: string, priceId: string) {
+export async function subscribe(
+  customerId: string,
+  priceId: string,
+  decision: DeterminedTaxDecision,
+) {
   const taxRate = await billing.taxRates.ensure(decision, 'exclusive');
   return stripe.subscriptions.create(
     assertOneTaxSystem({

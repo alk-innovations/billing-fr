@@ -22,8 +22,7 @@ description: What the library does not do, and the assumptions you should check.
   specification, and amounts against documented examples.
 - **Rates of 2027.** The rates of other member states come from the European database, read in December
   2026. For Belgium, Cyprus, Czechia, Denmark, Greece, Spain, Italy, Lithuania, Malta, Portugal and
-  Romania, it did not list a rate
-  after 31 December 2026 yet. The French finance act for 2027 was not published either.
+  Romania, it did not list a rate after 31 December 2026 yet. The French finance act for 2027 was not published either.
 
 ## Assumptions to confirm with your accountant
 

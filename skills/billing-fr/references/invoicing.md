@@ -40,7 +40,9 @@ Only once it is finalized, from a worker. The decision is the one stored when th
 credit note takes the decision of the invoice it corrects.
 
 ```ts
-export async function send(stripeId: string) {
+import type { DeterminedTaxDecision } from '@alk-innovations/billing-fr/tax';
+
+export async function send(stripeId: string, decision: DeterminedTaxDecision) {
   const prepared = await billing.invoices.prepare(stripeId, { decision });
   if (prepared.status === 'undetermined') {
     return { needsReview: prepared.route.message }; // a person decides

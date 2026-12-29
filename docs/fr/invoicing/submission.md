@@ -8,7 +8,9 @@ description: Envoyer chaque facture une seule fois, suivre ce qu’elle devient,
 ## Envoyer {#send}
 
 ```ts
-export async function send(stripeId: string) {
+import type { DeterminedTaxDecision } from '@alk-innovations/billing-fr/tax';
+
+export async function send(stripeId: string, decision: DeterminedTaxDecision) {
   const prepared = await billing.invoices.prepare(stripeId, { decision });
   if (prepared.status !== 'ready') return prepared;
 
@@ -54,10 +56,11 @@ Tant que la tentative est trop récente pour être vérifiée (5 minutes par dé
 
 ```ts
 import { isBillingFRError } from '@alk-innovations/billing-fr';
+import type { DeterminedTaxDecision } from '@alk-innovations/billing-fr/tax';
 
-export async function trySending(stripeId: string) {
+export async function trySending(stripeId: string, decision: DeterminedTaxDecision) {
   try {
-    return await send(stripeId);
+    return await send(stripeId, decision);
   } catch (error) {
     if (!isBillingFRError(error)) throw error;
     const canTryAgain = error.retryable || error.code === 'SUBMISSION_OUTCOME_UNKNOWN';
@@ -108,7 +111,13 @@ Une facture que la plateforme a jugée `invalid` n’a jamais été transmise :
 Corrigez les données, puis autorisez un nouvel envoi avec le même numéro :
 
 ```ts
-export async function sendAgain(stripeId: string, providerReference: string) {
+import type { DeterminedTaxDecision } from '@alk-innovations/billing-fr/tax';
+
+export async function sendAgain(
+  stripeId: string,
+  providerReference: string,
+  decision: DeterminedTaxDecision,
+) {
   const prepared = await billing.invoices.prepare(stripeId, { decision });
   if (prepared.status !== 'ready') return prepared;
   await billing.invoices.reopen(prepared.invoice, providerReference);

@@ -101,12 +101,14 @@ const referencesOf = (ids: readonly ReportingReferenceId[]): LegalReference[] =>
  *
  * @example
  * ```ts
- * const route = routeSale({
- *   decision,
- *   seller: { companySize: 'small', vatDueOn: 'receipt' },
- *   directory: 'reachable',
- * });
- * if (route.status === 'determined') console.log(route.channel, route.mandatoryFrom);
+ * if (decision.status === 'determined') {
+ *   const route = routeSale({
+ *     decision,
+ *     seller: { companySize: 'small', vatDueOn: 'receipt' },
+ *     directory: 'reachable',
+ *   });
+ *   if (route.status === 'determined') console.log(route.channel, route.mandatoryFrom);
+ * }
  * ```
  */
 export function routeSale({ decision, seller, directory }: ReportingInput): ReportingRoute {

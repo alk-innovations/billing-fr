@@ -28,7 +28,7 @@ declare global {
 
   /** Values obtained earlier in the page. */
   const customer: StripeAdapters.StripeCustomerLike;
-  const decision: Tax.DeterminedTaxDecision;
+  const decision: Tax.TaxDecision;
   const taxRate: { readonly id: string };
   const electronicAddress: Invoicing.ElectronicAddress;
   const subscriptionId: string;
@@ -37,7 +37,7 @@ declare global {
   const prepared: Extract<PreparedInvoice, { status: 'ready' }>;
   function decide(subscription: StripeSdk.Subscription): Promise<Tax.TaxDecision>;
   function decideFor(customerId: string): Promise<Tax.TaxDecision>;
-  function send(stripeId: string): Promise<unknown>;
+  function send(stripeId: string, decision: Tax.DeterminedTaxDecision): Promise<unknown>;
 
   /** The reader's own application. */
   const validations: { find(vatNumber: string): Promise<Tax.VatNumberValidation | null> };
