@@ -7,6 +7,10 @@ stripe-france adds French VAT and electronic invoicing to Stripe Billing. One np
 entry points, no runtime dependency. A wrong answer costs users money and tax penalties: being right
 comes before being complete.
 
+Priorities: first the VAT engine and its Stripe adapters, then electronic invoicing with SUPER PDP. Out of
+scope: managing subscriptions or payments in place of Stripe, other platforms, connectors to other billing
+or banking services, a hosted service, a second package.
+
 ## Map
 
 | Path | Holds |
@@ -42,8 +46,9 @@ STRIPE_MOCK_URL=… pnpm test:stripe-mock  # local stripe-mock
 
 ## Rules
 
-- `src/tax` and `src/reporting` never make a request, never read the clock, never import from
-  `src/stripe` or `src/invoicing`.
+- `src/tax` works without Stripe and imports only `src/core`. `src/reporting` never imports `src/stripe`.
+  Both never read the clock, and make no request except in the VIES adapter. `tests/unit/architecture.test.ts`
+  checks the imports.
 - Nothing reads the environment, logs, or does work when imported.
 - Amounts are integers in the smallest unit of the currency. Use `src/core/money.ts`, never floats.
 - An unknown is a value (`missing_information`, `manual_review`, `unsupported`), not a default rate.

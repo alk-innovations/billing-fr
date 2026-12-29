@@ -19,12 +19,16 @@ Pas de dates : c’est un petit projet. Dites-nous ce qui compte pour vous dans
 
 ## Ensuite
 
-- Une deuxième plateforme agréée, pour prouver que l’interface convient à plus d’une.
 - Les vendeurs en *franchise en base*.
 - Les entreprises de Monaco, une fois qu’un texte officiel dira comment les déclarer.
 
 ## Non prévu
 
+- Gérer les abonnements, les paiements ou les factures à la place de Stripe.
+- Des connecteurs vers d’autres services de facturation ou de banque. Le [moteur de TVA](../vat/engine.md)
+  fonctionne sans Stripe : vous pouvez l’appeler depuis n’importe lequel.
+- Une autre plateforme que SUPER PDP, pour l’instant. L’[interface](../reference/providers.md) est ouverte : vous
+  pouvez écrire la vôtre.
 - Le calcul de taxes étrangères hors de l’Union européenne.
 - Les biens, et tous les services qui ont leur propre lieu d’imposition.
 - Devenir une plateforme agréée.

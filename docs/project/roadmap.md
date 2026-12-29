@@ -19,12 +19,16 @@ No dates: this is a small project. Tell us what matters to you in the
 
 ## Next
 
-- A second approved platform, to prove that the interface fits more than one.
 - Sellers under the small business exemption (*franchise en base*).
 - Businesses in Monaco, once an official text says how to report them.
 
 ## Not planned
 
+- Managing subscriptions, payments or invoices in place of Stripe.
+- Connectors to other billing or banking services. The [VAT engine](../vat/engine.md) works without Stripe,
+  so you can call it from any of them.
+- Another platform than SUPER PDP for now. The [interface](../reference/providers.md) is open: you can
+  write yours.
 - Calculating foreign taxes outside the European Union.
 - Goods, and every service with its own place of supply.
 - Becoming an approved platform.
