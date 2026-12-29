@@ -34,9 +34,8 @@ major version: remove `bump-minor-pre-major` from `release-please-config.json`.
 
 The GitHub release exists and npm does not have the version. Do not make a new version.
 
-1. Open the run and choose **Re-run failed jobs**. It publishes the tarball that was already tested.
-2. If the run is too old, start another one from `main`:
-   `gh workflow run release.yml --ref main -f tag=v0.1.0`
+Open the run of the release commit, in **Actions**, then **Release**, and choose **Re-run failed jobs**. After
+a few days the tested tarball is gone: choose **Re-run all jobs**, which builds the same one again.
 
 Both are safe to repeat. [`publish-package.ts`](scripts/publish-package.ts) first looks at npm: it stops
 quietly if the same content is there, and fails if the content is different.
@@ -102,8 +101,7 @@ own. Once, by an owner of the organization:
 ## GitHub settings this relies on
 
 - **Variable `RELEASE_APP_CLIENT_ID`**: the release app, when it exists.
-- **Environment `npm`**: only the branch `main`. Anyone who can push may create a tag, but `main` only changes
-  through pull requests.
+- **Environment `npm`**: only the branch `main`, which only changes through pull requests.
 - **Pages**: deployed from GitHub Actions.
 - **Rulesets**: `main` accepts squashed pull requests with `All checks`, `PR title` and `Dependency review`.
   Tags `v*` cannot be moved or deleted.

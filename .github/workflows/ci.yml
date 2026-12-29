@@ -6,10 +6,6 @@ on:
     branches: [main]
   # Lets release.yml run the very same checks on a release commit.
   workflow_call:
-    inputs:
-      ref:
-        type: string
-        required: true
 
 permissions:
   contents: read
@@ -27,7 +23,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ inputs.ref }}
       - uses: ./.github/actions/setup
       - run: pnpm lint
       - run: pnpm typecheck
@@ -44,7 +39,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ inputs.ref }}
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ matrix.node }}
@@ -68,7 +62,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ inputs.ref }}
       - uses: ./.github/actions/setup
       - run: pnpm test:postgres
 
@@ -85,7 +78,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ inputs.ref }}
       - uses: ./.github/actions/setup
       - run: pnpm test:stripe-mock
 
@@ -97,7 +89,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ inputs.ref }}
       - uses: ./.github/actions/setup
       - run: pnpm build
       - run: pnpm test:package
@@ -110,7 +101,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ inputs.ref }}
       - uses: ./.github/actions/setup
       - run: pnpm build
       - run: pnpm test:docs
