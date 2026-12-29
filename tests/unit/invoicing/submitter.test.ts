@@ -8,6 +8,7 @@ import {
   type InvoiceStatus,
   InvoiceSubmitter,
   mapStripeDocument,
+  toReportedPayment,
 } from '../../../src/invoicing/index.ts';
 import { at, invoiceDocument, options } from '../../support/stripe-documents.ts';
 
@@ -31,6 +32,8 @@ const provider = {
   getInvoiceEvents: vi.fn<ElectronicInvoicingProvider['getInvoiceEvents']>(),
   listInvoiceEvents: vi.fn<ElectronicInvoicingProvider['listInvoiceEvents']>(),
   lookupCompany: vi.fn<ElectronicInvoicingProvider['lookupCompany']>(),
+  reportInvoicePayment: vi.fn<ElectronicInvoicingProvider['reportInvoicePayment']>(),
+  findInvoicePayment: vi.fn<ElectronicInvoicingProvider['findInvoicePayment']>(),
 } satisfies ElectronicInvoicingProvider;
 let submitter: InvoiceSubmitter;
 
@@ -150,6 +153,77 @@ describe('an unknown outcome', () => {
     const changed = map({}, [{ amount: 3000 }]);
     expect(await submitter.submit(changed)).toEqual({ status: 'conflict' });
     expect(provider.submitInvoice).toHaveBeenCalledOnce();
+  });
+});
+
+describe('reportPayment', () => {
+  const payment = toReportedPayment(invoice, {
+    id: 'inpay_1',
+    date: '2026-12-30',
+    amount: invoice.totals.includingVat,
+  });
+  const reported = { status: 'submitted', providerReference: '90' };
+
+  it('reports each payment once, apart from the invoice', async () => {
+    provider.reportInvoicePayment.mockResolvedValue({ providerReference: '90' });
+    await submitter.submit(invoice);
+    const report = (item = payment) => submitter.reportPayment(invoice, '7', item);
+    expect(await report()).toEqual({ ...reported, sentNow: true });
+    expect(await report()).toEqual({ ...reported, sentNow: false });
+    expect(await report({ ...payment, date: '2026-12-31' as typeof payment.date })).toEqual({
+      status: 'conflict',
+    });
+    expect(provider.reportInvoicePayment).toHaveBeenCalledExactlyOnceWith('7', payment, {
+      beforeSending: expect.any(Function),
+    });
+    await report({ ...payment, id: 'own:test:inpay_2' });
+    expect(provider.reportInvoicePayment).toHaveBeenCalledTimes(2);
+  });
+
+  it('looks for the payment before it repeats an attempt with an unknown outcome', async () => {
+    provider.reportInvoicePayment.mockRejectedValueOnce(unknown());
+    await expect(submitter.reportPayment(invoice, '7', payment)).rejects.toMatchObject({
+      code: 'SUBMISSION_OUTCOME_UNKNOWN',
+    });
+    now += 301_000;
+    provider.findInvoicePayment.mockResolvedValue({ providerReference: '90' });
+    expect(await submitter.reportPayment(invoice, '7', payment)).toEqual({
+      ...reported,
+      sentNow: false,
+    });
+    expect(provider.findInvoicePayment).toHaveBeenCalledExactlyOnceWith('7', payment);
+    expect(provider.reportInvoicePayment).toHaveBeenCalledOnce();
+  });
+
+  it('never declares the same money twice when a payment is corrected after an unknown outcome', async () => {
+    provider.reportInvoicePayment.mockRejectedValueOnce(unknown());
+    await expect(submitter.reportPayment(invoice, '7', payment)).rejects.toMatchObject({
+      code: 'SUBMISSION_OUTCOME_UNKNOWN',
+    });
+    now += 301_000;
+    // The provider only knows payments by their day and amounts: it cannot find the first one.
+    provider.findInvoicePayment.mockResolvedValue(null);
+    const corrected = { ...payment, date: '2026-12-31' as typeof payment.date };
+    expect(await submitter.reportPayment(invoice, '7', corrected)).toEqual({ status: 'conflict' });
+    expect(provider.reportInvoicePayment).toHaveBeenCalledOnce();
+
+    // The first content settles it.
+    now += 301_000;
+    provider.findInvoicePayment.mockResolvedValue({ providerReference: '90' });
+    expect(await submitter.reportPayment(invoice, '7', payment)).toEqual({
+      ...reported,
+      sentNow: false,
+    });
+  });
+
+  it('reports a payment again on the invoice that replaces an invalid one', async () => {
+    provider.reportInvoicePayment.mockResolvedValue({ providerReference: '90' });
+    await submitter.reportPayment(invoice, '7', payment);
+    expect(await submitter.reportPayment(invoice, '8', payment)).toMatchObject({ sentNow: true });
+    expect(provider.reportInvoicePayment.mock.calls.map(([reference]) => reference)).toEqual([
+      '7',
+      '8',
+    ]);
   });
 });
 

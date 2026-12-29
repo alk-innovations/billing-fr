@@ -133,7 +133,13 @@ describe('allocateAmount', () => {
   it('allocates nothing over nothing, but refuses an amount over zero weights', () => {
     expect(allocateAmount(0, [0, 0])).toEqual([0, 0]);
     expect(() => allocateAmount(1, [0, 0])).toThrow();
-    expect(() => allocateAmount(1, [-1, 2])).toThrow();
+    expect(() => allocateAmount(1, [-1, 1])).toThrow();
+  });
+
+  it('gives negative weights a share of the opposite sign', () => {
+    expect(allocateAmount(4915, [6000, -1085])).toEqual([6000, -1085]);
+    expect(allocateAmount(-4915, [6000, -1085])).toEqual([-6000, 1085]);
+    expect(allocateAmount(100, [-2, -1])).toEqual([67, 33]);
   });
 
   it('never loses or creates a cent, and stays within one unit of the exact share', () => {

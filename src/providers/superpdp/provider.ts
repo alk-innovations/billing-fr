@@ -1,6 +1,8 @@
 import { StripeFranceError } from '../../core/errors.ts';
+import { formatAmount, type MinorUnits } from '../../core/money.ts';
 import { toCii } from '../../invoicing/cii.ts';
 import type { ElectronicAddress, ElectronicInvoice } from '../../invoicing/model.ts';
+import type { ReportedPayment } from '../../invoicing/payments.ts';
 import {
   type DirectoryLookup,
   type ElectronicInvoicingProvider,
@@ -9,6 +11,8 @@ import {
   type InvoiceStatus,
   wasDiscarded,
 } from '../../invoicing/provider.ts';
+import type { ReportingProvider } from '../../reporting/provider.ts';
+import type { ReportedTransaction } from '../../reporting/records.ts';
 import { asRecord, invalidResponse, SuperPdpClient, type SuperPdpClientOptions } from './http.ts';
 
 /** Options of {@link SuperPdpProvider}. */
@@ -35,6 +39,9 @@ export const SUPER_PDP_CAPABILITIES = {
     creditNoteSubmission: 'contract',
     invoiceEvents: 'contract',
     directoryLookup: 'contract',
+    invoicePayments: 'contract',
+    transactionReporting: 'contract',
+    paymentReporting: 'contract',
   },
 } as const;
 
@@ -66,6 +73,8 @@ const STATUSES: Readonly<Record<string, InvoiceStatus>> = {
 };
 
 const PAGE = 1000;
+const RECORDS_PER_REQUEST = 500;
+const PAYMENT_RECEIVED = 'fr:212';
 
 /**
  * SUPER PDP, an accredited French platform. **Experimental**: written from its public API
@@ -79,7 +88,7 @@ const PAGE = 1000;
  * const lookup = await provider.lookupCompany('100000009');
  * ```
  */
-export class SuperPdpProvider implements ElectronicInvoicingProvider {
+export class SuperPdpProvider implements ElectronicInvoicingProvider, ReportingProvider {
   readonly name = 'superpdp';
   readonly environment: 'sandbox' | 'production';
   readonly #client: SuperPdpClient;
@@ -104,19 +113,16 @@ export class SuperPdpProvider implements ElectronicInvoicingProvider {
     const body = await this.#client.request({
       method: 'POST',
       path: '/v1.beta/invoices',
-      query: { external_id: options.externalId, processing_rule: 'B2B' },
+      query: {
+        external_id: options.externalId,
+        processing_rule: invoice.scope === 'B2BINT' ? 'B2BInt' : 'B2B',
+      },
       body: { contentType: 'application/xml', content: toCii(invoice) },
       repeat: 'once',
       beforeSending: options.beforeSending,
     });
     const { id } = asRecord(body);
-    if (typeof id !== 'number') {
-      throw new StripeFranceError(
-        'SUBMISSION_OUTCOME_UNKNOWN',
-        'SUPER PDP accepted the invoice without giving its identifier.',
-        { remediation: 'Look for the document before sending it again.' },
-      );
-    }
+    if (typeof id !== 'number') throw missingReference();
     return { providerReference: String(id) };
   }
 
@@ -154,21 +160,136 @@ export class SuperPdpProvider implements ElectronicInvoicingProvider {
     }
   }
 
-  async getInvoiceEvents(providerReference: string): Promise<readonly InvoiceEvent[]> {
-    const events: InvoiceEvent[] = [];
-    let after: string | null = null;
-    for (;;) {
-      const page: InvoiceEventPage = await this.#events({ after, invoiceId: providerReference });
-      events.push(...page.events);
-      if (!page.hasMore) return events;
-      after = page.cursor;
+  async reportInvoicePayment(
+    providerReference: string,
+    payment: ReportedPayment,
+    options: { readonly beforeSending?: () => Promise<void> } = {},
+  ): Promise<{ readonly providerReference: string }> {
+    this.#assertMode([payment]);
+    await this.#assertEnvironment();
+    const { reason } = payment;
+    const body = asRecord(
+      await this.#client.request({
+        method: 'POST',
+        path: '/v1.beta/invoice_events',
+        body: json({
+          invoice_id: Number(providerReference),
+          status_code: PAYMENT_RECEIVED,
+          details: [
+            {
+              reported_data: payment.breakdown.map(({ rate, amount }) => ({
+                // Amount received, VAT included.
+                type_code: 'MEN',
+                amount: formatAmount(amount, payment.currency),
+                currency_code: payment.currency,
+                value_percent: rate,
+                date: payment.date,
+              })),
+              ...(reason && { notes: [{ contents: [{ content: reason }] }] }),
+            },
+          ],
+        }),
+        repeat: 'once',
+        beforeSending: options.beforeSending,
+      }),
+    );
+    if (typeof body['id'] !== 'number') throw missingReference();
+    return { providerReference: String(body['id']) };
+  }
+
+  async findInvoicePayment(
+    providerReference: string,
+    payment: ReportedPayment,
+  ): Promise<{ readonly providerReference: string } | null> {
+    const expected = payment.breakdown
+      .map(({ rate, amount }) => `${payment.date} ${Number(rate)} ${amount}`)
+      .sort();
+    for await (const event of this.#rawEvents(providerReference)) {
+      if (event['status_code'] !== PAYMENT_RECEIVED) continue;
+      const found = recordsOf(event['details'])
+        .flatMap((detail) => recordsOf(detail['reported_data']))
+        .filter((data) => data['type_code'] === 'MEN')
+        .map((data) => {
+          const amount = Math.round(Number(data['amount']) * 100);
+          return `${String(data['date'])} ${Number(data['value_percent'])} ${amount}`;
+        })
+        .sort();
+      if (found.join() === expected.join()) return { providerReference: String(event['id']) };
+    }
+    return null;
+  }
+
+  async reportTransactions(transactions: readonly ReportedTransaction[]): Promise<void> {
+    await this.#report('/v1.beta/b2c_transactions', transactions, (transaction) => {
+      const amount = (value: MinorUnits) => formatAmount(value, transaction.currency);
+      return {
+        external_id: transaction.id,
+        role_code: 'SE',
+        category_code: transaction.category,
+        date: transaction.date,
+        currency: transaction.currency,
+        tax_exclusive_amount: amount(transaction.excludingVat),
+        tax_total: amount(transaction.vat),
+        tax_subtotals: transaction.breakdown.map(({ rate, taxableAmount, taxAmount }) => ({
+          tax_percent: rate,
+          taxable_amount: amount(taxableAmount),
+          tax_total: amount(taxAmount),
+        })),
+        // UNTDID 2475: VAT due on the date of the invoice. Only stated by sellers who opted for it.
+        ...(transaction.vatDueOn === 'debit' && { tax_due_date_type_code: '5' }),
+      };
+    });
+  }
+
+  async reportPayments(payments: readonly ReportedPayment[]): Promise<void> {
+    await this.#report('/v1.beta/b2c_payments', payments, ({ id, date, currency, breakdown }) => ({
+      external_id: id,
+      date,
+      subtotals: breakdown.map(({ rate, amount }) => ({
+        tax_percent: rate,
+        amount: formatAmount(amount, currency),
+        currency_code: currency,
+      })),
+    }));
+  }
+
+  /** Records are stored by `external_id`: one that is sent twice is ignored. */
+  async #report<Item extends { readonly livemode: boolean }>(
+    path: string,
+    items: readonly Item[],
+    write: (item: Item) => object,
+  ): Promise<void> {
+    this.#assertMode(items);
+    if (items.length === 0) return;
+    await this.#assertEnvironment();
+    for (let start = 0; start < items.length; start += RECORDS_PER_REQUEST) {
+      const data = items.slice(start, start + RECORDS_PER_REQUEST).map(write);
+      await this.#client.request({ method: 'POST', path, body: json({ data }), repeat: 'safe' });
     }
   }
 
-  listInvoiceEvents(
+  /** Refuses test data in production, and real sales in the sandbox. */
+  #assertMode(items: readonly { readonly livemode: boolean }[]): void {
+    if (items.every(({ livemode }) => livemode === (this.environment === 'production'))) return;
+    throw new StripeFranceError(
+      'PROVIDER_ENVIRONMENT_MISMATCH',
+      'Live sales go to the production environment, and test sales to the sandbox.',
+      { details: { environment: this.environment } },
+    );
+  }
+
+  async getInvoiceEvents(providerReference: string): Promise<readonly InvoiceEvent[]> {
+    const events: InvoiceEvent[] = [];
+    for await (const event of this.#rawEvents(providerReference)) events.push(toEvent(event));
+    return events;
+  }
+
+  async listInvoiceEvents(
     options: { readonly after?: string | null; readonly limit?: number } = {},
   ): Promise<InvoiceEventPage> {
-    return this.#events(options);
+    const { data, hasMore } = await this.#eventPage(options);
+    const events = data.map(toEvent);
+    return { events, cursor: events.at(-1)?.id ?? options.after ?? null, hasMore };
   }
 
   async lookupCompany(siren: string): Promise<DirectoryLookup> {
@@ -201,11 +322,26 @@ export class SuperPdpProvider implements ElectronicInvoicingProvider {
     return { status: isListed ? 'no_platform' : 'absent' };
   }
 
-  async #events(options: {
+  /** Every event of an invoice, oldest first. */
+  async *#rawEvents(invoiceId: string): AsyncGenerator<ApiRecord> {
+    let after: string | null = null;
+    for (;;) {
+      const page: { data: ApiRecord[]; hasMore: boolean } = await this.#eventPage({
+        after,
+        invoiceId,
+      });
+      yield* page.data;
+      const last = page.data.at(-1);
+      if (!page.hasMore || !last) return;
+      after = String(last['id']);
+    }
+  }
+
+  async #eventPage(options: {
     readonly after?: string | null;
     readonly limit?: number;
     readonly invoiceId?: string;
-  }): Promise<InvoiceEventPage> {
+  }): Promise<{ data: ApiRecord[]; hasMore: boolean }> {
     await this.#assertEnvironment();
     const page = asRecord(
       await this.#client.request({
@@ -219,12 +355,8 @@ export class SuperPdpProvider implements ElectronicInvoicingProvider {
         repeat: 'safe',
       }),
     );
-    const events = listOf(page['data']).map(toEvent);
-    return {
-      events,
-      cursor: events.at(-1)?.id ?? options.after ?? null,
-      hasMore: page['has_after'] === true && events.length > 0,
-    };
+    const data = listOf(page['data']);
+    return { data, hasMore: page['has_after'] === true && data.length > 0 };
   }
 
   /** Refuses to work with credentials of the other environment. Checked once. */
@@ -254,10 +386,27 @@ export class SuperPdpProvider implements ElectronicInvoicingProvider {
   }
 }
 
-function listOf(value: unknown): Readonly<Record<string, unknown>>[] {
+type ApiRecord = Readonly<Record<string, unknown>>;
+
+const json = (value: unknown) => ({
+  contentType: 'application/json',
+  content: JSON.stringify(value),
+});
+
+const recordsOf = (value: unknown): ApiRecord[] =>
+  Array.isArray(value) ? value.map(asRecord) : [];
+
+function listOf(value: unknown): ApiRecord[] {
   if (!Array.isArray(value)) throw invalidResponse();
-  return value.map(asRecord);
+  return recordsOf(value);
 }
+
+const missingReference = () =>
+  new StripeFranceError(
+    'SUBMISSION_OUTCOME_UNKNOWN',
+    'SUPER PDP accepted the document without giving its identifier.',
+    { remediation: 'Look for the document before sending it again.' },
+  );
 
 /** `0225:100000009` */
 function addressOf(identifier: unknown): ElectronicAddress[] {
@@ -265,10 +414,9 @@ function addressOf(identifier: unknown): ElectronicAddress[] {
   return scheme && value ? [{ scheme, value }] : [];
 }
 
-function toEvent(event: Readonly<Record<string, unknown>>): InvoiceEvent {
+function toEvent(event: ApiRecord): InvoiceEvent {
   const code = event['status_code'];
   if (typeof event['id'] !== 'number' || typeof code !== 'string') throw invalidResponse();
-  const details = Array.isArray(event['details']) ? event['details'].map(asRecord) : [];
   const { reason } = asRecord(event['data']);
   return {
     id: String(event['id']),
@@ -276,7 +424,7 @@ function toEvent(event: Readonly<Record<string, unknown>>): InvoiceEvent {
     status: STATUSES[code] ?? 'other',
     providerCode: code,
     occurredAt: String(event['created_at']),
-    reasonCodes: details.flatMap((detail) =>
+    reasonCodes: recordsOf(event['details']).flatMap((detail) =>
       typeof detail['reason'] === 'string' ? detail['reason'] : [],
     ),
     message: typeof reason === 'string' && reason !== '' ? reason : null,

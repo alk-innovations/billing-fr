@@ -13,3 +13,5 @@ holds is not rewritten: a new one replaces it and links back.
 | [0006](0006-tax-rules-as-dated-data.md) | Tax rules as dated data |
 | [0007](0007-cii-as-the-only-invoice-format.md) | CII as the only invoice format |
 | [0008](0008-submissions-with-an-uncertain-state.md) | Submissions with an uncertain state |
+| [0009](0009-reporting-individual-sales.md) | Reporting sales one by one, and routing apart from sending |
+| [0010](0010-one-optional-entry-point.md) | One optional entry point over independent parts |

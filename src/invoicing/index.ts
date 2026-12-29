@@ -1,6 +1,7 @@
 export type { CalendarDate } from '../core/dates.ts';
 export type { Issue } from '../core/issues.ts';
 export { toCii } from './cii.ts';
+export { documentId } from './document-id.ts';
 export {
   type InvoiceMappingOptions,
   type InvoiceMappingResult,
@@ -8,6 +9,7 @@ export {
   mapStripeDocument,
 } from './from-stripe.ts';
 export type { InvoiceIssue, InvoiceIssueCode } from './issues.ts';
+export { legalIdentifierOf } from './legal-identifier.ts';
 export type {
   ElectronicAddress,
   ElectronicInvoice,
@@ -25,6 +27,16 @@ export type {
   VatBreakdown,
   VatCategory,
 } from './model.ts';
+export {
+  loadStripePayments,
+  type PaymentInput,
+  type ReportedPayment,
+  type StripeInvoicePaymentLike,
+  type StripePayment,
+  type StripePaymentsClient,
+  type StripeRefundLike,
+  toReportedPayment,
+} from './payments.ts';
 export {
   type DirectoryLookup,
   type ElectronicInvoicingProvider,
@@ -51,9 +63,9 @@ export {
 export type { SubmissionOutcome, SubmissionStart, SubmissionStore } from './submission-store.ts';
 export { InMemorySubmissionStore } from './submission-store.ts';
 export {
-  documentId,
   InvoiceSubmitter,
   type InvoiceSubmitterOptions,
+  type PaymentReportResult,
   type SubmissionResult,
 } from './submitter.ts';
 export { validateInvoice } from './validate.ts';

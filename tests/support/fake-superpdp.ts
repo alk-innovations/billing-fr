@@ -97,7 +97,18 @@ interface Operation {
   readonly query: Readonly<Record<string, object>>;
   readonly required: readonly string[];
   readonly contentTypes: readonly string[];
+  readonly body?: object;
   readonly response: string;
+}
+
+/** The API ignores unknown fields in silence, so the schemas alone would not catch a wrong name. */
+function closed(schema: unknown): unknown {
+  if (Array.isArray(schema)) return schema.map(closed);
+  if (typeof schema !== 'object' || schema === null) return schema;
+  const reference = '$ref' in schema && String(schema.$ref).replace('#/schemas/', '');
+  if (reference) return closed(api.schemas[reference as keyof typeof api.schemas]);
+  const copy = Object.fromEntries(Object.entries(schema).map(([key, item]) => [key, closed(item)]));
+  return 'properties' in schema ? { ...copy, additionalProperties: false } : copy;
 }
 
 function checkRequest(name: string, request: RecordedRequest): Operation {
@@ -118,6 +129,9 @@ function checkRequest(name: string, request: RecordedRequest): Operation {
   const contentType = request.headers.get('content-type');
   if (contentType && !operation.contentTypes.includes(contentType)) {
     throw new Error(`Unsupported content type: ${contentType}`);
+  }
+  if (operation.body && !ajv.validate(closed(operation.body) as object, JSON.parse(request.body))) {
+    throw new Error(`Invalid body: ${ajv.errorsText()}`);
   }
   return operation;
 }

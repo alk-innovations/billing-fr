@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
 import { isStripeFranceError, StripeFranceError } from '../core/errors.ts';
+import { documentId } from './document-id.ts';
 import { hasErrors, type InvoiceIssue } from './issues.ts';
-import type { ElectronicInvoice, InvoiceSource } from './model.ts';
+import type { ElectronicInvoice } from './model.ts';
+import type { ReportedPayment } from './payments.ts';
 import { type ElectronicInvoicingProvider, wasDiscarded } from './provider.ts';
 import type { SubmissionStore } from './submission-store.ts';
 import { validateInvoice } from './validate.ts';
@@ -39,14 +41,22 @@ export type SubmissionResult =
   | { readonly status: 'invalid'; readonly issues: readonly InvoiceIssue[] }
   | { readonly status: 'in_progress' | 'conflict' };
 
-/** Identifier of a Stripe document: unique across accounts and modes, 64 characters at most. */
-export function documentId(source: InvoiceSource): string {
-  const id = [
-    source.stripeAccount ?? 'own',
-    source.livemode ? 'live' : 'test',
-    source.stripeId,
-  ].join(':');
-  return id.length <= 64 ? id : createHash('sha256').update(id).digest('hex');
+/** Result of a payment report. Each status means the same as in {@link SubmissionResult}. */
+export type PaymentReportResult = Extract<
+  SubmissionResult,
+  { readonly status: 'submitted' | 'in_progress' | 'conflict' }
+>;
+
+/** Something to send once. */
+interface Work {
+  readonly key: string;
+  readonly contentHash: string;
+  /** Whether `find` recognizes it by its identifier, or only by its content. */
+  readonly foundBy: 'identifier' | 'content';
+  readonly find: () => Promise<{ readonly providerReference: string } | null>;
+  readonly send: (
+    beforeSending: () => Promise<void>,
+  ) => Promise<{ readonly providerReference: string }>;
 }
 
 /** JSON with sorted keys, so that equal contents have equal hashes. */
@@ -58,6 +68,8 @@ function canonicalJson(value: unknown): string {
   );
 }
 
+const hash = (value: unknown) => createHash('sha256').update(canonicalJson(value)).digest('hex');
+
 /**
  * Hash of what makes an invoice what it is. How and when it is paid is left out: an invoice sent
  * again after its payment is still the same invoice.
@@ -65,9 +77,7 @@ function canonicalJson(value: unknown): string {
 function contentHash(invoice: ElectronicInvoice): string {
   const { framework: _, dueDate: __, paymentMeans: ___, totals, ...content } = invoice;
   const { excludingVat, vat, includingVat } = totals;
-  return createHash('sha256')
-    .update(canonicalJson({ ...content, totals: { excludingVat, vat, includingVat } }))
-    .digest('hex');
+  return hash({ ...content, totals: { excludingVat, vat, includingVat } });
 }
 
 const outcomeUnknown = (cause?: unknown) =>
@@ -118,34 +128,44 @@ export class InvoiceSubmitter {
     if (hasErrors(issues)) return { status: 'invalid', issues };
     if (options.dryRun) return { status: 'ready' };
 
-    const key = this.#key(invoice);
-    const attempt = { key, contentHash: contentHash(invoice), leaseSeconds: this.#leaseSeconds };
-    let start = await this.#store.begin(attempt);
-    if (start.status === 'uncertain') {
-      const { leaseToken } = start;
-      const externalId = documentId(invoice.source);
-      const found = await this.#provider.findInvoice(externalId, {
-        sentAfter: invoice.source.finalizedAt,
-      });
-      if (found) {
-        await this.#store.finish({ key, leaseToken, outcome: { status: 'submitted', ...found } });
-        return start.contentChanged
-          ? { status: 'conflict' }
-          : { status: 'submitted', ...found, sentNow: false };
-      }
-      await this.#store.finish({ key, leaseToken, outcome: { status: 'not_sent' } });
-      start = await this.#store.begin(attempt);
-    }
-    switch (start.status) {
-      case 'started':
-        return this.#send(invoice, key, start.leaseToken);
-      case 'submitted':
-        return { ...start, sentNow: false };
-      case 'conflict':
-        return { status: 'conflict' };
-      default:
-        return { status: 'in_progress' };
-    }
+    const externalId = documentId(invoice.source);
+    return this.#once({
+      key: this.#key(invoice),
+      contentHash: contentHash(invoice),
+      foundBy: 'identifier',
+      find: () => this.#provider.findInvoice(externalId, { sentAfter: invoice.source.finalizedAt }),
+      send: (beforeSending) => this.#provider.submitInvoice(invoice, { externalId, beforeSending }),
+    });
+  }
+
+  /**
+   * Says that an invoice was paid, or refunded, with the "payment received" status. Each
+   * payment is reported once, by its identifier.
+   *
+   * Only needed when `routeSale` answers `invoice_status`. Call it for each partial payment. Two
+   * payments of the same invoice, day and amounts cannot be told apart if the outcome of the second
+   * one is unknown: it is then taken for the first.
+   *
+   * After `SUBMISSION_OUTCOME_UNKNOWN`, call it again with the same payment. Another date or amount
+   * gives a `conflict`: settle the first report, then cancel it with `reverseRecord`.
+   *
+   * @param providerReference - Reference of the invoice, returned by `submit`.
+   */
+  async reportPayment(
+    invoice: ElectronicInvoice,
+    providerReference: string,
+    payment: ReportedPayment,
+  ): Promise<PaymentReportResult> {
+    this.#assertCanSend(invoice);
+    return this.#once({
+      // An invoice that was reopened has another reference, and none of its payments yet.
+      key: `${this.#key(invoice)}:${providerReference}:${payment.id}`,
+      contentHash: hash(payment),
+      foundBy: 'content',
+      find: () => this.#provider.findInvoicePayment(providerReference, payment),
+      send: (beforeSending) =>
+        this.#provider.reportInvoicePayment(providerReference, payment, { beforeSending }),
+    });
   }
 
   /**
@@ -171,11 +191,11 @@ export class InvoiceSubmitter {
   }
 
   #assertCanSend({ scope, source }: ElectronicInvoice): void {
-    if (scope !== 'B2B') {
+    if (scope !== 'B2B' && scope !== 'B2BINT') {
       throw new StripeFranceError(
         'INVALID_ARGUMENT',
-        'Only sales between businesses established in France are e-invoiced.',
-        { remediation: 'Report the other sales with the reporting module.' },
+        'Invoices to consumers are not sent to a platform: it does not need their identity.',
+        { remediation: 'Report these sales in daily totals, with toReportedTransaction.' },
       );
     }
     if (source.livemode !== (this.#provider.environment === 'production')) {
@@ -187,11 +207,39 @@ export class InvoiceSubmitter {
     }
   }
 
-  async #send(
-    invoice: ElectronicInvoice,
-    key: string,
-    leaseToken: string,
-  ): Promise<SubmissionResult> {
+  /** Sends something once, or finds out whether an earlier attempt did. */
+  async #once(work: Work): Promise<PaymentReportResult> {
+    const { key } = work;
+    const attempt = { key, contentHash: work.contentHash, leaseSeconds: this.#leaseSeconds };
+    let start = await this.#store.begin(attempt);
+    if (start.status === 'uncertain') {
+      const { leaseToken } = start;
+      // The provider cannot be asked for a content that is no longer known. The attempt stays open:
+      // the first content, sent again, settles it.
+      if (start.contentChanged && work.foundBy === 'content') return { status: 'conflict' };
+      const found = await work.find();
+      if (found) {
+        await this.#store.finish({ key, leaseToken, outcome: { status: 'submitted', ...found } });
+        return start.contentChanged
+          ? { status: 'conflict' }
+          : { status: 'submitted', ...found, sentNow: false };
+      }
+      await this.#store.finish({ key, leaseToken, outcome: { status: 'not_sent' } });
+      start = await this.#store.begin(attempt);
+    }
+    switch (start.status) {
+      case 'started':
+        return this.#send(work, start.leaseToken);
+      case 'submitted':
+        return { ...start, sentNow: false };
+      case 'conflict':
+        return { status: 'conflict' };
+      default:
+        return { status: 'in_progress' };
+    }
+  }
+
+  async #send({ key, send }: Work, leaseToken: string): Promise<PaymentReportResult> {
     const lease = { key, leaseToken, leaseSeconds: this.#leaseSeconds };
     let isLeaseLost = false;
     // A provider may wait a long time before it sends, for example when it is rate limited. Another
@@ -202,10 +250,7 @@ export class InvoiceSubmitter {
     };
     let sent: { readonly providerReference: string };
     try {
-      sent = await this.#provider.submitInvoice(invoice, {
-        externalId: documentId(invoice.source),
-        beforeSending,
-      });
+      sent = await send(beforeSending);
     } catch (error) {
       if (isLeaseLost) return { status: 'in_progress' };
       if (isStripeFranceError(error) && error.code !== 'SUBMISSION_OUTCOME_UNKNOWN') {

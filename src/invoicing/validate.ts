@@ -3,6 +3,7 @@ import { divideRoundHalfUp, type ExactDecimal, parseDecimal, pow10 } from '../co
 import { type MinorUnits, sumAmounts, taxOnExclusiveAmount } from '../core/money.ts';
 import { isValidSiren, isValidSiret, parseVatNumber } from '../tax/validation/identifiers.ts';
 import { type InvoiceIssue, type InvoiceIssueCode, invoiceIssue } from './issues.ts';
+import { legalIdentifierOf } from './legal-identifier.ts';
 import type { ElectronicInvoice, InvoiceLine, InvoiceParty, LineVat } from './model.ts';
 
 /** Rates French platforms accept, past ones included (rule BR-FR-16 of the FNFE-MPE). */
@@ -184,10 +185,15 @@ export function validateInvoice(invoice: ElectronicInvoice): InvoiceIssue[] {
   if (invoice.seller.address.country !== 'FR') {
     report('SELLER_NOT_FRENCH', 'seller.address.country');
   }
-  // The seller is always identified. The buyer only is between businesses established in France.
+  // The seller is always identified. Nothing is reported about a consumer, so nothing is needed.
   const { livemode } = invoice.source;
   checkParty(invoice.seller, 'seller', { isB2B: true, livemode }, report);
-  checkParty(invoice.buyer, 'buyer', { isB2B, livemode }, report);
+  if (isB2B || invoice.scope === 'B2BINT') {
+    checkParty(invoice.buyer, 'buyer', { isB2B, livemode }, report);
+  }
+  if (invoice.scope === 'B2BINT' && !legalIdentifierOf(invoice.buyer)) {
+    report('BUYER_IDENTIFIER_REQUIRED', 'buyer');
+  }
   if (!invoice.seller.vatNumber) report('REQUIRED', 'seller.vatNumber');
 
   if (invoice.kind === 'credit_note' && invoice.precedingInvoices.length === 0) {

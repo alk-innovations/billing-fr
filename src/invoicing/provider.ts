@@ -1,4 +1,5 @@
 import type { ElectronicAddress, ElectronicInvoice } from './model.ts';
+import type { ReportedPayment } from './payments.ts';
 
 /**
  * What happened to an invoice, in terms every platform shares. The names follow the French life
@@ -112,6 +113,20 @@ export interface ElectronicInvoicingProvider {
       /** Instant before which it cannot have been sent, in ISO 8601. */
       readonly sentAfter: string;
     },
+  ): Promise<{ readonly providerReference: string } | null>;
+  /**
+   * Adds the "payment received" status to an invoice. Same contract as `submitInvoice`. Returns the
+   * reference of the event.
+   */
+  reportInvoicePayment(
+    providerReference: string,
+    payment: ReportedPayment,
+    options?: { readonly beforeSending?: () => Promise<void> },
+  ): Promise<{ readonly providerReference: string }>;
+  /** Looks for a payment reported earlier on an invoice. */
+  findInvoicePayment(
+    providerReference: string,
+    payment: ReportedPayment,
   ): Promise<{ readonly providerReference: string } | null>;
   /** Events of one invoice, oldest first. */
   getInvoiceEvents(providerReference: string): Promise<readonly InvoiceEvent[]>;

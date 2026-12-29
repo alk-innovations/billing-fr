@@ -4,12 +4,13 @@ import {
   InMemorySubmissionStore,
   InvoiceSubmitter,
   mapStripeDocument,
+  toReportedPayment,
 } from '../../../src/invoicing/index.ts';
 import {
-  type SuperPdpClientOptions,
   SuperPdpProvider,
   type SuperPdpRequestLog,
 } from '../../../src/providers/superpdp/index.ts';
+import { toReportedTransaction } from '../../../src/reporting/index.ts';
 import {
   FakeSuperPdp,
   failure,
@@ -31,7 +32,10 @@ function invoice(): ElectronicInvoice {
   return result.invoice;
 }
 
-function connect(api: FakeSuperPdp, extra: Partial<SuperPdpClientOptions> = {}) {
+function connect(
+  api: FakeSuperPdp,
+  extra: Partial<ConstructorParameters<typeof SuperPdpProvider>[0]> = {},
+) {
   return new SuperPdpProvider({
     clientId: 'client',
     clientSecret: 'secret-value',
@@ -70,6 +74,12 @@ describe('submission', () => {
     expect(request?.headers.get('content-type')).toBe('application/xml');
     expect(request?.headers.get('authorization')).toBe('Bearer token-1');
     expect(request?.body).toContain('<ram:ID>EXEMPLE-0042</ram:ID>');
+  });
+
+  it('says that the invoice of a business abroad is for the administration only', async () => {
+    const api = new FakeSuperPdp().always(POST, () => sentInvoice(7));
+    await connect(api).submitInvoice({ ...invoice(), scope: 'B2BINT' }, { externalId: 'x' });
+    expect(api.calls[0]?.query).toMatchObject({ processing_rule: 'B2BInt' });
   });
 
   it('sends nothing with credentials of the other environment', async () => {
@@ -124,7 +134,7 @@ describe('submission', () => {
   it('keeps the explanation of a refusal out of errors unless asked to', async () => {
     const message = 'receiver address does not exist: Cliente Exemple SARL';
     const api = new FakeSuperPdp().always(POST, () => failure(400, { message, code: 1234 }));
-    const refused = (extra?: Partial<SuperPdpClientOptions>) =>
+    const refused = (extra?: Partial<ConstructorParameters<typeof SuperPdpProvider>[0]>) =>
       connect(api, extra)
         .submitInvoice(invoice(), { externalId: 'x' })
         .catch((error: Error) => error as Error & { cause?: Error });
@@ -481,5 +491,168 @@ describe('requests', () => {
           }),
       ).toThrowError(expect.objectContaining({ code: 'INVALID_CONFIGURATION' }));
     }
+  });
+});
+
+describe('payments of an invoice', () => {
+  const CREATE = 'POST /v1.beta/invoice_events';
+  const received = (id: number, amount: string, extra: object = {}) =>
+    invoiceEvent(id, 'fr:212', {
+      details: [
+        {
+          reported_data: [
+            { type_code: 'MEN', amount, value_percent: '20.00', date: '2026-12-30', ...extra },
+          ],
+        },
+      ],
+    });
+  const pay = (amount: number) =>
+    toReportedPayment(invoice(), { id: 'inpay_1', date: '2026-12-30', amount });
+
+  it('adds the status with the amount received for each rate', async () => {
+    const api = new FakeSuperPdp().always(CREATE, () => received(90, '24.00'));
+    const sent = await connect(api).reportInvoicePayment('7', pay(2400));
+    expect(sent).toEqual({ providerReference: '90' });
+    expect(JSON.parse(api.calls[0]?.body ?? '')).toEqual({
+      invoice_id: 7,
+      status_code: 'fr:212',
+      details: [
+        {
+          reported_data: [
+            {
+              type_code: 'MEN',
+              amount: '24.00',
+              currency_code: 'EUR',
+              value_percent: '20',
+              date: '2026-12-30',
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it('gives the reason when money was given back', async () => {
+    const api = new FakeSuperPdp().always(CREATE, () => received(90, '-12.00'));
+    await connect(api).reportInvoicePayment('7', pay(-1200));
+    expect(JSON.parse(api.calls[0]?.body ?? '')).toMatchObject({
+      details: [
+        {
+          reported_data: [{ amount: '-12.00' }],
+          notes: [{ contents: [{ content: 'Remboursement' }] }],
+        },
+      ],
+    });
+  });
+
+  it('never repeats it after an ambiguous failure', async () => {
+    const api = new FakeSuperPdp().always(CREATE, () => failure(502));
+    await expect(settle(connect(api).reportInvoicePayment('7', pay(2400)))).rejects.toMatchObject({
+      code: 'SUBMISSION_OUTCOME_UNKNOWN',
+    });
+    expect(api.calls).toHaveLength(1);
+  });
+
+  it('recognizes a payment reported earlier by its day and amounts', async () => {
+    const api = new FakeSuperPdp().sequence(
+      EVENTS,
+      () => ({
+        data: [
+          invoiceEvent(1, 'fr:200'),
+          received(2, '12.00'),
+          received(3, '24.00', { date: '2026-12-29' }),
+        ],
+        has_after: true,
+      }),
+      () => ({ data: [received(4, '24.0')], has_after: false }),
+    );
+    const provider = connect(api);
+    expect(await provider.findInvoicePayment('7', pay(2400))).toEqual({ providerReference: '4' });
+    expect(api.calls[1]?.query).toMatchObject({ invoice_id: '7', starting_after_id: '3' });
+    expect(await provider.findInvoicePayment('7', pay(1000))).toBeNull();
+  });
+
+  it('refuses test payments in production', async () => {
+    const api = new FakeSuperPdp('production');
+    const provider = connect(api, { environment: 'production' });
+    await expect(provider.reportInvoicePayment('7', pay(2400))).rejects.toMatchObject({
+      code: 'PROVIDER_ENVIRONMENT_MISMATCH',
+    });
+    expect(api.requests).toEqual([]);
+  });
+});
+
+describe('e-reporting', () => {
+  const TRANSACTIONS = 'POST /v1.beta/b2c_transactions';
+  const PAYMENTS = 'POST /v1.beta/b2c_payments';
+  const sale = toReportedTransaction(invoice(), 'TPS1');
+
+  it('hands over sales without any customer data', async () => {
+    const api = new FakeSuperPdp().always(TRANSACTIONS, () => ({ data: [] }));
+    await connect(api).reportTransactions([sale, { ...sale, id: 'other', vatDueOn: 'debit' }]);
+    const { data } = JSON.parse(api.calls[0]?.body ?? '');
+    const expected = {
+      external_id: 'own:test:in_1',
+      role_code: 'SE',
+      category_code: 'TPS1',
+      date: '2026-12-29',
+      currency: 'EUR',
+      tax_exclusive_amount: '20.00',
+      tax_total: '4.00',
+      tax_subtotals: [{ tax_percent: '20', taxable_amount: '20.00', tax_total: '4.00' }],
+    };
+    expect(data).toEqual([
+      expected,
+      { ...expected, external_id: 'other', tax_due_date_type_code: '5' },
+    ]);
+  });
+
+  it('hands over payments', async () => {
+    const api = new FakeSuperPdp().always(PAYMENTS, () => ({ data: [], has_more: false }));
+    const payment = toReportedPayment(invoice(), {
+      id: 're_1',
+      date: '2026-12-30',
+      amount: -1200,
+    });
+    await connect(api).reportPayments([payment]);
+    expect(JSON.parse(api.calls[0]?.body ?? '')).toEqual({
+      data: [
+        {
+          external_id: 'own:test:re_1',
+          date: '2026-12-30',
+          subtotals: [{ tax_percent: '20', amount: '-12.00', currency_code: 'EUR' }],
+        },
+      ],
+    });
+  });
+
+  it('repeats a failed request, since known records are ignored', async () => {
+    const api = new FakeSuperPdp().sequence(
+      TRANSACTIONS,
+      () => failure(502),
+      () => ({ data: [] }),
+    );
+    await settle(connect(api).reportTransactions([sale]));
+    expect(api.calls).toHaveLength(2);
+    expect(api.calls[1]?.body).toBe(api.calls[0]?.body);
+  });
+
+  it('splits long lists, and sends nothing for an empty one', async () => {
+    const api = new FakeSuperPdp().always(TRANSACTIONS, () => ({ data: [] }));
+    const provider = connect(api);
+    await provider.reportTransactions([]);
+    expect(api.requests).toEqual([]);
+    const many = Array.from({ length: 1001 }, (_, index) => ({ ...sale, id: `sale-${index}` }));
+    await provider.reportTransactions(many);
+    const sizes = api.calls.map(({ body }) => JSON.parse(body).data.length);
+    expect(sizes).toEqual([500, 500, 1]);
+  });
+
+  it('refuses to mix up environments', async () => {
+    const api = new FakeSuperPdp();
+    await expect(
+      connect(api).reportTransactions([sale, { ...sale, id: 'live', livemode: true }]),
+    ).rejects.toMatchObject({ code: 'PROVIDER_ENVIRONMENT_MISMATCH' });
+    expect(api.requests).toEqual([]);
   });
 });

@@ -161,6 +161,21 @@ export const invoice = async () => {
     store: new invoicing_.InMemorySubmissionStore(),
   }) && document.invoice.number;
 };
+export const billing = async () => {
+  const facade = new index_.StripeFrance({
+    stripe,
+    seller: { country: 'FR', vatStatus: 'taxable' },
+    tax: { managedBy: 'library' },
+  });
+  const [payment] = await facade.invoices.payments('in_1');
+  if (decision.status !== 'determined') return null;
+  const route = reporting_.routeSale({
+    decision,
+    seller: { companySize: 'small', vatDueOn: 'receipt' },
+    directory: 'reachable',
+  });
+  return [facade.subscriptions, payment?.amount, route.status];
+};
 export const rate: number | null = decision.status === 'determined' ? decision.rate : null;
 `;
   write('types.mts', withStripe);
