@@ -3,9 +3,9 @@ import { Pool } from 'pg';
 import Stripe from 'stripe';
 import { createExpressApp } from '../webhooks/express.ts';
 import { createBilling } from './billing.ts';
-import { createHandlers } from './handlers.ts';
-import { PostgresSaleStore, salesTable } from './sales.ts';
+import { PostgresSaleStore, salesTables } from './sales.ts';
 import { runWorker } from './worker.ts';
+import { createWorkflow } from './workflow.ts';
 
 function setting(name: string): string {
   const value = process.env[name];
@@ -15,9 +15,11 @@ function setting(name: string): string {
 
 const stripe = new Stripe(setting('STRIPE_SECRET_KEY'));
 const pool = new Pool({ connectionString: setting('DATABASE_URL') });
+// Without a listener, an idle connection that drops would end the process.
+pool.on('error', () => console.error({ database: 'An idle connection was lost.' }));
 // In a real application, copy this SQL into your migrations.
 await pool.query(postgresSchemaSql());
-await pool.query(salesTable);
+await pool.query(salesTables);
 
 const billing = createBilling(stripe, pool, {
   mode: 'test',
@@ -25,7 +27,8 @@ const billing = createBilling(stripe, pool, {
   superPdpClientId: setting('SUPERPDP_CLIENT_ID'),
   superPdpClientSecret: setting('SUPERPDP_CLIENT_SECRET'),
 });
-const handlers = createHandlers({
+// Give `resume` to the page where your team settles the sales in review.
+const { handlers } = createWorkflow({
   stripe,
   billing,
   sales: new PostgresSaleStore(pool),
