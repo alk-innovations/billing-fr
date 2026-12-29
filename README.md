@@ -100,8 +100,10 @@ const billing = new BillingFR({
   },
 });
 
-const prepared = await billing.invoices.prepare('in_123', { decision }); // maps and checks
-if (prepared.status === 'ready') await billing.invoices.submit(prepared); // sends it once
+if (decision.status === 'determined') {
+  const prepared = await billing.invoices.prepare('in_123', { decision }); // maps and checks
+  if (prepared.status === 'ready') await billing.invoices.submit(prepared); // sends it once
+}
 ```
 
 [Configure each part](https://alk-innovations.github.io/billing-fr/stripe/configuration), or use only the one

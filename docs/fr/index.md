@@ -49,8 +49,10 @@ Et elle transforme une facture Stripe en facture électronique, envoyée une seu
 la connexion est coupée :
 
 ```ts
-const prepared = await billing.invoices.prepare('in_123', { decision });
-if (prepared.status === 'ready') await billing.invoices.submit(prepared);
+if (decision.status === 'determined') {
+  const prepared = await billing.invoices.prepare('in_123', { decision });
+  if (prepared.status === 'ready') await billing.invoices.submit(prepared);
+}
 ```
 
 [Commencez par le démarrage rapide](./guide/quickstart.md), ou

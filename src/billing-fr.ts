@@ -178,8 +178,10 @@ export class BillingFRInvoices {
    *
    * @example
    * ```ts
-   * const prepared = await billing.invoices.prepare('in_123', { decision });
-   * if (prepared.status === 'ready') await billing.invoices.submit(prepared);
+   * if (decision.status === 'determined') {
+   *   const prepared = await billing.invoices.prepare('in_123', { decision });
+   *   if (prepared.status === 'ready') await billing.invoices.submit(prepared);
+   * }
    * ```
    */
   async prepare(stripeId: string, options: PrepareInvoiceOptions): Promise<PreparedInvoice> {

@@ -9,7 +9,9 @@ The percentage of a Stripe tax rate cannot be changed, and a rate cannot be dele
 first, and creates it only once.
 
 ```ts
-export async function rateOf() {
+import type { DeterminedTaxDecision } from '@alk-innovations/billing-fr/tax';
+
+export async function rateOf(decision: DeterminedTaxDecision) {
   const lookup = await billing.taxRates.find(decision, 'exclusive');
   if (lookup.status === 'to_create') console.log('Would create', lookup.params);
 

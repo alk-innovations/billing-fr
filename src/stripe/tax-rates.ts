@@ -150,12 +150,14 @@ export class StripeTaxRates {
    *
    * @example
    * ```ts
-   * const taxRate = await taxRates.ensure(decision, 'exclusive');
-   * await stripe.subscriptions.create({
-   *   customer: 'cus_123',
-   *   items: [{ price: 'price_123' }],
-   *   default_tax_rates: [taxRate.id],
-   * });
+   * if (decision.status === 'determined') {
+   *   const taxRate = await taxRates.ensure(decision, 'exclusive');
+   *   await stripe.subscriptions.create({
+   *     customer: 'cus_123',
+   *     items: [{ price: 'price_123' }],
+   *     default_tax_rates: [taxRate.id],
+   *   });
+   * }
    * ```
    */
   async ensure(decision: DeterminedTaxDecision, behavior: TaxBehavior): Promise<StripeTaxRateLike> {
