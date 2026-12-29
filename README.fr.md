@@ -32,8 +32,6 @@ TVA fonctionne aussi sans Stripe.
 npm install @alk-innovations/billing-fr
 ```
 
-La première version est en préparation : elle n’est **pas encore sur npm**.
-
 ## Décider la TVA d’une vente
 
 Sans Stripe, sans compte et sans base de données :

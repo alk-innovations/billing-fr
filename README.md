@@ -4,6 +4,7 @@
   <p><strong>Open-source TypeScript toolkit for French VAT, electronic invoicing and e-reporting.</strong></p>
   <p>
     <a href="https://github.com/alk-innovations/billing-fr/actions/workflows/ci.yml"><img src="https://github.com/alk-innovations/billing-fr/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+    <a href="https://www.npmjs.com/package/@alk-innovations/billing-fr"><img src="https://img.shields.io/npm/v/@alk-innovations/billing-fr?color=0f5c4a" alt="Version on npm"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0f5c4a" alt="MIT license"></a>
   </p>
   <p>
@@ -34,8 +35,6 @@ Stripe subscriptions. The VAT engine also works without Stripe.
 ```sh
 npm install @alk-innovations/billing-fr
 ```
-
-The first version is being prepared and is **not on npm yet**.
 
 ## Decide the VAT of a sale
 

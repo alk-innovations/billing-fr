@@ -1,6 +1,6 @@
 {
   "name": "@alk-innovations/billing-fr",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Open-source TypeScript toolkit for French VAT, electronic invoicing and e-reporting.",
   "keywords": [
     "billing",
