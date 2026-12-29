@@ -40,6 +40,16 @@
         "default": "./dist/tax.cjs"
       }
     },
+    "./stripe": {
+      "import": {
+        "types": "./dist/stripe.d.mts",
+        "default": "./dist/stripe.mjs"
+      },
+      "require": {
+        "types": "./dist/stripe.d.cts",
+        "default": "./dist/stripe.cjs"
+      }
+    },
     "./webhooks": {
       "import": {
         "types": "./dist/webhooks.d.mts",
@@ -85,6 +95,7 @@
     "test:watch": "vitest --project unit",
     "test:coverage": "vitest run --project unit --coverage",
     "test:postgres": "vitest run --project postgres",
+    "test:stripe-mock": "vitest run --project stripe-mock",
     "test:sandbox": "vitest run --project sandbox",
     "test:package": "node scripts/test-package.ts"
   },
