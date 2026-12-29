@@ -51,6 +51,9 @@ describe('validateInvoice', () => {
     expect(abroad('YT')).toEqual(missing);
     expect(abroad('YT', { siren: '200000008' })).toEqual([]);
     expect(abroad('NC')).toEqual(missing);
+    // Part of Germany is outside the VAT area, but the VAT number is enough to identify the buyer.
+    expect(abroad('DE', { vatNumber: 'DE123456789' })).toEqual([]);
+    expect(abroad('DE')).toEqual(missing);
     const ridet = { scheme: '0228', value: '123456789' };
     expect(abroad('NC', { localIdentifier: ridet })).toEqual([]);
   });

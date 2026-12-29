@@ -30,7 +30,6 @@ import {
   type StripeTaxRatesOptions,
 } from './stripe/tax-rates.ts';
 import type { StripeSubscriptionLike } from './stripe/types.ts';
-import type { CustomerType } from './tax/classifications/customer.ts';
 import type { DeterminedTaxDecision, SellerTaxProfile, TaxDecision } from './tax/decision.ts';
 import { TaxResolver, type TaxResolverInput } from './tax/resolver.ts';
 import type { VatNumberValidator } from './tax/validation/vat-number-validator.ts';
@@ -115,11 +114,8 @@ export interface PrepareInvoiceOptions
   > {
   /** Tax decision for this customer on the date of the sale. */
   readonly decision: DeterminedTaxDecision;
-  readonly customer?: {
-    readonly type?: CustomerType | null;
-    /** Skips the lookup in the French directory. Then pass `buyer.electronicAddress` too. */
-    readonly directory?: 'reachable' | 'no_platform' | 'absent';
-  };
+  /** Skips the lookup in the French directory. Then pass `buyer.electronicAddress` too. */
+  readonly directory?: 'reachable' | 'no_platform' | 'absent';
 }
 
 /** A Stripe document, and what the reform requires for it. */
@@ -185,7 +181,7 @@ export class StripeFranceInvoices {
    * ```
    */
   async prepare(stripeId: string, options: PrepareInvoiceOptions): Promise<PreparedInvoice> {
-    const { decision, customer = {}, buyer, ...mappingOptions } = options;
+    const { decision, directory: knownDirectory, buyer, ...mappingOptions } = options;
     const { seller, companySize, provider } = this.#options;
     const document = stripeId.startsWith('cn_')
       ? await loadStripeCreditNote(this.#stripe, stripeId, this.#account)
@@ -203,11 +199,11 @@ export class StripeFranceInvoices {
       routeSale({
         decision,
         seller: { companySize, vatDueOn: seller.vatDueOn },
-        customer: { type: customer.type, directory },
+        directory,
       });
 
-    let route = routeWith(customer.directory);
-    if (route.status === 'missing_information' && route.missing.includes('customer.directory')) {
+    let route = routeWith(knownDirectory);
+    if (route.status === 'missing_information' && route.missing.includes('directory')) {
       const mapping = map('B2B');
       const siren = mapping.invoice?.buyer.siren;
       // The mapping says that the SIREN is missing.

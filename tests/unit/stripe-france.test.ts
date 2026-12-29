@@ -219,6 +219,18 @@ describe('invoices', () => {
     expect(reported).not.toMatch(/Cliente|Lyon|69001|200000008/);
   });
 
+  it('reports a sale to a consumer Stripe knows nothing about', async () => {
+    // Checkout only asked for an email address.
+    documents.invoice = invoiceDocument(undefined, {
+      customer_name: null,
+      customer_address: null,
+      customer_tax_ids: [{ type: 'eu_vat', value: 'unknown' }],
+    });
+    const billing = connect();
+    const prepared = await ready(billing, 'in_1', consumer);
+    expect(await billing.invoices.submit(prepared)).toEqual({ status: 'reported' });
+  });
+
   it('sends the invoice of a business abroad to the platform, without its payments', async () => {
     documents.invoice = invoiceDocument([{ amount: 2000, rate: taxRate(0) }], {
       customer_address: {
@@ -259,11 +271,14 @@ describe('invoices', () => {
     expect(noSiren.issues.map(({ path }) => path)).toContain('buyer.siren');
     expect(provider.lookupCompany).not.toHaveBeenCalled();
 
-    const townHall = { decision: business, customer: { type: 'public_body' } } as const;
-    expect(await billing.invoices.prepare('in_1', townHall)).toMatchObject({
-      status: 'undetermined',
-      route: { status: 'manual_review', reasonCode: 'PUBLIC_BODY' },
-    });
+    for (const vatStatus of ['taxable', 'non_taxable'] as const) {
+      const lyon = { country: 'FR', postalCode: '69001' };
+      const townHall = decide({ type: 'public_body', vatStatus, address: lyon });
+      expect(await billing.invoices.prepare('in_1', { decision: townHall })).toMatchObject({
+        status: 'undetermined',
+        route: { status: 'manual_review', reasonCode: 'PUBLIC_BODY' },
+      });
+    }
 
     // Stripe charged 20%, and the decision says that no VAT is due.
     expect(await billing.invoices.prepare('in_1', { decision: belgian })).toMatchObject({

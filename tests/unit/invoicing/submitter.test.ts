@@ -194,6 +194,37 @@ describe('reportPayment', () => {
     expect(provider.findInvoicePayment).toHaveBeenCalledExactlyOnceWith('7', payment);
     expect(provider.reportInvoicePayment).toHaveBeenCalledOnce();
   });
+
+  it('never declares the same money twice when a payment is corrected after an unknown outcome', async () => {
+    provider.reportInvoicePayment.mockRejectedValueOnce(unknown());
+    await expect(submitter.reportPayment(invoice, '7', payment)).rejects.toMatchObject({
+      code: 'SUBMISSION_OUTCOME_UNKNOWN',
+    });
+    now += 301_000;
+    // The provider only knows payments by their day and amounts: it cannot find the first one.
+    provider.findInvoicePayment.mockResolvedValue(null);
+    const corrected = { ...payment, date: '2026-12-31' as typeof payment.date };
+    expect(await submitter.reportPayment(invoice, '7', corrected)).toEqual({ status: 'conflict' });
+    expect(provider.reportInvoicePayment).toHaveBeenCalledOnce();
+
+    // The first content settles it.
+    now += 301_000;
+    provider.findInvoicePayment.mockResolvedValue({ providerReference: '90' });
+    expect(await submitter.reportPayment(invoice, '7', payment)).toEqual({
+      ...reported,
+      sentNow: false,
+    });
+  });
+
+  it('reports a payment again on the invoice that replaces an invalid one', async () => {
+    provider.reportInvoicePayment.mockResolvedValue({ providerReference: '90' });
+    await submitter.reportPayment(invoice, '7', payment);
+    expect(await submitter.reportPayment(invoice, '8', payment)).toMatchObject({ sentNow: true });
+    expect(provider.reportInvoicePayment.mock.calls.map(([reference]) => reference)).toEqual([
+      '7',
+      '8',
+    ]);
+  });
 });
 
 describe('a slow provider', () => {

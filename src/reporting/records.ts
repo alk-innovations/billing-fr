@@ -39,7 +39,8 @@ export function toReportedTransaction(
   invoice: ElectronicInvoice,
   category: TransactionCategory,
 ): ReportedTransaction {
-  const hasVat = invoice.totals.vat !== 0;
+  // Not the amount of VAT: it can round to zero, or add up to zero.
+  const hasVat = invoice.vatBreakdown.some((vat) => vat.category === 'S');
   if (hasVat !== (category === 'TPS1')) {
     throw new StripeFranceError(
       'INVALID_ARGUMENT',

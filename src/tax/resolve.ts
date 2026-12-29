@@ -185,6 +185,7 @@ function decide(
     status: 'determined',
     ...base(context),
     customerTerritory: territory,
+    customerType: input.customer.type ?? null,
     customerStatus: status,
     treatment: rule.outcome.treatment,
     rate,

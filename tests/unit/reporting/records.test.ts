@@ -62,6 +62,15 @@ describe('toReportedTransaction', () => {
     });
   });
 
+  it('recognizes French VAT even when it rounds or adds up to nothing', () => {
+    const tiny = consumerInvoice(invoiceDocument([{ amount: 2 }]));
+    const swapped = consumerInvoice(invoiceDocument([{ amount: 2000 }, { amount: -2000 }]));
+    for (const invoice of [tiny, swapped]) {
+      expect(toReportedTransaction(invoice, 'TPS1')).toMatchObject({ category: 'TPS1', vat: 0 });
+      expect(() => toReportedTransaction(invoice, 'TNT1')).toThrow();
+    }
+  });
+
   it('refuses a category that does not fit the VAT', () => {
     expect(() => toReportedTransaction(mixed, 'TNT1')).toThrowError(
       expect.objectContaining({ code: 'INVALID_ARGUMENT' }),
@@ -101,10 +110,35 @@ describe('toReportedPayment', () => {
     expect(toReportedPayment(mixed, failed).reason).toBe('Impayé');
   });
 
-  it('never loses a cent, whatever is paid or refunded', () => {
+  /** A plan change after a move from Réunion to Lyon: the credit keeps the old rate. */
+  const withCredit = consumerInvoice(
+    invoiceDocument([{ amount: 5000 }, { amount: -1000, rate: taxRate(8.5) }]),
+  );
+
+  it('splits the payment of an invoice that has a credit at another rate', () => {
+    const paid = { id: 'inpay_1', date: '2026-12-30', amount: 4915 };
+    expect(toReportedPayment(withCredit, paid)).toMatchObject({
+      breakdown: [
+        { rate: '20', amount: 6000 },
+        { rate: '8.5', amount: -1085 },
+      ],
+      // The administration wants a reason for every negative amount.
+      reason: 'Crédit déduit sur la facture',
+    });
+    expect(toReportedPayment(withCredit, { ...paid, amount: -4915 }).reason).toBe('Remboursement');
+  });
+
+  it.each([
+    ['two rates', mixed, 13055],
+    ['a credit at another rate', withCredit, 4915],
+  ])('never loses a cent on an invoice with %s', (_name, invoice, total) => {
     fc.assert(
-      fc.property(fc.integer({ min: -13055, max: 13055 }), (amount) => {
-        const { breakdown } = pay(amount);
+      fc.property(fc.integer({ min: -total, max: total }), (amount) => {
+        const { breakdown } = toReportedPayment(invoice, {
+          id: 'inpay_1',
+          date: '2026-12-30',
+          amount,
+        });
         expect(breakdown.reduce((sum, item) => sum + item.amount, 0)).toBe(amount);
       }),
     );

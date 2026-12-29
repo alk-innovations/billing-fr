@@ -185,10 +185,12 @@ export function validateInvoice(invoice: ElectronicInvoice): InvoiceIssue[] {
   if (invoice.seller.address.country !== 'FR') {
     report('SELLER_NOT_FRENCH', 'seller.address.country');
   }
-  // The seller is always identified. The buyer only is between businesses established in France.
+  // The seller is always identified. Nothing is reported about a consumer, so nothing is needed.
   const { livemode } = invoice.source;
   checkParty(invoice.seller, 'seller', { isB2B: true, livemode }, report);
-  checkParty(invoice.buyer, 'buyer', { isB2B, livemode }, report);
+  if (isB2B || invoice.scope === 'B2BINT') {
+    checkParty(invoice.buyer, 'buyer', { isB2B, livemode }, report);
+  }
   if (invoice.scope === 'B2BINT' && !legalIdentifierOf(invoice.buyer)) {
     report('BUYER_IDENTIFIER_REQUIRED', 'buyer');
   }

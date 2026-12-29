@@ -189,6 +189,8 @@ export interface DeterminedTaxDecision extends DecisionBase {
   /** Who owes the VAT. `null` when no VAT is due under the rules of this library. */
   readonly liableParty: 'seller' | 'customer' | null;
   readonly customerTerritory: Territory;
+  /** As given in the input. E-invoicing needs it: public bodies have rules of their own. */
+  readonly customerType: CustomerType | null;
   /** `unknown` when the treatment is the same for a taxable and a non-taxable customer. */
   readonly customerStatus: 'taxable' | 'non_taxable' | 'unknown';
   readonly reasonCode: DeterminedReasonCode;

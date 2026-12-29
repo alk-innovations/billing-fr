@@ -20,7 +20,7 @@ export interface ReportedPayment {
   readonly currency: 'EUR';
   /** VAT included, in cents, by VAT rate. */
   readonly breakdown: readonly { readonly rate: string; readonly amount: MinorUnits }[];
-  /** Why money was given back, in French. Required by the administration in that case. */
+  /** Why an amount is negative, in French. Required by the administration in that case. */
   readonly reason: string | null;
 }
 
@@ -60,6 +60,12 @@ export function toReportedPayment(
     payment.amount,
     vatBreakdown.map(({ taxableAmount, taxAmount }) => sumAmounts([taxableAmount, taxAmount])),
   );
+  const defaultReason =
+    payment.amount < 0
+      ? 'Remboursement'
+      : shares.some((share) => share < 0)
+        ? 'Crédit déduit sur la facture'
+        : null;
   return {
     id: documentId({ ...source, stripeId: payment.id }),
     livemode: source.livemode,
@@ -68,7 +74,7 @@ export function toReportedPayment(
     breakdown: vatBreakdown
       .map(({ rate }, index) => ({ rate, amount: shares[index] ?? 0 }))
       .filter(({ amount }) => amount !== 0),
-    reason: payment.reason ?? (payment.amount < 0 ? 'Remboursement' : null),
+    reason: payment.reason ?? defaultReason,
   };
 }
 

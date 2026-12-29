@@ -140,7 +140,8 @@ export function taxInInclusiveAmount(gross: MinorUnits, ratePercent: DecimalInpu
 
 /**
  * Splits an amount over weights so that the parts always add up to the amount (largest remainder
- * method). Used to spread a partial payment or a refund over the VAT rates of an invoice.
+ * method). Used to spread a partial payment or a refund over the VAT rates of an invoice. A negative
+ * weight, such as a credit deducted at another rate, gets a share of the opposite sign.
  *
  * @example
  * ```ts
@@ -149,24 +150,25 @@ export function taxInInclusiveAmount(gross: MinorUnits, ratePercent: DecimalInpu
  */
 export function allocateAmount(amount: MinorUnits, weights: readonly MinorUnits[]): MinorUnits[] {
   const total = BigInt(assertMinorUnits(amount));
-  const parts = weights.map((weight) => {
-    if (weight < 0) {
-      throw new StripeFranceError('INVALID_AMOUNT', 'Allocation weights must not be negative.');
-    }
-    return BigInt(assertMinorUnits(weight));
-  });
-  const weightSum = parts.reduce((sum, weight) => sum + weight, 0n);
-  if (weightSum === 0n) {
+  const signedWeights = weights.map((weight) => BigInt(assertMinorUnits(weight)));
+  const signedSum = signedWeights.reduce((sum, weight) => sum + weight, 0n);
+  if (signedSum === 0n) {
     if (total === 0n) return weights.map(() => 0);
-    throw new StripeFranceError('INVALID_AMOUNT', 'Cannot allocate an amount over zero weights.');
+    throw new StripeFranceError(
+      'INVALID_AMOUNT',
+      'Cannot allocate an amount over weights that add up to zero.',
+    );
   }
+  const direction = signedSum < 0n ? -1n : 1n;
+  const weightSum = signedSum * direction;
   const sign = total < 0n ? -1n : 1n;
   const magnitude = total * sign;
-  const shares = parts.map((weight, index) => ({
-    index,
-    value: (magnitude * weight) / weightSum,
-    remainder: (magnitude * weight) % weightSum,
-  }));
+  const shares = signedWeights.map((weight, index) => {
+    const product = magnitude * weight * direction;
+    // Rounded down, also below zero, so that what is left to give is never negative.
+    const remainder = ((product % weightSum) + weightSum) % weightSum;
+    return { index, value: (product - remainder) / weightSum, remainder };
+  });
   let left = magnitude - shares.reduce((sum, share) => sum + share.value, 0n);
   const byRemainder = [...shares].sort((a, b) =>
     a.remainder === b.remainder ? a.index - b.index : a.remainder > b.remainder ? -1 : 1,

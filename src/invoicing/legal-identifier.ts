@@ -1,4 +1,5 @@
 import { resolveTerritory } from '../tax/territories/territories.ts';
+import { parseVatNumber } from '../tax/validation/identifiers.ts';
 import type { InvoiceParty } from './model.ts';
 
 /**
@@ -12,7 +13,14 @@ export function legalIdentifierOf(
   if (siren) return { scheme: '0002', value: siren };
   if (localIdentifier) return localIdentifier;
   const territory = resolveTerritory({ country: address.country, postalCode: address.postalCode });
-  if (territory.status !== 'resolved') return null;
+  if (territory.status !== 'resolved') {
+    // Some member states have a part outside the VAT area, which only the postal code tells. A VAT
+    // number of the same country settles it.
+    const country = vatNumber ? parseVatNumber(vatNumber)?.country : undefined;
+    return vatNumber && country === address.country && country !== 'FR'
+      ? { scheme: '0223', value: vatNumber }
+      : null;
+  }
   const { kind, code } = territory.territory;
   if (kind === 'eu') return vatNumber ? { scheme: '0223', value: vatNumber } : null;
   // Other French territories have a SIREN, a RIDET or a TAHITI number. Wallis and Futuna has none.

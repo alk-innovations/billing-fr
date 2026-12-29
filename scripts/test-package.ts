@@ -172,7 +172,7 @@ export const billing = async () => {
   const route = reporting_.routeSale({
     decision,
     seller: { companySize: 'small', vatDueOn: 'receipt' },
-    customer: { directory: 'reachable' },
+    directory: 'reachable',
   });
   return [facade.subscriptions, payment?.amount, route.status];
 };

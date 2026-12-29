@@ -44,20 +44,20 @@ function decide(
 
 const route = (
   decision: DeterminedTaxDecision,
-  customer: ReportingInput['customer'] = {},
+  directory: ReportingInput['directory'] = undefined,
   seller: Partial<ReportingInput['seller']> = {},
 ) =>
   routeSale({
     decision,
-    customer,
+    directory,
     seller: { companySize: 'small', vatDueOn: 'receipt', ...seller },
   });
 
 const FR = { postalCode: '69001' };
-const listed = { directory: 'reachable' } as const;
+const listed = 'reachable';
 
 describe('routeSale', () => {
-  it.each<[string, DeterminedTaxDecision, ReportingInput['customer'], object]>([
+  it.each<[string, DeterminedTaxDecision, ReportingInput['directory'], object]>([
     [
       'a French business',
       decide('FR', 'company', FR),
@@ -67,7 +67,7 @@ describe('routeSale', () => {
     [
       'a French business without a platform',
       decide('FR', 'company', FR),
-      { directory: 'no_platform' },
+      'no_platform',
       { ruleId: 'fr-business', channel: 'electronic_invoice' },
     ],
     [
@@ -79,7 +79,7 @@ describe('routeSale', () => {
     [
       'a French business missing from the directory',
       decide('FR', 'company', FR),
-      { directory: 'absent' },
+      'absent',
       {
         ruleId: 'fr-business-not-in-directory',
         channel: 'daily_totals',
@@ -88,7 +88,7 @@ describe('routeSale', () => {
       },
     ],
     ...(['GP', 'MQ', 'RE'] as const).map(
-      (country): [string, DeterminedTaxDecision, ReportingInput['customer'], object] => [
+      (country): [string, DeterminedTaxDecision, ReportingInput['directory'], object] => [
         `a business in ${country}`,
         decide(country, 'company'),
         listed,
@@ -96,10 +96,10 @@ describe('routeSale', () => {
       ],
     ),
     ...(['GF', 'YT', 'NC', 'PF', 'MF'] as const).map(
-      (country): [string, DeterminedTaxDecision, ReportingInput['customer'], object] => [
+      (country): [string, DeterminedTaxDecision, ReportingInput['directory'], object] => [
         `a business in ${country}`,
         decide(country, 'company'),
-        {},
+        undefined,
         {
           ruleId: 'overseas-export-business',
           channel: 'invoice_data',
@@ -111,69 +111,69 @@ describe('routeSale', () => {
     [
       'a consumer in Mayotte',
       decide('YT', 'individual'),
-      {},
+      undefined,
       { channel: 'daily_totals', category: 'TNT1', payments: 'none', basis: 'inferred' },
     ],
     [
       'a French consumer',
       decide('FR', 'individual', FR),
-      {},
+      undefined,
       { ruleId: 'fr-non-taxable', channel: 'daily_totals', payments: 'daily_totals' },
     ],
     [
       'a non-taxable association',
       decide('FR', 'association', { ...FR, vatStatus: 'non_taxable' }),
-      {},
+      undefined,
       { ruleId: 'fr-non-taxable', channel: 'daily_totals', category: 'TPS1' },
     ],
     [
       'a consumer in Monaco',
       decide('MC', 'individual'),
-      {},
+      undefined,
       { ruleId: 'mc-non-taxable', category: 'TPS1', payments: 'daily_totals' },
     ],
     [
       'an EU business',
       decide('BE', 'company', { vatNumber: 'BE0123456789' }),
-      {},
+      undefined,
       { ruleId: 'foreign-business', channel: 'invoice_data', category: null, payments: 'none' },
     ],
     [
       'a business outside the EU',
       decide('US', 'company'),
-      {},
+      undefined,
       { ruleId: 'foreign-business', channel: 'invoice_data', payments: 'none' },
     ],
     [
       'an EU consumer taxed in France',
       decide('BE', 'individual', { euConsumerSales: { taxedIn: 'france' } }),
-      {},
+      undefined,
       { ruleId: 'eu-consumer-taxed-in-france', category: 'TPS1', payments: 'daily_totals' },
     ],
     [
       'a consumer outside the EU',
       decide('US', 'individual'),
-      {},
+      undefined,
       { ruleId: 'non-eu-consumer', category: 'TNT1', payments: 'none' },
     ],
-  ])('routes a sale to %s', (_name, decision, customer, expected) => {
-    expect(route(decision, customer)).toMatchObject({ status: 'determined', ...expected });
+  ])('routes a sale to %s', (_name, decision, directory, expected) => {
+    expect(route(decision, directory)).toMatchObject({ status: 'determined', ...expected });
   });
 
-  it.each<[string, DeterminedTaxDecision, ReportingInput['customer'], string]>([
-    ['a business in Monaco', decide('MC', 'company'), {}, 'MONACO_BUSINESS'],
+  it.each<[string, DeterminedTaxDecision, ReportingInput['directory'], string]>([
+    ['a business in Monaco', decide('MC', 'company'), undefined, 'MONACO_BUSINESS'],
     [
       'an EU consumer taxed at destination',
       decide('BE', 'individual', {
         euConsumerSales: { taxedIn: 'customer_country', collectedThrough: 'union_oss' },
       }),
-      {},
+      undefined,
       'EU_CONSUMER_TAXED_AT_DESTINATION',
     ],
     [
       'a public body',
-      decide('FR', 'company', FR),
-      { type: 'public_body', directory: 'reachable' },
+      decide('FR', 'public_body', { ...FR, vatStatus: 'taxable' }),
+      listed,
       'PUBLIC_BODY',
     ],
     [
@@ -182,8 +182,8 @@ describe('routeSale', () => {
       listed,
       'TREATMENT_NOT_COVERED',
     ],
-  ])('leaves %s to a human', (_name, decision, customer, reasonCode) => {
-    const result = route(decision, customer);
+  ])('leaves %s to a human', (_name, decision, directory, reasonCode) => {
+    const result = route(decision, directory);
     expect(result).toMatchObject({ status: 'manual_review', reasonCode });
     expect(result).not.toHaveProperty('channel');
   });
@@ -191,7 +191,7 @@ describe('routeSale', () => {
   it('asks for what it needs', () => {
     expect(route(decide('FR', 'company', FR))).toMatchObject({
       status: 'missing_information',
-      missing: ['customer.directory'],
+      missing: ['directory'],
     });
     const unknown = decide('FR', 'association', FR);
     expect(unknown.customerStatus).toBe('unknown');
@@ -199,12 +199,23 @@ describe('routeSale', () => {
       status: 'missing_information',
       missing: ['customer.vatStatus'],
     });
+    // It could be a public body, which has rules of its own.
+    const untyped = { ...decide('FR', 'company', FR), customerType: null };
+    expect(route(untyped, listed)).toMatchObject({
+      status: 'missing_information',
+      missing: ['customer.type'],
+    });
+    expect(route({ ...unknown, customerType: null })).toMatchObject({
+      missing: ['customer.type', 'customer.vatStatus'],
+    });
   });
 
   it('reports no payment when the VAT is due on debits', () => {
     const debit = { vatDueOn: 'debit' } as const;
     expect(route(decide('FR', 'company', FR), listed, debit)).toMatchObject({ payments: 'none' });
-    expect(route(decide('FR', 'individual', FR), {}, debit)).toMatchObject({ payments: 'none' });
+    expect(route(decide('FR', 'individual', FR), undefined, debit)).toMatchObject({
+      payments: 'none',
+    });
   });
 
   it('knows when each company must start', () => {

@@ -51,6 +51,8 @@ export type PaymentReportResult = Extract<
 interface Work {
   readonly key: string;
   readonly contentHash: string;
+  /** Whether `find` recognizes it by its identifier, or only by its content. */
+  readonly foundBy: 'identifier' | 'content';
   readonly find: () => Promise<{ readonly providerReference: string } | null>;
   readonly send: (
     beforeSending: () => Promise<void>,
@@ -130,6 +132,7 @@ export class InvoiceSubmitter {
     return this.#once({
       key: this.#key(invoice),
       contentHash: contentHash(invoice),
+      foundBy: 'identifier',
       find: () => this.#provider.findInvoice(externalId, { sentAfter: invoice.source.finalizedAt }),
       send: (beforeSending) => this.#provider.submitInvoice(invoice, { externalId, beforeSending }),
     });
@@ -143,6 +146,9 @@ export class InvoiceSubmitter {
    * payments of the same invoice, day and amounts cannot be told apart if the outcome of the second
    * one is unknown: it is then taken for the first.
    *
+   * After `SUBMISSION_OUTCOME_UNKNOWN`, call it again with the same payment. Another date or amount
+   * gives a `conflict`: settle the first report, then cancel it with `reverseRecord`.
+   *
    * @param providerReference - Reference of the invoice, returned by `submit`.
    */
   async reportPayment(
@@ -152,8 +158,10 @@ export class InvoiceSubmitter {
   ): Promise<PaymentReportResult> {
     this.#assertCanSend(invoice);
     return this.#once({
-      key: `${this.#key(invoice)}:${payment.id}`,
+      // An invoice that was reopened has another reference, and none of its payments yet.
+      key: `${this.#key(invoice)}:${providerReference}:${payment.id}`,
       contentHash: hash(payment),
+      foundBy: 'content',
       find: () => this.#provider.findInvoicePayment(providerReference, payment),
       send: (beforeSending) =>
         this.#provider.reportInvoicePayment(providerReference, payment, { beforeSending }),
@@ -206,6 +214,9 @@ export class InvoiceSubmitter {
     let start = await this.#store.begin(attempt);
     if (start.status === 'uncertain') {
       const { leaseToken } = start;
+      // The provider cannot be asked for a content that is no longer known. The attempt stays open:
+      // the first content, sent again, settles it.
+      if (start.contentChanged && work.foundBy === 'content') return { status: 'conflict' };
       const found = await work.find();
       if (found) {
         await this.#store.finish({ key, leaseToken, outcome: { status: 'submitted', ...found } });

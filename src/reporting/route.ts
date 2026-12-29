@@ -1,6 +1,5 @@
 import type { CalendarDate } from '../core/dates.ts';
 import type { InvoiceScope } from '../invoicing/model.ts';
-import type { CustomerType } from '../tax/classifications/customer.ts';
 import type { DeterminedTaxDecision } from '../tax/decision.ts';
 import type { LegalReference } from '../tax/rules/legal-references.ts';
 import { territoryGroup } from '../tax/rules/rules.ts';
@@ -17,7 +16,7 @@ import {
 
 /** Input of {@link routeSale}. */
 export interface ReportingInput {
-  /** Decision made when the sale was invoiced. It holds the territory and the customer status. */
+  /** Decision made when the sale was invoiced. It holds the territory, type and customer status. */
   readonly decision: DeterminedTaxDecision;
   readonly seller: {
     readonly companySize: CompanySize;
@@ -26,14 +25,11 @@ export interface ReportingInput {
      */
     readonly vatDueOn: 'receipt' | 'debit';
   };
-  readonly customer: {
-    readonly type?: CustomerType | null | undefined;
-    /**
-     * Answer of the French directory, from `lookupCompany`. Needed for businesses in France,
-     * Guadeloupe, Martinique and Réunion.
-     */
-    readonly directory?: 'reachable' | 'no_platform' | 'absent' | null | undefined;
-  };
+  /**
+   * Answer of the French directory about the customer, from `lookupCompany`. Needed for businesses in
+   * France, Guadeloupe, Martinique and Réunion.
+   */
+  readonly directory?: 'reachable' | 'no_platform' | 'absent' | null | undefined;
 }
 
 /**
@@ -78,7 +74,8 @@ export type ReportingRoute =
   | DeterminedRoute
   | (RouteBase & {
       readonly status: 'missing_information';
-      readonly missing: readonly ('customer.vatStatus' | 'customer.directory')[];
+      /** The type and the VAT status of the customer belong to the tax decision. */
+      readonly missing: readonly ('customer.type' | 'customer.vatStatus' | 'directory')[];
     })
   | (RouteBase & {
       readonly status: 'manual_review';
@@ -107,12 +104,12 @@ const referencesOf = (ids: readonly ReportingReferenceId[]): LegalReference[] =>
  * const route = routeSale({
  *   decision,
  *   seller: { companySize: 'small', vatDueOn: 'receipt' },
- *   customer: { type: 'company', directory: 'reachable' },
+ *   directory: 'reachable',
  * });
  * if (route.status === 'determined') console.log(route.channel, route.mandatoryFrom);
  * ```
  */
-export function routeSale({ decision, seller, customer }: ReportingInput): ReportingRoute {
+export function routeSale({ decision, seller, directory }: ReportingInput): ReportingRoute {
   const rulesVersion = REPORTING_RULES_VERSION;
   const review = (
     reasonCode: ReportingReviewCode,
@@ -135,7 +132,7 @@ export function routeSale({ decision, seller, customer }: ReportingInput): Repor
   }
   const territory = territoryGroup(decision.customerTerritory);
   const isDomestic = territory === 'metropolitan_france' || territory === 'overseas_with_vat';
-  if (isDomestic && customer.type === 'public_body') {
+  if (isDomestic && decision.customerType === 'public_body') {
     return review(
       'PUBLIC_BODY',
       'Invoices to public bodies go through Chorus Pro, with rules of their own that this library does not cover.',
@@ -143,26 +140,30 @@ export function routeSale({ decision, seller, customer }: ReportingInput): Repor
     );
   }
   const status = decision.customerStatus;
-  if (status === 'unknown') {
+  const isTypeMissing = isDomestic && !decision.customerType;
+  if (isTypeMissing || status === 'unknown') {
     return {
       status: 'missing_information',
       rulesVersion,
-      missing: ['customer.vatStatus'],
+      missing: [
+        ...(isTypeMissing ? (['customer.type'] as const) : []),
+        ...(status === 'unknown' ? (['customer.vatStatus'] as const) : []),
+      ],
       message:
-        'Ask the customer whether it is a taxable person. The VAT is the same, not the report.',
+        'Ask the customer for its legal form, and whether it is a taxable person, then decide again. The VAT is the same, not the report.',
     };
   }
-  if (isDomestic && status === 'taxable' && !customer.directory) {
+  if (isDomestic && status === 'taxable' && !directory) {
     return {
       status: 'missing_information',
       rulesVersion,
-      missing: ['customer.directory'],
+      missing: ['directory'],
       message: 'Look the customer up in the French directory, with lookupCompany.',
     };
   }
 
   const facts = {
-    inDirectory: customer.directory !== 'absent',
+    inDirectory: directory !== 'absent',
     frenchVat: decision.jurisdiction === 'FR',
   };
   const rule = REPORTING_RULES.find(
