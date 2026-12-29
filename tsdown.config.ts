@@ -3,6 +3,7 @@ import { defineConfig } from 'tsdown';
 export default defineConfig({
   entry: {
     tax: 'src/tax/index.ts',
+    stripe: 'src/stripe/index.ts',
     webhooks: 'src/webhooks/index.ts',
     postgres: 'src/postgres/index.ts',
   },
