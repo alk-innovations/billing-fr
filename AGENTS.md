@@ -80,7 +80,8 @@ stop and say so.
 
 - One topic per pull request. Its title follows Conventional Commits and becomes the commit message:
   `feat(tax): …`, `fix(stripe): …`, `docs: …`.
-- Release Please keeps the version and `CHANGELOG.md`: never edit them by hand.
+- Release Please keeps the version and `CHANGELOG.md`: never edit them in another pull request. Merging a
+  release pull request publishes to npm: only a maintainer does it. See [RELEASING.md](RELEASING.md).
 
 ## Done means
 

@@ -4,6 +4,9 @@ inputs:
   node-version:
     description: Node.js version. Defaults to the one in .node-version.
     default: ""
+  cache:
+    description: Cache of the package manager. Pass an empty value to build a release.
+    default: pnpm
 runs:
   using: composite
   steps:
@@ -12,6 +15,7 @@ runs:
       with:
         node-version: ${{ inputs.node-version }}
         node-version-file: ${{ inputs.node-version == '' && '.node-version' || '' }}
-        cache: pnpm
+        cache: ${{ inputs.cache }}
+        package-manager-cache: false
     - run: pnpm install --frozen-lockfile
       shell: bash
