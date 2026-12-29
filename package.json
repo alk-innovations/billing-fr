@@ -30,6 +30,16 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
+    "./tax": {
+      "import": {
+        "types": "./dist/tax.d.mts",
+        "default": "./dist/tax.mjs"
+      },
+      "require": {
+        "types": "./dist/tax.d.cts",
+        "default": "./dist/tax.cjs"
+      }
+    },
     "./webhooks": {
       "import": {
         "types": "./dist/webhooks.d.mts",

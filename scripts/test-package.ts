@@ -135,6 +135,13 @@ async function checkConsumer(
 import Stripe from 'stripe';
 declare const stripe: Stripe;
 export const eventId: string = webhooks.verifyStripeWebhook({ stripe, payload: '', signature: '', secret: '' }).id;
+const decision = tax.resolveTax({
+  seller: { country: 'FR', vatStatus: 'taxable' },
+  customer: { type: 'company', address: { country: 'GP' } },
+  serviceType: 'saas',
+  transactionDate: '2026-12-29',
+});
+export const rate: number | null = decision.status === 'determined' ? decision.rate : null;
 `;
   write('types.mts', withStripe);
   write('types.cts', withStripe);
