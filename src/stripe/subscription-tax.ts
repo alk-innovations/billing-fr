@@ -355,21 +355,15 @@ export class SubscriptionTax<Subscription extends StripeSubscriptionLike = Strip
         { remediation: 'Decide again with the current date, then plan again.' },
       );
     }
-    const current = await this.#read(plan.subscriptionId);
-    if (fingerprint(current, await this.#items(current)) !== plan.basedOn) {
-      throw new BillingFRError(
-        'TAX_PLAN_STALE',
-        'The tax settings of the subscription changed since the plan was made.',
-        { remediation: 'Plan again and review the new plan.' },
-      );
-    }
-    const decision: DeterminedTaxDecision = plan.decision;
-    const taxRate = await this.#taxRates.ensure(decision, plan.taxBehavior);
+    await this.#readUnchanged(plan);
+    const taxRate = await this.#taxRates.ensure(plan.decision, plan.taxBehavior);
+    // Read again: resumed in the meantime, the subscription would be prorated.
+    const { status } = await this.#readUnchanged(plan);
     await this.#stripe.subscriptions.update(
       plan.subscriptionId,
       {
         default_tax_rates: [taxRate.id],
-        ...(current.status !== 'paused' && { proration_behavior: 'none' as const }),
+        ...(status !== 'paused' && { proration_behavior: 'none' as const }),
         ...(plan.current.managedBy === 'stripe_tax' && { automatic_tax: { enabled: false } }),
         ...(plan.itemsToClear.length > 0 && {
           items: plan.itemsToClear.map((id) => ({ id, tax_rates: '' as const })),
@@ -378,6 +372,19 @@ export class SubscriptionTax<Subscription extends StripeSubscriptionLike = Strip
       this.#requestOptions,
     );
     return { changed: true };
+  }
+
+  /** Throws `TAX_PLAN_STALE` if the tax settings are no longer those of the plan. */
+  async #readUnchanged(plan: SubscriptionTaxPlan): Promise<Subscription> {
+    const current = await this.#read(plan.subscriptionId);
+    if (fingerprint(current, await this.#items(current)) !== plan.basedOn) {
+      throw new BillingFRError(
+        'TAX_PLAN_STALE',
+        'The tax settings of the subscription changed since the plan was made.',
+        { remediation: 'Plan again and review the new plan.' },
+      );
+    }
+    return current;
   }
 
   /** The customer comes with it, to know whether it is exempt. */
