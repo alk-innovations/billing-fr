@@ -1,3 +1,4 @@
+import { setTimeout as wait } from 'node:timers/promises';
 import {
   loadStripeCreditNote,
   loadStripeInvoice,
@@ -196,13 +197,14 @@ describe.skipIf(!key)('Stripe sandbox', () => {
     try {
       await run(id, async (time) => {
         await stripe.testHelpers.testClocks.advance(id, { frozen_time: time });
-        // Stripe renews everything on the way. It takes from ten seconds to more than a minute.
-        await expect
-          .poll(async () => (await stripe.testHelpers.testClocks.retrieve(id)).status, {
-            interval: 1500,
-            timeout: 120_000,
-          })
-          .toBe('ready');
+        // Stripe renews everything on the way. It takes from ten seconds to more than a minute. Not
+        // `expect.poll`: it does not know its test when several run at once.
+        for (let attempt = 0; attempt < 80; attempt += 1) {
+          await wait(1500);
+          const { status } = await stripe.testHelpers.testClocks.retrieve(id);
+          if (status === 'ready') return;
+        }
+        throw new Error('The clock of Stripe did not move in two minutes.');
       });
     } finally {
       // Refused while the clock moves, and that would hide why the test failed. Stripe deletes it later.
