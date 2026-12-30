@@ -2,9 +2,13 @@ import { globSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 
 // Written in two parts, so that this file does not contain what it looks for.
-const FORBIDDEN = new RegExp(`m[eé]tro${'pol'}`, 'i');
+// "Mainland" leaves Corsica out. The word is fine for other countries.
+const FORBIDDEN = new RegExp(
+  `m[eé]tro${'pol'}|main${'land'}[ _]france|france hexa${'gonale'}`,
+  'i',
+);
 
-it('says "mainland France" and "France hexagonale", because our words include everyone', () => {
+it('says "European France" and "France européenne", because our words include everyone', () => {
   const files = globSync(
     [
       '*.md',

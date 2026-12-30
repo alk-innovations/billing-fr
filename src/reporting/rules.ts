@@ -70,7 +70,7 @@ export interface ReportingRule {
   readonly legalReferences: readonly ReportingReferenceId[];
 }
 
-const WITH_FRENCH_VAT = ['mainland_france', 'overseas_with_vat'] as const;
+const WITH_FRENCH_VAT = ['european_france', 'overseas_with_vat'] as const;
 const FRENCH_EXPORT = ['overseas_without_vat', 'overseas_autonomous'] as const;
 
 /** Where each sale of services goes. */

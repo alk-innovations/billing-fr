@@ -53,7 +53,7 @@ describe('resolveTerritory', () => {
     expect(codeOf(' fr ', '97 400')).toBe('RE');
   });
 
-  it('does not take an FR address without a postal code for a mainland one', () => {
+  it('does not take an FR address without a postal code for one in Europe', () => {
     expect(resolveTerritory({ country: 'FR' })).toEqual({
       status: 'incomplete',
       missing: 'postalCode',

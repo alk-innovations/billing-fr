@@ -40,7 +40,7 @@ Les règles de la facturation électronique restent dans le CGI pour l’instant
 
 ## Limites
 
-- Pour la France hexagonale, la Corse, Monaco et les entreprises des départements d’outre-mer, les règles commencent
+- Pour la France européenne, Monaco et les entreprises des départements d’outre-mer, les règles commencent
   au 1er janvier 2014. Toutes les autres commencent au 1er juillet 2021. Avant, la réponse est `unsupported`, avec `DATE_NOT_SUPPORTED`.
 - `rulesVersion` identifie le jeu de règles qui a servi à décider. Conservez-le avec la décision.
 

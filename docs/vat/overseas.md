@@ -45,7 +45,7 @@ console.log(resolveTerritory({ country: 'RE', postalCode: '75001' }).status);
 
 For consumers of Guadeloupe, Martinique and Réunion, the tax administration accepts the local rate
 (8.5%), and states the rate of the seller (20%) as the principle. The library uses the local rate. Set
-`overseasConsumerRate: 'mainland'` to use the other one.
+`overseasConsumerRate: 'european_france'` to use the other one.
 
 From 1 January 2027 the law only gives the local rate, and the option is ignored.
 

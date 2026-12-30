@@ -8,7 +8,7 @@ export const TAX_RULES_VERSION = '2026-12-30';
 
 /** Territories that share the same rules for services. */
 export type TerritoryGroup =
-  | 'mainland_france'
+  | 'european_france'
   | 'monaco'
   /** Guadeloupe, Martinique, Réunion: French VAT with its own rates. */
   | 'overseas_with_vat'
@@ -20,8 +20,8 @@ export type TerritoryGroup =
   | 'outside_eu';
 
 const FRENCH_GROUPS: Readonly<Record<FrenchTerritoryCode, TerritoryGroup>> = {
-  FR: 'mainland_france',
-  'FR-20R': 'mainland_france',
+  FR: 'european_france',
+  'FR-20R': 'european_france',
   GP: 'overseas_with_vat',
   MQ: 'overseas_with_vat',
   RE: 'overseas_with_vat',
@@ -75,7 +75,7 @@ export interface TaxRule {
     readonly customer?: 'taxable' | 'non_taxable';
     readonly service?: ServiceType;
     readonly euConsumerSales?: 'france' | 'customer_country';
-    readonly overseasConsumerRate?: 'local' | 'mainland';
+    readonly overseasConsumerRate?: 'local' | 'european_france';
   };
   readonly outcome: {
     readonly treatment: 'taxable' | 'reverse_charge' | 'outside_scope';
@@ -91,7 +91,7 @@ export interface TaxRule {
   readonly legalReferences: readonly LegalReferenceId[];
 }
 
-/** 20% in mainland France and Corsica, and the split rates overseas: CGI, art. 278 and 296 as of 2014. */
+/** 20% in European France, and the split rates overseas: CGI, art. 278 and 296 as of 2014. */
 const SINCE_2014 = '2014-01-01';
 /** Start of the One Stop Shop and of the current rules for electronic services. */
 const SINCE_OSS = '2021-07-01';
@@ -147,18 +147,18 @@ const VAT_NOT_APPLICABLE_OVERSEAS: RuleMention = {
 };
 
 /**
- * The VAT rules, for a seller established in mainland France or Corsica.
+ * The VAT rules, for a seller established in European France.
  *
  * To change one, end it with `effectiveTo` and add another with the next day as `effectiveFrom`.
  * See https://alk-innovations.github.io/billing-fr/project/tax-rules.
  */
 export const TAX_RULES: readonly TaxRule[] = [
   {
-    id: 'fr-mainland',
-    description: 'Customer in mainland France or Corsica: 20%.',
+    id: 'fr-european',
+    description: 'Customer in European France: 20%.',
     effectiveFrom: SINCE_2014,
     effectiveTo: null,
-    when: { territory: 'mainland_france' },
+    when: { territory: 'european_france' },
     outcome: { ...DOMESTIC, reasonCode: 'DOMESTIC_SALE' },
     mentions: [ELECTRONIC_SERVICE],
     legalReferences: [
@@ -175,7 +175,7 @@ export const TAX_RULES: readonly TaxRule[] = [
   {
     id: 'monaco',
     description:
-      'Customer in Monaco: 20%, charged by the seller. Monaco counts as mainland France, so there is no reverse charge.',
+      'Customer in Monaco: 20%, charged by the seller. Monaco counts as European France, so there is no reverse charge.',
     effectiveFrom: SINCE_2014,
     effectiveTo: null,
     when: { territory: 'monaco' },
@@ -228,7 +228,7 @@ export const TAX_RULES: readonly TaxRule[] = [
     legalReferences: ['cgi-259-d', 'cgi-296', 'bofip-geo-20-40-consumer'],
   },
   {
-    id: 'overseas-consumer-mainland-rate',
+    id: 'overseas-consumer-european-rate',
     description:
       'Non-taxable customer in Guadeloupe, Martinique or Réunion, when the seller applies its own rate: 20%.',
     effectiveFrom: SINCE_OSS,
@@ -237,7 +237,7 @@ export const TAX_RULES: readonly TaxRule[] = [
       territory: 'overseas_with_vat',
       customer: 'non_taxable',
       service: 'saas',
-      overseasConsumerRate: 'mainland',
+      overseasConsumerRate: 'european_france',
     },
     outcome: { ...DOMESTIC, reasonCode: 'DOMESTIC_SALE' },
     mentions: [ELECTRONIC_SERVICE],

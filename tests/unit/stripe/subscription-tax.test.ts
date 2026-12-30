@@ -266,7 +266,7 @@ describe('SubscriptionTax', () => {
   it('refuses a plan whose rule has ended', async () => {
     const { stripe, subscriptions } = setup();
     const decision = resolveVat({
-      seller: { country: 'FR', vatStatus: 'taxable', overseasConsumerRate: 'mainland' },
+      seller: { country: 'FR', vatStatus: 'taxable', overseasConsumerRate: 'european_france' },
       customer: { type: 'individual', address: { country: 'RE' } },
       serviceType: 'saas',
       transactionDate: '2026-12-29',

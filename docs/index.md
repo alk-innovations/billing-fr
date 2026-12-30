@@ -62,7 +62,7 @@ if (decision.status === 'determined') {
 
 - **Version 0.x.** The VAT rules are tested against official texts. The connection to the SUPER PDP
   platform follows its published API, and was never tried with an account.
-- **For sellers in mainland France or Corsica** who charge VAT and sell software or services. Others get an
+- **For sellers in European France** who charge VAT and sell software or services. Others get an
   explicit refusal.
 - **Not an approved platform.** You need a contract with one to send electronic invoices.
 - **Not tax advice.** Every decision cites its source, so that your accountant can check it.

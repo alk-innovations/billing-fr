@@ -54,10 +54,10 @@ describe('sales within the French Republic and Monaco', () => {
     liableParty: 'seller',
   });
 
-  // Regression scenarios of the project brief: a mainland SaaS seller and a taxable business.
+  // Regression scenarios of the project brief: a SaaS seller of European France and a taxable business.
   describe.each([
-    ['mainland France', 'FR', '75001', taxed(20, 'FR'), 'fr-mainland'],
-    ['Corsica', 'FR', '20000', taxed(20, 'FR'), 'fr-mainland'],
+    ['European France', 'FR', '75001', taxed(20, 'FR'), 'fr-european'],
+    ['Corsica', 'FR', '20000', taxed(20, 'FR'), 'fr-european'],
     ['Monaco', 'MC', '98000', taxed(20, 'FR'), 'monaco'],
     ['Guadeloupe', 'GP', '97110', taxed(8.5, 'GP'), 'overseas-business'],
     ['Martinique', 'MQ', '97200', taxed(8.5, 'MQ'), 'overseas-business'],
@@ -93,7 +93,7 @@ describe('sales within the French Republic and Monaco', () => {
 
   describe('consumers', () => {
     it.each([
-      ['FR', '75001', 20, 'FR', 'fr-mainland'],
+      ['FR', '75001', 20, 'FR', 'fr-european'],
       ['MC', '98000', 20, 'FR', 'monaco'],
       ['GP', '97110', 8.5, 'GP', 'overseas-consumer-local-rate'],
       ['MQ', '97200', 8.5, 'MQ', 'overseas-consumer-local-rate'],
@@ -112,11 +112,11 @@ describe('sales within the French Republic and Monaco', () => {
 
     it('get the rate the seller chose overseas until the end of 2026, then the local rate', () => {
       const customer: TaxCustomer = { type: 'individual', ...at('RE') };
-      const options = { seller: { ...seller, overseasConsumerRate: 'mainland' as const } };
+      const options = { seller: { ...seller, overseasConsumerRate: 'european_france' as const } };
       expect(resolve(customer, options)).toMatchObject({
         rate: 20,
         jurisdiction: 'FR',
-        ruleId: 'overseas-consumer-mainland-rate',
+        ruleId: 'overseas-consumer-european-rate',
         notices: [expect.objectContaining({ code: 'RATE_CHOSEN_BY_SELLER' })],
       });
       expect(resolve(customer, { ...options, transactionDate: nextYear })).toMatchObject({
@@ -223,7 +223,7 @@ describe('customer status', () => {
 
   it('asks for the status when it changes the rate', () => {
     const decision = resolve(association(), {
-      seller: { ...seller, overseasConsumerRate: 'mainland' },
+      seller: { ...seller, overseasConsumerRate: 'european_france' },
     });
     expect(decision).toMatchObject({
       status: 'missing_information',
@@ -556,7 +556,7 @@ describe('location of consumers', () => {
     ['another country', consumer('FR', '75001', ['ip_address', 'US'])],
     ['another special territory', consumer('ES', '35001', ['ip_address', 'AX'])],
     [
-      'a connection from mainland France, with an address where no VAT is due',
+      'a connection from European France, with an address where no VAT is due',
       consumer('NC', '98800', ['ip_address', 'FR'], ['bank_details', 'FR']),
     ],
     [
@@ -723,7 +723,7 @@ describe('rules', () => {
       'eu-business',
       'eu-consumer-destination',
       'eu-consumer-small-seller',
-      'fr-mainland',
+      'fr-european',
       'monaco',
       'outside-eu-business',
       'outside-eu-consumer',
@@ -731,8 +731,8 @@ describe('rules', () => {
       'overseas-autonomous-consumer',
       'overseas-business',
       'overseas-consumer',
+      'overseas-consumer-european-rate',
       'overseas-consumer-local-rate',
-      'overseas-consumer-mainland-rate',
       'overseas-without-vat-business',
       'overseas-without-vat-consumer',
     ]);
