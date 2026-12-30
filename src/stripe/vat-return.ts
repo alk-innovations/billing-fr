@@ -37,6 +37,7 @@ import {
   readRecords,
   refundOf,
   type StripeListedCreditNoteLike,
+  type StripeListedCreditNoteLineLike,
   type StripeListedInvoiceLike,
   type StripeVatReturnClient,
 } from './vat-records.ts';
@@ -185,6 +186,15 @@ function partOf(amounts: Amounts, context: PartContext): VatSalePart | VatReturn
   };
 }
 
+/** What is left of a line after its discounts. */
+function netOf(line: StripeListedCreditNoteLineLike): number {
+  // A discount is listed in both.
+  const discounts = line.pretax_credit_amounts?.length
+    ? line.pretax_credit_amounts
+    : (line.discount_amounts ?? []);
+  return sumAmounts([line.amount, ...discounts.map(({ amount }) => -amount)]);
+}
+
 /** A period ends where the next one starts: at midnight, its last day is the day before. */
 const lastDayOf = ({ period: { start, end } }: StripeInvoiceLineLike): CalendarDate =>
   calendarDateFromUnixSeconds(Math.max(start, end - 1));
@@ -197,10 +207,7 @@ function amountsOf(lines: readonly StripeInvoiceLineLike[]): Amounts[] {
     if (taxes.length > 0) {
       return taxes.map((tax) => ({ tax, taxableAmount: tax.taxable_amount ?? 0, suppliedOn }));
     }
-    const reductions = [...(line.discount_amounts ?? []), ...(line.pretax_credit_amounts ?? [])];
-    // A discount is listed in both.
-    const discounts = line.pretax_credit_amounts?.length ? line.pretax_credit_amounts : reductions;
-    const taxableAmount = line.amount - sumAmounts(discounts.map(({ amount }) => amount));
+    const taxableAmount = netOf(line);
     return taxableAmount === 0 ? [] : [{ tax: undefined, taxableAmount, suppliedOn }];
   });
 }
@@ -258,14 +265,60 @@ function saleOf(
 }
 
 /**
- * Gives a credited amount the end of the service it is for, which decides when its VAT is due.
+ * Splits a credited amount by service, from the lines of the credit note.
  *
- * @param lines - What the credit note says of each service, in cents.
+ * @param rate - Tax rate of the amount. Without one, the lines have no VAT.
+ * @returns `null` when the lines do not say which services they credit.
  */
-function onServicesOf(
+function creditedServices(
+  note: StripeListedCreditNoteLike,
+  credit: VatSalePart,
+  rate: string | undefined,
+  lastDays: ReadonlyMap<string, CalendarDate>,
+): VatSalePart[] | null {
+  const services = new Map<CalendarDate, VatSalePart>();
+  let count = 0;
+  for (const line of note.lines.data) {
+    const taxes = (line.taxes ?? []).filter((tax) => tax.tax_rate_details?.tax_rate === rate);
+    const amounts = rate
+      ? taxes.map((tax) => ({ taxable: tax.taxable_amount ?? 0, tax: tax.amount }))
+      : [{ taxable: netOf(line), tax: 0 }];
+    if (amounts.length === 0) continue;
+    const suppliedOn = lastDays.get(line.invoice_line_item ?? '');
+    if (suppliedOn === undefined) return null;
+    count += 1;
+    const known = services.get(suppliedOn) ?? { ...credit, taxableAmount: 0, taxAmount: 0 };
+    services.set(suppliedOn, {
+      ...known,
+      suppliedOn,
+      taxableAmount: sumAmounts([known.taxableAmount, ...amounts.map(({ taxable }) => -taxable)]),
+      taxAmount: sumAmounts([known.taxAmount, ...amounts.map(({ tax }) => -tax)]),
+    });
+  }
+  const [largest, ...others] = [...services.values()].sort(
+    (a, b) => Math.abs(b.taxableAmount) - Math.abs(a.taxableAmount),
+  );
+  if (!largest) return null;
+  // Stripe can round on the total and not on each line: a cent for each line at most.
+  const missing = (amountOf: (part: VatSalePart) => number) =>
+    sumAmounts([amountOf(credit), ...[largest, ...others].map((part) => -amountOf(part))]);
+  const taxable = missing((part) => part.taxableAmount);
+  const tax = missing((part) => part.taxAmount);
+  if (Math.abs(taxable) > count || Math.abs(tax) > count) return null;
+  return [
+    {
+      ...largest,
+      taxableAmount: sumAmounts([largest.taxableAmount, taxable]),
+      taxAmount: sumAmounts([largest.taxAmount, tax]),
+    },
+    ...others,
+  ];
+}
+
+/** Gives a credited amount to the services with the same VAT, when its lines do not name them. */
+function sharedServices(
   sale: VatSale,
   credit: VatSalePart,
-  lines: ReadonlyMap<CalendarDate, number>,
   options: VatDueOptions,
 ): VatSalePart[] | VatReturnIssueCode {
   const same = sale.parts.filter((item) => isSameVat(item, credit));
@@ -273,23 +326,19 @@ function onServicesOf(
   for (const { suppliedOn, taxableAmount } of same) {
     billed.set(suppliedOn, sumAmounts([billed.get(suppliedOn) ?? 0, taxableAmount]));
   }
-  const isKnown = sumAmounts([...lines.values()]) === -credit.taxableAmount;
   const isWhole = sumAmounts([...billed.values()]) === -credit.taxableAmount;
   const rules = new Set(same.map((part) => dueOn(part, options)));
-  // Without lines, each service would get a share. Do not guess when the day of the service matters.
-  if (!isKnown && !isWhole && billed.size > 1 && (rules.size > 1 || rules.has('supply'))) {
+  // Each service gets a share. Do not guess when the day of the service matters.
+  if (!isWhole && billed.size > 1 && (rules.size > 1 || rules.has('supply'))) {
     return 'VAT_NOT_EXPLAINED';
   }
-  const services = [...(isKnown ? lines : billed)].filter(([, amount]) => amount > 0);
+  const days = [...billed.keys()];
+  const weights = [...billed.values()];
   const gross = sumAmounts([credit.taxableAmount, credit.taxAmount]);
-  if (services.length === 0 || gross === 0) return [credit];
-  const shares = allocateAmount(
-    gross,
-    services.map(([, amount]) => amount),
-  );
-  return splitPart(credit, shares).map((part, index) => ({
+  if (gross === 0 || sumAmounts(weights) === 0) return [credit];
+  return splitPart(credit, allocateAmount(gross, weights)).map((part, index) => ({
     ...part,
-    suppliedOn: services[index]?.[0] ?? credit.suppliedOn,
+    suppliedOn: days[index] ?? credit.suppliedOn,
   }));
 }
 
@@ -304,18 +353,9 @@ function creditOf(
   const date = dayOfNote(note);
   const lastDays = new Map(invoiceLines.map((line) => [line.id, lastDayOf(line)]));
   const suppliedOn = [...lastDays.values()].reduce(laterOf, issueDayOf(invoice));
-  /** What the lines of the note credit for each service, at a tax rate or without any. */
-  const linesAt = (rate: string | undefined) => {
-    const amounts = new Map<CalendarDate, number>();
-    for (const { invoice_line_item: item, amount, taxes } of note.lines.data) {
-      const day = lastDays.get(item ?? '');
-      if (day === undefined) continue;
-      const taxed = (taxes ?? []).filter((tax) => tax.tax_rate_details?.tax_rate === rate);
-      const credited = rate ? taxed.map((tax) => tax.taxable_amount ?? 0) : [amount];
-      amounts.set(day, sumAmounts([amounts.get(day) ?? 0, ...credited]));
-    }
-    return amounts;
-  };
+  const placed = (credit: VatSalePart, rate?: string) =>
+    creditedServices(note, credit, rate, lastDays) ??
+    (typeof sale === 'string' ? [credit] : sharedServices(sale, credit, context.options));
   const document = {
     id: note.id,
     livemode: invoice.livemode,
@@ -335,10 +375,9 @@ function creditOf(
     if (typeof credit === 'string' || typeof sale === 'string') return credit;
     const parts: VatSalePart[] = [];
     for (const [index, part] of credit.parts.entries()) {
-      const lines = linesAt(taxes[index]?.tax_rate_details?.tax_rate);
-      const placed = onServicesOf(sale, part, lines, context.options);
-      if (typeof placed === 'string') return placed;
-      parts.push(...placed);
+      const services = placed(part, taxes[index]?.tax_rate_details?.tax_rate);
+      if (typeof services === 'string') return services;
+      parts.push(...services);
     }
     return { ...credit, parts };
   }
@@ -348,10 +387,9 @@ function creditOf(
     first !== undefined &&
     first.treatment !== 'taxable' &&
     others.every(({ treatment }) => treatment === first.treatment);
-  if (!isAlike || typeof sale === 'string') return 'VAT_NOT_EXPLAINED';
+  if (!isAlike) return 'VAT_NOT_EXPLAINED';
   const { id, livemode, issuedOn, corrects } = document;
-  const whole = { ...first, taxableAmount: -note.total, suppliedOn };
-  const parts = onServicesOf(sale, whole, linesAt(undefined), context.options);
+  const parts = placed({ ...first, taxableAmount: -note.total, suppliedOn });
   if (typeof parts === 'string') return parts;
   return { id, livemode, currency: 'EUR', issuedOn, corrects, parts };
 }
@@ -474,6 +512,12 @@ export async function loadStripeVatReturn(
     const rules = new Set(
       typeof sale === 'string' ? [] : sale.parts.map((part) => dueOn(part, options)),
     );
+    /** Whether money received does not have the same VAT, or the same rule, on every line. */
+    const isMixed =
+      typeof sale !== 'string' &&
+      sale.parts.some((part, _, [first = part]) => {
+        return !isSameVat(part, first) || dueOn(part, options) !== dueOn(first, options);
+      });
     const notes = (records.notes.get(id) ?? []).map((note) => ({
       note,
       credit: creditOf(note, invoice, sale, records.lines.get(id) ?? [], context),
@@ -553,9 +597,14 @@ export async function loadStripeVatReturn(
       if (typeof credit === 'string') {
         // Where VAT is due on receipt, only the money given back counts.
         const matters = rules.size === 0 || rules.has('debit') || rules.has('supply');
-        if (matters && isInPeriod(dayOfNote(note))) {
-          issues.push({ code: credit, documentId: note.id });
-        }
+        const isNew = [dayOfNote(note), dayOrNull(note.voided_at)].some(isInPeriod);
+        // Later money is split over the whole invoice, also over what this note took off.
+        const isSplit =
+          isMixed &&
+          rules.has('receipt') &&
+          isStanding(note) &&
+          [...received, ...given].some(({ date }) => isInPeriod(date) && date >= dayOfNote(note));
+        if ((matters && isNew) || isSplit) issues.push({ code: credit, documentId: note.id });
         continue;
       }
       add(

@@ -34,13 +34,20 @@ export interface StripeListedCreditNoteLike extends StripeCreditNoteLike {
   }[];
   readonly voided_at: number | null;
   readonly lines: {
-    readonly data: readonly {
-      readonly amount: number;
-      /** Line of the invoice it credits. */
-      readonly invoice_line_item?: string | null;
-      readonly taxes?: readonly StripeTaxAmountLike[] | null;
-    }[];
+    readonly data: readonly StripeListedCreditNoteLineLike[];
+    readonly has_more: boolean;
   };
+}
+
+/** A line of a credit note. */
+export interface StripeListedCreditNoteLineLike {
+  readonly id?: string;
+  readonly amount: number;
+  /** Line of the invoice it credits. */
+  readonly invoice_line_item?: string | null;
+  readonly taxes?: readonly StripeTaxAmountLike[] | null;
+  readonly discount_amounts?: readonly { readonly amount: number }[] | null;
+  readonly pretax_credit_amounts?: readonly { readonly amount: number }[] | null;
 }
 
 /** A payment of an invoice, as `invoicePayments.list` returns it. */
@@ -83,6 +90,11 @@ export interface StripeVatReturnClient {
       params: { created?: { gte: number }; invoice?: string; limit: number },
       options?: StripeRequestOptionsLike,
     ): AsyncIterable<StripeListedCreditNoteLike>;
+    listLineItems(
+      id: string,
+      params: { limit: number },
+      options?: StripeRequestOptionsLike,
+    ): AsyncIterable<StripeListedCreditNoteLineLike>;
   };
   readonly invoicePayments: {
     list(
@@ -283,6 +295,11 @@ export async function readRecords(
   const cut = [...invoices].filter(([, invoice]) => invoice.lines.has_more);
   await inBatches(cut, async ([id]) => {
     lines.set(id, await collect(stripe.invoices.listLineItems(id, { limit: 100 }, request)));
+  });
+  const cutNotes = [...notes.values()].filter((note) => note.lines.has_more);
+  await inBatches(cutNotes, async (note) => {
+    const data = await collect(stripe.creditNotes.listLineItems(note.id, { limit: 100 }, request));
+    notes.set(note.id, { ...note, lines: { data, has_more: false } });
   });
   const taxed = [
     ...[...lines.values()].flat(),

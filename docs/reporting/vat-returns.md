@@ -120,7 +120,7 @@ when this returns `true`, change it before you invoice that sale.
 | `code` | Why | What to do |
 |---|---|---|
 | `CURRENCY` | Not in euros | Convert it with the rate the administration accepts, and add it |
-| `VAT_NOT_EXPLAINED` | No VAT, and nothing says why. Also a credit note made for an amount and not for lines: Stripe records no VAT on it, or does not say which service it is for | Look at the customer. The VAT may have been forgotten |
+| `VAT_NOT_EXPLAINED` | No VAT, and nothing says why. Also a credit note made for an amount and not for lines: Stripe records no VAT on it, or does not say which service it is for | Look at the customer. The VAT may have been forgotten. A credit note can come back in later returns, when its invoice is paid or refunded |
 | `FOREIGN_TAX` | Tax of a country you do not declare here, or a tax rate without a country | Check `euConsumerSales` and the tax rate |
 | `UNKNOWN_TERRITORY` | No VAT, and the address does not say in which country the customer is | Find it, and add the sale |
 | `AMOUNTS_DIFFER` | The lines do not add up to the total, for example because of shipping costs | Add it by hand |

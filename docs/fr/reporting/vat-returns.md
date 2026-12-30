@@ -123,7 +123,7 @@ seule : quand cette fonction renvoie `true`, changez ce réglage avant de factu
 | `code` | Pourquoi | Que faire |
 |---|---|---|
 | `CURRENCY` | Pas en euros | Convertissez avec un taux accepté par l’administration, et ajoutez le montant |
-| `VAT_NOT_EXPLAINED` | Pas de TVA, et rien ne dit pourquoi. Aussi un avoir fait pour un montant et non pour des lignes : Stripe n’y enregistre aucune TVA, ou ne dit pas quel service est concerné | Regardez le client. La TVA a peut-être été oubliée |
+| `VAT_NOT_EXPLAINED` | Pas de TVA, et rien ne dit pourquoi. Aussi un avoir fait pour un montant et non pour des lignes : Stripe n’y enregistre aucune TVA, ou ne dit pas quel service est concerné | Regardez le client. La TVA a peut-être été oubliée. Un avoir peut revenir dans les déclarations suivantes, quand sa facture est payée ou remboursée |
 | `FOREIGN_TAX` | Taxe d’un pays que vous ne déclarez pas ici, ou taux sans pays | Vérifiez `euConsumerSales` et le taux |
 | `UNKNOWN_TERRITORY` | Pas de TVA, et l’adresse ne dit pas dans quel pays se trouve le client | Trouvez-le, et ajoutez la vente |
 | `AMOUNTS_DIFFER` | La somme des lignes ne donne pas le total, par exemple à cause de frais de port | Ajoutez le document à la main |

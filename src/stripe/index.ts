@@ -56,6 +56,7 @@ export type {
 export type {
   StripeListedChargeLike,
   StripeListedCreditNoteLike,
+  StripeListedCreditNoteLineLike,
   StripeListedInvoiceLike,
   StripeListedPaymentLike,
   StripeListedRefundLike,

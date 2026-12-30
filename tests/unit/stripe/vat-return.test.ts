@@ -10,6 +10,7 @@ import {
   type StripeVatReturnClient,
   type StripeVatReturnOptions,
 } from '@alk-innovations/billing-fr/stripe';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { creditNoteDocument, invoiceDocument, taxRate } from '../../support/stripe-documents.ts';
 
@@ -102,15 +103,12 @@ class Account {
       const position = credited[index];
       const same = billed.find((item) => rateOf(item) === rateOf(line));
       const source = position === undefined ? same : billed[position ?? -1];
-      return {
-        amount: line.amount,
-        taxes: line.taxes ?? null,
-        invoice_line_item: source?.id ?? null,
-      };
+      const { id, amount, taxes, discount_amounts } = line;
+      return { id, amount, taxes, discount_amounts, invoice_line_item: source?.id ?? null };
     });
     this.notes.push({
       ...document.creditNote,
-      lines: { data },
+      lines: { data, has_more: false },
       pre_payment_amount: 0,
       out_of_band_amount: null,
       refunds: [],
@@ -190,10 +188,21 @@ class Account {
       creditNotes: {
         list: ({ created, invoice }) =>
           list(
-            this.notes.filter((note) => !invoice || note.invoice === invoice),
+            this.notes
+              .filter((note) => !invoice || note.invoice === invoice)
+              .map((note) =>
+                this.longLines.has(note.id)
+                  ? { ...note, lines: { data: note.lines.data.slice(0, 1), has_more: true } }
+                  : note,
+              ),
             created,
             (note) => note.created,
           ),
+        listLineItems: (id) => {
+          log(`creditNotes.listLineItems ${id}`);
+          const note = this.notes.find((item) => item.id === id);
+          return list(note?.lines.data ?? [], undefined, () => 0);
+        },
       },
       charges: { list: ({ created }) => list(this.charges, created, (charge) => charge.created) },
       invoicePayments: {
@@ -1014,6 +1023,49 @@ describe('loadStripeVatReturn', () => {
       expect(codesOf(await account.load(first))).toEqual(['VAT_NOT_EXPLAINED cn_in_1']);
     });
 
+    it('says it again when money is split without the credit note, and when it is voided', async () => {
+      const account = new Account();
+      const partly = { ...german, pre_payment_credit_notes_amount: 11_900 };
+      account.bill('in_1', '2027-01-05', [usage, plan], partly, [['2027-05-10', 11_900]]);
+      account.credit('in_1', '2027-02-10', [{ amount: 10_000, rate: DE }], {}, [null]);
+      // What the customer still had to pay is for one of the two services: only the note knows.
+      expect(codesOf(await account.load(second))).toEqual(['VAT_NOT_EXPLAINED cn_in_1']);
+
+      const other = new Account();
+      other.bill('in_1', '2027-01-05', [usage, plan], german);
+      const voided = { status: 'void', voided_at: at('2027-05-10') };
+      other.credit('in_1', '2027-02-10', [{ amount: 10_000, rate: DE }], voided, [null]);
+      expect(codesOf(await other.load(first))).toEqual(['VAT_NOT_EXPLAINED cn_in_1']);
+      expect(codesOf(await other.load(second))).toEqual(['VAT_NOT_EXPLAINED cn_in_1']);
+    });
+
+    it('reads every line of a long credit note, and accepts a cent of rounding', async () => {
+      const account = new Account();
+      account.bill('in_1', '2027-01-05', [usage, plan, plan], german);
+      const lines = [
+        { amount: 5_000, rate: DE },
+        { amount: 5_001, rate: DE },
+      ];
+      account.longLines.add('cn_in_1');
+      account.credit('in_1', '2027-02-10', lines, {}, [1, 2]);
+      const [note] = account.notes;
+      const [tax] = note?.total_taxes ?? [];
+      // Stripe rounds on the total: the lines add up to 950 + 950 of VAT, and not to 1,901.
+      if (note && tax) {
+        const total_taxes = [{ ...tax, amount: tax.amount + 1 }];
+        account.notes[0] = { ...note, total: note.total + 1, total_taxes };
+      }
+      const vat = await account.load(first);
+      expect(account.requests).toContain('creditNotes.listLineItems cn_in_1');
+      expect(vat.issues).toEqual([]);
+      expect(vat.entries.map((item) => [item.corrects, item.taxAmount])).toEqual([
+        [null, 1_900],
+        [null, 1_900],
+        ...vat.entries.slice(2).map((item) => ['2027-02-05', item.taxAmount]),
+      ]);
+      expect(vat.oneStopShop.sales).toMatchObject([{ taxAmount: 3_800 - 1_901 }]);
+    });
+
     it('needs no line when all of them were credited', async () => {
       const account = new Account();
       account.bill('in_1', '2027-01-05', [usage, plan], german);
@@ -1041,4 +1093,110 @@ describe('loadStripeVatReturn', () => {
     expect(after.oneStopShop.corrections).toHaveLength(2);
     expect(after.oneStopShop).toEqual(before.oneStopShop);
   });
+
+  it('corrects each service of a credit note with its own sign', async () => {
+    const account = new Account();
+    // A new plan, less the time left on the old one.
+    const plan = { amount: 10_000, rate: DE, period: ['2027-03-15', '2027-04-15'] } as const;
+    const unused = { amount: -2_000, rate: DE, period: ['2027-03-15', '2027-03-20'] } as const;
+    account.bill('in_1', '2027-03-15', [plan, unused], german);
+    const lines = [
+      { amount: 10_000, rate: DE },
+      { amount: -2_000, rate: DE },
+    ];
+    account.credit('in_1', '2027-07-10', lines, {}, [0, 1]);
+    const vat = await account.load({ start: '2027-07-01', end: '2027-09-30' });
+    expect(vat.issues).toEqual([]);
+    expect(vat.oneStopShop.corrections).toEqual([
+      { memberState: 'DE', quarter: '2027-Q1', taxAmount: 380 },
+      { memberState: 'DE', quarter: '2027-Q2', taxAmount: -1_900 },
+    ]);
+  });
+
+  it('subtracts the discount of a credited line without VAT', async () => {
+    const account = new Account();
+    const belgian = { customer_address: { country: 'BE', postal_code: '1000' } };
+    const service = (from: string, to: string) =>
+      ({ amount: 10_000, discount: 1_000, rate: REVERSE, period: [from, to] }) as const;
+    account.bill(
+      'in_1',
+      '2026-11-01',
+      [service('2026-11-01', '2026-11-30'), service('2026-12-01', '2026-12-31')],
+      { ...belgian, customer_tax_exempt: 'reverse' },
+    );
+    account.credit(
+      'in_1',
+      '2026-12-31',
+      [{ amount: 10_000, discount: 1_000, rate: null }],
+      {},
+      [1],
+    );
+    const vat = await account.load();
+    expect(vat.issues).toEqual([]);
+    expect(vat.entries.map((item) => [item.date, item.corrects, item.taxableAmount])).toEqual([
+      ['2026-12-31', null, 9_000],
+      ['2026-12-31', '2026-12-31', -9_000],
+    ]);
+  });
+
+  it.each(['receipt', 'debit'] as const)(
+    'leaves no VAT on an invoice that was credited in full, whatever its lines: %s',
+    async (vatDueOn) => {
+      const day = fc.integer({ min: 0, max: 200 }).map((days) => {
+        const start = Date.parse('2026-10-01') + days * 86_400_000;
+        return [start, start + 30 * 86_400_000].map((ms) =>
+          new Date(ms).toISOString().slice(0, 10),
+        );
+      });
+      const line = fc.record({
+        amount: fc.integer({ min: 1, max: 100_000 }),
+        rate: fc.constantFrom(DE, FR, own('taxable', 'FR', 5.5)),
+        period: day.map(([start = '', end = '']) => [start, end] as const),
+      });
+      await fc.assert(
+        fc.asyncProperty(
+          fc.array(line, { minLength: 1, maxLength: 5 }),
+          fc.nat(5),
+          fc.boolean(),
+          async (lines, cut, isPaid) => {
+            const account = new Account();
+            const paid = isPaid ? ([['2027-05-20']] as const) : [];
+            account.bill('in_1', '2026-10-15', lines, german, paid);
+            const kept = lines.map((item, index) => ({ item, index }));
+            const halves = [kept.slice(0, cut), kept.slice(cut)].filter((half) => half.length > 0);
+            halves.forEach((half, number) => {
+              const date = `2027-06-0${number + 1}`;
+              const id = `cn_${number}`;
+              const credited = half.map(({ item }) => item);
+              account.credit(
+                'in_1',
+                date,
+                credited,
+                { id },
+                half.map(({ index }) => index),
+              );
+              const note = account.notes.at(-1);
+              if (!note) return;
+              const refund = { amount_refunded: note.total, refund: `re_${number}` };
+              const change = isPaid ? { refunds: [refund] } : { pre_payment_amount: note.total };
+              account.notes[number] = { ...note, ...change };
+              if (isPaid) {
+                account.refund('in_1', date, note.total);
+                const last = account.refunds.at(-1);
+                if (last) account.refunds[number] = { ...last, id: `re_${number}` };
+              }
+            });
+            const vat = await account.load({ vatDueOn, start: '2026-01-01', end: '2027-12-31' });
+            expect(vat.issues).toEqual([]);
+            const left = new Map<string, number>();
+            for (const { rate, jurisdiction, taxableAmount, taxAmount } of vat.entries) {
+              const key = `${jurisdiction} ${rate}`;
+              left.set(key, (left.get(key) ?? 0) + taxableAmount + taxAmount);
+            }
+            expect([...left.values()].filter((amount) => amount !== 0)).toEqual([]);
+          },
+        ),
+      );
+    },
+  );
 });
