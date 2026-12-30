@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.3.0](https://github.com/alk-innovations/billing-fr/compare/v0.2.0...v0.3.0) (2026-12-30)
+
+### Features
+
+* **reporting:** add up the amounts of the French VAT return and of the One Stop Shop from Stripe, with `billing.vatReturn`. What cannot be explained is listed, never guessed. This was the last part of Stripe Tax without a replacement ([#18](https://github.com/alk-innovations/billing-fr/issues/18)) ([42b028f](https://github.com/alk-innovations/billing-fr/commit/42b028f))
+
+### Fixes
+
+* **invoicing:** split partial payments to the cent at each VAT rate. Only invoices with several rates and several payments change. Payments that were already reported are recognized, and not sent again ([#19](https://github.com/alk-innovations/billing-fr/issues/19)) ([fc383b2](https://github.com/alk-innovations/billing-fr/commit/fc383b2))
+* **invoicing:** count each payment once for an invoice with more than 100 payments. Stripe repeats the last one of a page ([#18](https://github.com/alk-innovations/billing-fr/issues/18)) ([42b028f](https://github.com/alk-innovations/billing-fr/commit/42b028f))
+
+### Tax rules
+
+No rate and no treatment changes. New dates on which VAT is due, for VAT returns only: from 1 January 2027, sales of the One Stop Shop are due at the end of the service, or when they are paid if that comes first (directive 2006/112/EC, article 66, amended by directive (EU) 2025/516).
+
 ## [0.2.0](https://github.com/alk-innovations/billing-fr/compare/v0.1.0...v0.2.0) (2026-12-30)
 
 ### ⚠ BREAKING CHANGES
