@@ -5,7 +5,12 @@ import {
   loadStripePayments,
   mapStripeDocument,
 } from '@alk-innovations/billing-fr/invoicing';
-import { StripeAdapter, toTaxCustomer } from '@alk-innovations/billing-fr/stripe';
+import {
+  loadStripeVatReturn,
+  StripeAdapter,
+  type TaxBehavior,
+  toTaxCustomer,
+} from '@alk-innovations/billing-fr/stripe';
 import {
   type DeterminedTaxDecision,
   frenchVatNumberFromSiren,
@@ -25,6 +30,8 @@ if (key && !/^[rs]k_test_/.test(key)) throw new Error('Use a test key: these tes
 const SIREN = '200000008';
 const today = new Date();
 const now = Math.floor(today.getTime() / 1000);
+const calendarDay = (date: Date) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(date);
 
 describe.skipIf(!key)('Stripe sandbox', () => {
   const stripe = new Stripe(key || 'sk_test_none');
@@ -471,6 +478,95 @@ describe.skipIf(!key)('Stripe sandbox', () => {
 
       const next = await stripe.invoices.createPreview({ subscription: subscription.id });
       expect([next.automatic_tax.enabled, next.total]).toEqual([false, total]);
+    });
+  });
+
+  it.concurrent('totals the VAT to declare from what Stripe recorded', async () => {
+    const paris = await newCustomer({ country: 'FR', postal_code: '75001' });
+    const reunion = await newCustomer({ country: 'FR', postal_code: '97400' });
+    const bill = async (customer: Stripe.Customer, amount: number, behavior: TaxBehavior) => {
+      const rate = await adapter.taxRates.ensure(await decide(customer.id), behavior);
+      const { id } = await stripe.invoices.create({
+        customer: customer.id,
+        auto_advance: false,
+        default_tax_rates: [rate.id],
+        pending_invoice_items_behavior: 'exclude',
+      });
+      await stripe.invoiceItems.create({
+        customer: customer.id,
+        invoice: id,
+        amount,
+        currency: 'eur',
+        tax_behavior: behavior,
+      });
+      return stripe.invoices.finalizeInvoice(id);
+    };
+    const [paid, included, elsewhere, unpaid] = await Promise.all([
+      bill(paris, 10_000, 'exclusive'),
+      bill(reunion, 10_850, 'inclusive'),
+      bill(paris, 5_000, 'exclusive'),
+      bill(paris, 7_000, 'exclusive'),
+    ]);
+    await Promise.all([
+      stripe.invoices.pay(paid.id),
+      stripe.invoices.pay(included.id),
+      stripe.invoices.pay(elsewhere.id, { paid_out_of_band: true }),
+    ]);
+    const [line] = paid.lines.data;
+    if (!line) throw new Error('A line is expected');
+    const lines = [
+      { type: 'invoice_line_item' as const, invoice_line_item: line.id, amount: 1_000 },
+    ];
+    const refunded = await stripe.creditNotes.create({
+      invoice: paid.id,
+      lines,
+      refund_amount: 1_200,
+    });
+    const outside = await stripe.creditNotes.create({
+      invoice: elsewhere.id,
+      amount: 600,
+      out_of_band_amount: 600,
+    });
+
+    const day = calendarDay(today);
+    const read = async (vatDueOn: 'receipt' | 'debit') => {
+      // The other tests bill at the same time, with dates of their own.
+      const vat = await loadStripeVatReturn(stripe, {
+        start: day,
+        end: day,
+        vatDueOn,
+        lookbackDays: 1,
+      });
+      const own = [paid, included, elsewhere, unpaid, refunded, outside].map(({ id }) => id);
+      return {
+        amounts: vat.entries
+          .filter(({ saleId }) => own.includes(saleId))
+          .map((e) => [e.jurisdiction, e.taxableAmount, e.taxAmount])
+          .sort((a, b) => Number(a[1]) - Number(b[1])),
+        issues: vat.issues.filter(({ documentId }) => own.includes(documentId)),
+      };
+    };
+    const [receipt, debit] = await Promise.all([read('receipt'), read('debit')]);
+    expect(receipt).toEqual({
+      amounts: [
+        ['FR', -1_000, -200],
+        ['FR', -500, -100],
+        ['FR', 5_000, 1_000],
+        ['FR', 10_000, 2_000],
+        ['RE', 10_000, 850],
+      ],
+      issues: [],
+    });
+    expect(debit).toEqual({
+      amounts: [
+        ['FR', -1_000, -200],
+        ['FR', 5_000, 1_000],
+        ['FR', 7_000, 1_400],
+        ['FR', 10_000, 2_000],
+        ['RE', 10_000, 850],
+      ],
+      // Stripe records no VAT on a credit note made for an amount.
+      issues: [{ code: 'VAT_NOT_EXPLAINED', documentId: outside.id }],
     });
   });
 

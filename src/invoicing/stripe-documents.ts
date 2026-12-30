@@ -178,10 +178,24 @@ export interface LoadStripeDocumentOptions {
   readonly stripeAccount?: string | null;
 }
 
-/** @internal */
-export async function collect<Item>(items: AsyncIterable<Item>): Promise<Item[]> {
+/**
+ * Reads a whole list. Each item is kept once: Stripe repeats the last invoice payment of a page at the
+ * top of the next one.
+ *
+ * @internal
+ */
+export async function collect<Item extends { readonly id?: string | undefined }>(
+  items: AsyncIterable<Item>,
+): Promise<Item[]> {
   const all: Item[] = [];
-  for await (const item of items) all.push(item);
+  const seen = new Set<string>();
+  for await (const item of items) {
+    if (item.id !== undefined) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+    }
+    all.push(item);
+  }
   return all;
 }
 

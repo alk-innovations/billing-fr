@@ -33,6 +33,12 @@ import type { DraftInvoiceTax } from './stripe/draft-invoice-tax.ts';
 import type { SubscriptionTax } from './stripe/subscription-tax.ts';
 import type { StripeTaxRates } from './stripe/tax-rates.ts';
 import type { StripeSubscriptionLike } from './stripe/types.ts';
+import {
+  loadStripeVatReturn,
+  type StripeVatReturn,
+  type StripeVatReturnClient,
+  type StripeVatReturnOptions,
+} from './stripe/vat-return.ts';
 import type {
   DeterminedTaxDecision,
   SellerTaxProfile,
@@ -57,6 +63,7 @@ export type BillingFRStripeClient<
 > = StripeAdapterClient<Subscription> &
   StripeCreditNoteClient &
   StripePaymentsClient &
+  StripeVatReturnClient &
   WebhookVerifier;
 
 /** Decides the VAT of a sale. Implement it to plug in another tax engine. */
@@ -346,6 +353,7 @@ export class BillingFRWebhooks {
 export class BillingFR<Subscription extends StripeSubscriptionLike = StripeSubscriptionLike> {
   /** Decides the VAT of a sale. Writes nothing. */
   readonly tax: TaxDecider;
+  readonly #options: BillingFROptions<Subscription>;
   readonly #managedBy: TaxSystem['managedBy'];
   readonly #adapter: StripeAdapter<Subscription>;
   readonly #invoices: BillingFRInvoices | undefined;
@@ -354,6 +362,7 @@ export class BillingFR<Subscription extends StripeSubscriptionLike = StripeSubsc
   constructor(options: BillingFROptions<Subscription>) {
     const { stripe, stripeAccount, tax, invoicing, webhooks } = options;
     const account = stripeAccount ? { stripeAccount } : {};
+    this.#options = options;
     this.#managedBy = tax.managedBy;
     this.tax =
       tax.managedBy === 'external'
@@ -388,6 +397,42 @@ export class BillingFR<Subscription extends StripeSubscriptionLike = StripeSubsc
   get draftInvoices(): DraftInvoiceTax {
     this.#assertCanWriteTax();
     return this.#adapter.draftInvoices;
+  }
+
+  /**
+   * Totals the VAT to declare for a period, for the French return and the One Stop Shop, from what
+   * Stripe recorded. Only reads. See {@link loadStripeVatReturn}.
+   *
+   * @param options - `vatDueOn` can be left out when the `invoicing` option already says it.
+   *
+   * @example
+   * ```ts
+   * const vat = await billing.vatReturn({
+   *   start: '2027-01-01',
+   *   end: '2027-01-31',
+   *   vatDueOn: 'receipt',
+   * });
+   * console.log(vat.issues); // Look at these first: they are not in the totals.
+   * console.table(vat.frenchReturn);
+   * ```
+   */
+  async vatReturn(
+    options: Pick<StripeVatReturnOptions, 'start' | 'end' | 'lookbackDays'> &
+      Partial<Pick<StripeVatReturnOptions, 'vatDueOn'>>,
+  ): Promise<StripeVatReturn> {
+    const { stripe, stripeAccount, seller, invoicing } = this.#options;
+    const vatDueOn = options.vatDueOn ?? invoicing?.seller.vatDueOn;
+    if (!vatDueOn) {
+      throw new BillingFRError('INVALID_CONFIGURATION', 'Nothing says when your VAT is due.', {
+        remediation: "Pass vatDueOn: 'receipt', or 'debit' if you opted to pay VAT on invoicing.",
+      });
+    }
+    return loadStripeVatReturn(stripe, {
+      ...options,
+      vatDueOn,
+      ...(seller.euConsumerSales && { euConsumerSales: seller.euConsumerSales }),
+      ...(stripeAccount && { stripeAccount }),
+    });
   }
 
   /** Electronic invoices and e-reporting. Needs the `invoicing` option. */

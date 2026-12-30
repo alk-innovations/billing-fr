@@ -382,6 +382,44 @@ describe('tax', () => {
   });
 });
 
+describe('vatReturn', () => {
+  const asked: unknown[] = [];
+  const list = (_: object, request: object) => {
+    asked.push(request);
+    return (async function* () {})();
+  };
+  const empty = {
+    invoices: { list },
+    creditNotes: { list },
+    invoicePayments: { list },
+    refunds: { list },
+  } as unknown as BillingFRStripeClient;
+  const month = { start: '2027-01-01', end: '2027-01-31' } as const;
+
+  it('reads the connected account, with the settings already given', async () => {
+    const billing = connect({ stripe: empty, stripeAccount: 'acct_1' });
+    expect(await billing.vatReturn(month)).toEqual({
+      totals: [],
+      frenchReturn: [],
+      withoutLine: [],
+      oneStopShop: { sales: [], corrections: [] },
+      entries: [],
+      issues: [],
+    });
+    expect(asked).toEqual(Array(4).fill({ stripeAccount: 'acct_1' }));
+  });
+
+  it('asks when VAT is due, instead of choosing', async () => {
+    const billing = new BillingFR({
+      stripe: empty,
+      seller: { ...seller, euConsumerSales: { taxedIn: 'france' } },
+      tax: { managedBy: 'library' },
+    });
+    await expect(billing.vatReturn(month)).rejects.toMatchObject({ code: 'INVALID_CONFIGURATION' });
+    expect((await billing.vatReturn({ ...month, vatDueOn: 'debit' })).issues).toEqual([]);
+  });
+});
+
 describe('configuration', () => {
   it('only needs what is used', () => {
     const billing = new BillingFR({ stripe, seller, tax: { managedBy: 'library' } });

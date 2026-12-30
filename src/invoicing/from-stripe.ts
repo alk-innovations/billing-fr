@@ -117,25 +117,44 @@ interface TaxContext {
 
 const percentageOf = (rate: StripeTaxRateLike) => rate.effective_percentage ?? rate.percentage;
 
-/** VAT of a Stripe tax amount, or `undefined` when nothing says why no VAT is charged. */
-function vatOf(tax: StripeTaxAmountLike | undefined, context: TaxContext): LineVat | undefined {
-  const rate = context.rates.get(tax?.tax_rate_details?.tax_rate ?? '');
+/** Rate Stripe charged, or `null` when it charged no VAT. @internal */
+export function chargedRate(
+  tax: StripeTaxAmountLike | undefined,
+  rate: StripeTaxRateLike | undefined,
+): string | null {
   const percentage = rate ? percentageOf(rate) : 0;
   // Stripe can keep the rate on the line without applying it, for a customer it does not tax. A tax
   // of a fraction of a cent also gives zero, but is charged.
   const isWaived =
     tax?.taxability_reason === 'reverse_charge' ||
     (tax?.amount === 0 && taxOnExclusiveAmount(tax.taxable_amount ?? 0, percentage) !== 0);
-  if (percentage > 0 && !isWaived) {
-    return { category: 'S', rate: formatDecimal(parseDecimal(percentage)) };
-  }
+  return percentage > 0 && !isWaived ? formatDecimal(parseDecimal(percentage)) : null;
+}
+
+/** Why Stripe charged no VAT, or `undefined` when nothing says so. @internal */
+export function treatmentWithoutVat(
+  tax: StripeTaxAmountLike | undefined,
+  rate: StripeTaxRateLike | undefined,
+  customerTaxExempt: string | null | undefined,
+): Exclude<TaxTreatment, 'taxable'> | undefined {
   const treatment =
-    context.decision?.treatment ??
     rate?.metadata?.[TAX_TREATMENT_METADATA_KEY] ??
     TREATMENT_OF_REASON[tax?.taxability_reason ?? ''] ??
-    (context.customerTaxExempt === 'reverse' ? 'reverse_charge' : undefined);
-  return treatment && treatment in NOT_TAXED
-    ? { category: NOT_TAXED[treatment as keyof typeof NOT_TAXED].category, rate: '0' }
+    (customerTaxExempt === 'reverse' ? 'reverse_charge' : undefined);
+  return treatment && Object.hasOwn(NOT_TAXED, treatment)
+    ? (treatment as keyof typeof NOT_TAXED)
+    : undefined;
+}
+
+/** VAT of a Stripe tax amount, or `undefined` when nothing says why no VAT is charged. */
+function vatOf(tax: StripeTaxAmountLike | undefined, context: TaxContext): LineVat | undefined {
+  const rate = context.rates.get(tax?.tax_rate_details?.tax_rate ?? '');
+  const charged = chargedRate(tax, rate);
+  if (charged !== null) return { category: 'S', rate: charged };
+  const treatment =
+    context.decision?.treatment ?? treatmentWithoutVat(tax, rate, context.customerTaxExempt);
+  return treatment && treatment !== 'taxable'
+    ? { category: NOT_TAXED[treatment].category, rate: '0' }
     : undefined;
 }
 

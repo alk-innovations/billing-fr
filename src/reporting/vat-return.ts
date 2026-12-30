@@ -82,8 +82,8 @@ function declaredIn(part: VatSalePart, options: VatDueOptions): VatEntry['declar
   );
 }
 
-/** What makes the VAT of a part due. */
-function dueOn(part: VatSalePart, options: VatDueOptions): 'receipt' | 'debit' | 'supply' {
+/** What makes the VAT of a part due. @internal */
+export function dueOn(part: VatSalePart, options: VatDueOptions): 'receipt' | 'debit' | 'supply' {
   // The customer owes the VAT: CGI, art. 269, 2, b bis.
   if (part.treatment === 'reverse_charge') return 'supply';
   const isOss = declaredIn(part, options) === 'union_oss';
@@ -136,11 +136,16 @@ export function vatEntriesOf(
   const movements = [...money].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   // Shares of everything received so far, not of each payment: rounding each of them alone could give
   // a cent to the wrong rate.
-  let received = 0;
-  const shares = movements.map(({ amount }) => {
-    received = sumAmounts([received, amount]);
-    return total === 0 ? [] : allocateAmount(received, parts.map(grossOf));
-  });
+  const sharesOf = (items: readonly VatMoney[]) => {
+    let received = 0;
+    return items.map(({ date, amount }) => {
+      received = sumAmounts([received, amount]);
+      return { date, amount, shares: allocateAmount(received, parts.map(grossOf)) };
+    });
+  };
+  const all = total === 0 ? [] : sharesOf(movements);
+  // Where VAT follows the service, a refund changes nothing: only its credit note does.
+  const paidIn = total === 0 ? [] : sharesOf(movements.filter(({ amount }) => amount > 0));
 
   return parts.flatMap((part, index) => {
     const gross = grossOf(part);
@@ -181,13 +186,24 @@ export function vatEntriesOf(
       countUpTo(gross, sale.issuedOn, null);
       return entries;
     }
-    for (const [position, { amount, date }] of movements.entries()) {
-      // Once the service is supplied, all of it is due: money no longer changes anything.
-      if (rule === 'supply' && date >= suppliedOn) break;
-      const latest = entries.findLast(({ corrects }) => corrects === null)?.date ?? null;
-      countUpTo(shares[position]?.[index] ?? 0, date, amount < 0 ? latest : null);
+    if (rule === 'supply') {
+      let received = 0;
+      for (const { date, amount, shares } of paidIn) {
+        // Once the service is supplied, or paid for, all of it is due.
+        received += amount;
+        if (date >= suppliedOn || received >= total) {
+          if (date < suppliedOn) countUpTo(gross, date, null);
+          break;
+        }
+        countUpTo(shares[index] ?? 0, date, null);
+      }
+      countUpTo(gross, suppliedOn, null);
+      return entries;
     }
-    if (rule === 'supply') countUpTo(gross, suppliedOn, null);
+    for (const { date, amount, shares } of all) {
+      const latest = entries.findLast(({ corrects }) => corrects === null)?.date ?? null;
+      countUpTo(shares[index] ?? 0, date, amount < 0 ? latest : null);
+    }
     return entries;
   });
 }
