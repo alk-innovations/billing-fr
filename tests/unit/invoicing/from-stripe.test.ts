@@ -208,9 +208,9 @@ describe('prices and quantities', () => {
     }
   });
 
-  it('keeps every total of Stripe, whatever the lines', () => {
+  it('keeps every total of Stripe, whatever the lines', async () => {
     const rates = [taxRate(20), taxRate(20, { inclusive: true }), taxRate(8.5), taxRate(5.5)];
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(
           fc.record({

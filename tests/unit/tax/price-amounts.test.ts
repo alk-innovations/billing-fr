@@ -15,8 +15,8 @@ describe('priceAmounts', () => {
     expect(priceAmounts(1990, behavior, { rate })).toEqual(expected);
   });
 
-  it('always adds up', () => {
-    fc.assert(
+  it('always adds up', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 0, max: 1e12 }),
         fc.constantFrom('inclusive' as const, 'exclusive' as const),

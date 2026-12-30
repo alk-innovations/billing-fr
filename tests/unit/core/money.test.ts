@@ -99,8 +99,8 @@ describe('tax arithmetic', () => {
     expect(taxInInclusiveAmount(gross, percent)).toBe(tax);
   });
 
-  it('is symmetric for charges and refunds', () => {
-    fc.assert(
+  it('is symmetric for charges and refunds', async () => {
+    await fc.assert(
       fc.property(amount, rate, (value, percent) => {
         expect(taxOnExclusiveAmount(-value, percent)).toBe(
           assertMinorUnits(-taxOnExclusiveAmount(value, percent)),
@@ -112,8 +112,8 @@ describe('tax arithmetic', () => {
     );
   });
 
-  it('recovers the net amount of a tax-inclusive price', () => {
-    fc.assert(
+  it('recovers the net amount of a tax-inclusive price', async () => {
+    await fc.assert(
       fc.property(positiveAmount, rate, (net, percent) => {
         const gross = net + taxOnExclusiveAmount(net, percent);
         expect(gross - taxInInclusiveAmount(gross, percent)).toBe(net);
@@ -142,8 +142,8 @@ describe('allocateAmount', () => {
     expect(allocateAmount(100, [-2, -1])).toEqual([67, 33]);
   });
 
-  it('never loses or creates a cent, and stays within one unit of the exact share', () => {
-    fc.assert(
+  it('never loses or creates a cent, and stays within one unit of the exact share', async () => {
+    await fc.assert(
       fc.property(
         amount,
         fc
