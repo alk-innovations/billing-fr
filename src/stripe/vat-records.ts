@@ -8,6 +8,7 @@ import {
   type StripeInvoiceClient,
   type StripeInvoiceLike,
   type StripeInvoiceLineLike,
+  type StripeTaxAmountLike,
 } from '../invoicing/stripe-documents.ts';
 import type { VatMoney } from '../reporting/vat-return.ts';
 import type { StripeRequestOptionsLike, StripeTaxRateLike } from './types.ts';
@@ -32,6 +33,14 @@ export interface StripeListedCreditNoteLike extends StripeCreditNoteLike {
     readonly refund?: string | { readonly id: string } | null;
   }[];
   readonly voided_at: number | null;
+  readonly lines: {
+    readonly data: readonly {
+      readonly amount: number;
+      /** Line of the invoice it credits. */
+      readonly invoice_line_item?: string | null;
+      readonly taxes?: readonly StripeTaxAmountLike[] | null;
+    }[];
+  };
 }
 
 /** A payment of an invoice, as `invoicePayments.list` returns it. */
@@ -300,6 +309,10 @@ export async function readRecords(
   );
   // Also what is not paid yet: a direct debit takes days, and has an invoice from the start.
   const invoiced = new Set([...payments.values()].map(({ payment }) => sourceOf(payment)));
+  const hasInvoice = (charge: StripeListedChargeLike) => {
+    const source = idOf(charge.payment_intent) || charge.id;
+    return charge.status === 'pending' ? invoiced.has(source) : invoiceOf.has(source);
+  };
   return {
     invoices,
     lines,
@@ -313,7 +326,7 @@ export async function readRecords(
           // A direct debit can succeed after the return is filed. It has the same day in the next one.
           (charge.status === 'pending' || (charge.status === 'succeeded' && charge.captured)) &&
           isDuring(charge.created) &&
-          !invoiced.has(idOf(charge.payment_intent) || charge.id),
+          !hasInvoice(charge),
       ),
       ...given.filter(
         ({ invoice, status, date }) => invoice === '' && status === 'succeeded' && isInPeriod(date),

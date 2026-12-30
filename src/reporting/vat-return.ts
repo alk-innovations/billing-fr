@@ -122,6 +122,15 @@ export function vatEntriesOf(
   money: readonly VatMoney[],
   options: VatDueOptions,
 ): VatEntry[] {
+  return entriesByPart(sale, money, options).flatMap(({ entries }) => entries);
+}
+
+/** Same as {@link vatEntriesOf}, for each part. @internal */
+export function entriesByPart(
+  sale: VatSale,
+  money: readonly VatMoney[],
+  options: VatDueOptions,
+): { readonly part: VatSalePart; readonly entries: VatEntry[] }[] {
   if (sale.currency !== 'EUR') {
     throw new BillingFRError('UNSUPPORTED_CURRENCY', 'Only amounts in EUR can be declared.', {
       remediation: 'French VAT must be declared in EUR: convert the amounts yourself.',
@@ -144,10 +153,11 @@ export function vatEntriesOf(
   const movements = [...money].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   const steps = total === 0 ? [] : sharesOf(parts, movements);
 
-  return parts.flatMap((part, index) => {
+  return parts.map((part, index) => {
     const gross = grossOf(part);
     const { suppliedOn, ...kept } = part;
     const entries: VatEntry[] = [];
+    const result = { part, entries };
     let counted = 0;
     let countedTax = 0;
     /** Brings what is counted to an amount, VAT included. */
@@ -176,12 +186,12 @@ export function vatEntriesOf(
     const rule = dueOn(part, options);
     if (isCreditNote) {
       if (rule !== 'receipt') countUpTo(gross, sale.issuedOn, corrected ?? null);
-      return entries;
+      return result;
     }
     // Nothing is left to pay when a credit covers the whole invoice: it is settled at once.
     if (rule === 'debit' || (rule === 'receipt' && total === 0)) {
       countUpTo(gross, sale.issuedOn, null);
-      return entries;
+      return result;
     }
     if (rule === 'supply') {
       // Once the service is supplied, or paid for, all of it is due. A refund changes nothing: only its
@@ -194,9 +204,10 @@ export function vatEntriesOf(
         if (isPaid) break;
       }
       countUpTo(gross, complete, null);
-      return entries;
+      return result;
     }
     const received: { date: CalendarDate; amount: MinorUnits }[] = [];
+    let lastReceived: CalendarDate | null = null;
     for (const { date, amount, held } of steps) {
       const target = held[index] ?? 0;
       if (amount >= 0) {
@@ -205,30 +216,41 @@ export function vatEntriesOf(
         continue;
       }
       // Each amount corrects the day it was received, the latest first.
+      lastReceived = received.at(-1)?.date ?? lastReceived;
       for (let last = received.at(-1); last && counted !== target; last = received.at(-1)) {
         const wanted = counted - target;
         const isWhole = Math.abs(wanted) >= Math.abs(last.amount);
         countUpTo(isWhole ? counted - last.amount : target, date, last.date);
         if (isWhole) received.pop();
         else last.amount -= wanted;
+        lastReceived = last.date;
       }
-      countUpTo(target, date, null);
+      // More than this part ever received, when a refund was split in proportion before.
+      countUpTo(target, date, lastReceived);
     }
-    return entries;
+    return result;
   });
 }
 
 /** What is left of an entry after the credit notes that corrected it. @internal */
 export interface CorrectableEntry {
   readonly entry: VatEntry;
+  readonly suppliedOn: CalendarDate;
   left: MinorUnits;
 }
 
 /** Entries of an invoice that its credit notes can correct. @internal */
-export const correctableEntries = (entries: readonly VatEntry[]): CorrectableEntry[] =>
-  entries
-    .filter(({ corrects }) => corrects === null)
-    .map((entry) => ({ entry, left: grossOf(entry) }))
+export const correctableEntries = (
+  byPart: ReturnType<typeof entriesByPart>,
+  options: VatDueOptions,
+): CorrectableEntry[] =>
+  byPart
+    .filter(({ part }) => dueOn(part, options) !== 'receipt')
+    .flatMap(({ part: { suppliedOn }, entries }) =>
+      entries
+        .filter(({ corrects }) => corrects === null)
+        .map((entry) => ({ entry, suppliedOn, left: grossOf(entry) })),
+    )
     .sort((a, b) => (a.entry.date < b.entry.date ? 1 : a.entry.date > b.entry.date ? -1 : 0));
 
 /** Whether two amounts are declared on the same line. @internal */
@@ -263,7 +285,12 @@ export function creditEntriesOf(
     if (dueOn(part, options) === 'receipt' || grossOf(part) === 0) return [];
     let missing = grossOf(part);
     const pieces: { amount: MinorUnits; corrects: CalendarDate }[] = [];
-    for (const candidate of due) {
+    const isSameService = ({ suppliedOn }: CorrectableEntry) => suppliedOn === part.suppliedOn;
+    const candidates = [
+      ...due.filter(isSameService),
+      ...due.filter((item) => !isSameService(item)),
+    ];
+    for (const candidate of candidates) {
       const isOpposite = Math.sign(candidate.left) === -Math.sign(missing);
       if (missing === 0 || !isOpposite || !isSameVat(candidate.entry, part)) continue;
       const amount = Math.abs(missing) >= Math.abs(candidate.left) ? -candidate.left : missing;

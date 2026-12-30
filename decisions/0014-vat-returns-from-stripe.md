@@ -40,7 +40,9 @@ Observed in a sandbox, with the API version of the tests:
   that were read, so that a payment of an older invoice is an issue and not a silence.
 - VAT that was due before the period, on a document made during it, is apart in `dueEarlier`. Counting it would put it in
   two returns, and leaving it out in silence would put it in none.
-- A credit note corrects the days on which the VAT of its invoice was due, the latest first.
+- A credit note corrects the days on which the VAT of its invoice was due, the latest first. Its lines name the lines of
+  the invoice, which give the end of the service. Without them, the note is an issue when that day matters.
+- A credit note that is voided later still counts in the periods before, so that a second run gives the same totals.
 - A refund follows the lines of its credit note. Where VAT does not depend on money, a refund without a credit note is an
   issue.
 - Running a past period again gives the same totals, except for what changed in Stripe without a date.

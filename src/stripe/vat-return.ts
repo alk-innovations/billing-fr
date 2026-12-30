@@ -17,6 +17,7 @@ import {
   correctableEntries,
   creditEntriesOf,
   dueOn,
+  entriesByPart,
   isSameVat,
   splitPart,
   totalVatReturn,
@@ -26,7 +27,6 @@ import {
   type VatReturn,
   type VatSale,
   type VatSalePart,
-  vatEntriesOf,
 } from '../reporting/vat-return.ts';
 import { OTHER_EU_MEMBER_STATES, resolveTerritory } from '../tax/territories/territories.ts';
 import { TAX_RATE_METADATA_KEY } from './tax-rates.ts';
@@ -47,7 +47,7 @@ export type VatReturnIssueCode =
   | 'CURRENCY'
   /**
    * No VAT is charged, and nothing says why. Also a credit note made for an amount and not for lines:
-   * Stripe then records no VAT on it.
+   * Stripe then records no VAT on it, or does not say which of two services it is for.
    */
   | 'VAT_NOT_EXPLAINED'
   /**
@@ -185,12 +185,14 @@ function partOf(amounts: Amounts, context: PartContext): VatSalePart | VatReturn
   };
 }
 
+/** A period ends where the next one starts: at midnight, its last day is the day before. */
+const lastDayOf = ({ period: { start, end } }: StripeInvoiceLineLike): CalendarDate =>
+  calendarDateFromUnixSeconds(Math.max(start, end - 1));
+
 /** Lines of an invoice, with the VAT Stripe charged on each. */
 function amountsOf(lines: readonly StripeInvoiceLineLike[]): Amounts[] {
   return lines.flatMap((line): Amounts[] => {
-    const { start, end } = line.period;
-    // A period ends where the next one starts: at midnight, its last day is the day before.
-    const suppliedOn = calendarDateFromUnixSeconds(Math.max(start, end - 1));
+    const suppliedOn = lastDayOf(line);
     const taxes = line.taxes ?? [];
     if (taxes.length > 0) {
       return taxes.map((tax) => ({ tax, taxableAmount: tax.taxable_amount ?? 0, suppliedOn }));
@@ -256,25 +258,38 @@ function saleOf(
 }
 
 /**
- * Gives a credited amount the end of the service it is for, which decides when its VAT is due. When
- * several services have the same VAT, Stripe does not say which one: each gets its share.
+ * Gives a credited amount the end of the service it is for, which decides when its VAT is due.
+ *
+ * @param lines - What the credit note says of each service, in cents.
  */
-function onServicesOf(sale: VatSale, credit: VatSalePart): VatSalePart[] {
-  const services = new Map<CalendarDate, number>();
-  for (const part of sale.parts.filter((item) => isSameVat(item, credit))) {
-    const known = services.get(part.suppliedOn) ?? 0;
-    services.set(part.suppliedOn, sumAmounts([known, part.taxableAmount, part.taxAmount]));
+function onServicesOf(
+  sale: VatSale,
+  credit: VatSalePart,
+  lines: ReadonlyMap<CalendarDate, number>,
+  options: VatDueOptions,
+): VatSalePart[] | VatReturnIssueCode {
+  const same = sale.parts.filter((item) => isSameVat(item, credit));
+  const billed = new Map<CalendarDate, number>();
+  for (const { suppliedOn, taxableAmount } of same) {
+    billed.set(suppliedOn, sumAmounts([billed.get(suppliedOn) ?? 0, taxableAmount]));
   }
-  const billed = [...services].filter(([, amount]) => amount > 0);
+  const isKnown = sumAmounts([...lines.values()]) === -credit.taxableAmount;
+  const isWhole = sumAmounts([...billed.values()]) === -credit.taxableAmount;
+  const rules = new Set(same.map((part) => dueOn(part, options)));
+  // Without lines, each service would get a share. Do not guess when the day of the service matters.
+  if (!isKnown && !isWhole && billed.size > 1 && (rules.size > 1 || rules.has('supply'))) {
+    return 'VAT_NOT_EXPLAINED';
+  }
+  const services = [...(isKnown ? lines : billed)].filter(([, amount]) => amount > 0);
   const gross = sumAmounts([credit.taxableAmount, credit.taxAmount]);
-  if (billed.length === 0 || gross === 0) return [credit];
+  if (services.length === 0 || gross === 0) return [credit];
   const shares = allocateAmount(
     gross,
-    billed.map(([, amount]) => amount),
+    services.map(([, amount]) => amount),
   );
   return splitPart(credit, shares).map((part, index) => ({
     ...part,
-    suppliedOn: billed[index]?.[0] ?? credit.suppliedOn,
+    suppliedOn: services[index]?.[0] ?? credit.suppliedOn,
   }));
 }
 
@@ -283,10 +298,24 @@ function creditOf(
   note: StripeListedCreditNoteLike,
   invoice: StripeListedInvoiceLike,
   sale: VatSale | VatReturnIssueCode,
-  suppliedOn: CalendarDate,
+  invoiceLines: readonly StripeInvoiceLineLike[],
   context: PartContext,
 ): VatSale | VatReturnIssueCode {
   const date = dayOfNote(note);
+  const lastDays = new Map(invoiceLines.map((line) => [line.id, lastDayOf(line)]));
+  const suppliedOn = [...lastDays.values()].reduce(laterOf, issueDayOf(invoice));
+  /** What the lines of the note credit for each service, at a tax rate or without any. */
+  const linesAt = (rate: string | undefined) => {
+    const amounts = new Map<CalendarDate, number>();
+    for (const { invoice_line_item: item, amount, taxes } of note.lines.data) {
+      const day = lastDays.get(item ?? '');
+      if (day === undefined) continue;
+      const taxed = (taxes ?? []).filter((tax) => tax.tax_rate_details?.tax_rate === rate);
+      const credited = rate ? taxed.map((tax) => tax.taxable_amount ?? 0) : [amount];
+      amounts.set(day, sumAmounts([amounts.get(day) ?? 0, ...credited]));
+    }
+    return amounts;
+  };
   const document = {
     id: note.id,
     livemode: invoice.livemode,
@@ -304,7 +333,14 @@ function creditOf(
     }));
     const credit = saleOf(document, amounts, context);
     if (typeof credit === 'string' || typeof sale === 'string') return credit;
-    return { ...credit, parts: credit.parts.flatMap((part) => onServicesOf(sale, part)) };
+    const parts: VatSalePart[] = [];
+    for (const [index, part] of credit.parts.entries()) {
+      const lines = linesAt(taxes[index]?.tax_rate_details?.tax_rate);
+      const placed = onServicesOf(sale, part, lines, context.options);
+      if (typeof placed === 'string') return placed;
+      parts.push(...placed);
+    }
+    return { ...credit, parts };
   }
   // Without any VAT, a note is like its invoice, when that one has a single reason for it.
   const [first, ...others] = typeof sale === 'string' ? [] : sale.parts;
@@ -312,9 +348,11 @@ function creditOf(
     first !== undefined &&
     first.treatment !== 'taxable' &&
     others.every(({ treatment }) => treatment === first.treatment);
-  if (!isAlike) return 'VAT_NOT_EXPLAINED';
+  if (!isAlike || typeof sale === 'string') return 'VAT_NOT_EXPLAINED';
   const { id, livemode, issuedOn, corrects } = document;
-  const parts = [{ ...first, taxableAmount: -note.total, suppliedOn }];
+  const whole = { ...first, taxableAmount: -note.total, suppliedOn };
+  const parts = onServicesOf(sale, whole, linesAt(undefined), context.options);
+  if (typeof parts === 'string') return parts;
   return { id, livemode, currency: 'EUR', issuedOn, corrects, parts };
 }
 
@@ -397,13 +435,10 @@ export async function loadStripeVatReturn(
       if (voidedOn === null || voidedOn > end) {
         if (isInPeriod(entry.date)) entries.push(entry);
         else if (entry.date < start && isInPeriod(madeOn)) dueEarlier.push(entry);
-      } else if (
-        voidedOn >= start &&
-        madeOn < start &&
-        entry.date < start &&
-        entry.date <= voidedOn
-      ) {
-        // Made or due in the period it was voided in, it was never declared.
+      } else if (voidedOn >= start && entry.date < start && entry.date <= voidedOn) {
+        // Due in the period it was voided in, it was never declared. Made in that period, it may not
+        // have been declared either: the seller has to look.
+        if (isInPeriod(madeOn)) dueEarlier.push(entry);
         const { taxableAmount, taxAmount, date: corrects } = entry;
         entries.push({
           ...entry,
@@ -441,9 +476,12 @@ export async function loadStripeVatReturn(
     );
     const notes = (records.notes.get(id) ?? []).map((note) => ({
       note,
-      credit: creditOf(note, invoice, sale, suppliedOn, context),
+      credit: creditOf(note, invoice, sale, records.lines.get(id) ?? [], context),
     }));
-    const standing = notes.filter(({ note }) => note.status !== 'void');
+    // As it was at the end of the period, so that a later run gives the same totals.
+    const isStanding = ({ voided_at: at }: StripeListedCreditNoteLike) =>
+      at === null || calendarDateFromUnixSeconds(at) > end;
+    const standing = notes.filter(({ note }) => isStanding(note));
 
     const received = records.payments.get(id) ?? [];
     const refunds = records.refunds.get(id) ?? [];
@@ -478,7 +516,7 @@ export async function loadStripeVatReturn(
       ...[...received, ...given].map(({ date }) => date),
       ...amounts.map((item) => item.suppliedOn),
     ].some(isInPeriod);
-    let due: readonly VatEntry[] = [];
+    let due: ReturnType<typeof entriesByPart> = [];
     if (typeof sale === 'string') {
       if (isConcerned) issues.push({ code: sale, documentId: id });
     } else if (
@@ -497,15 +535,19 @@ export async function loadStripeVatReturn(
       );
       const settledOn =
         invoice.status === 'paid' ? dayOrNull(invoice.status_transitions.paid_at) : null;
-      due = vatEntriesOf(
+      due = entriesByPart(
         { ...sale, parts: [...sale.parts, ...unpaid], ...(settledOn && { settledOn }) },
         total < 0 ? [] : [...received, ...given],
         options,
       );
-      add(due, madeOn, voidedOn);
+      add(
+        due.flatMap((item) => item.entries),
+        madeOn,
+        voidedOn,
+      );
     }
 
-    const correctable = correctableEntries(due);
+    const correctable = correctableEntries(due, options);
     const byDate = [...notes].sort((a, b) => a.note.created - b.note.created);
     for (const { note, credit } of byDate) {
       if (typeof credit === 'string') {
@@ -516,12 +558,11 @@ export async function loadStripeVatReturn(
         }
         continue;
       }
-      const isVoid = note.status === 'void';
       add(
         creditEntriesOf(
           credit,
           // A note that was voided leaves the invoice as it was.
-          isVoid ? correctable.map((item) => ({ ...item })) : correctable,
+          isStanding(note) ? correctable : correctable.map((item) => ({ ...item })),
           options.vatDueOn === 'debit' ? issuedOn : suppliedOn,
           options,
         ),

@@ -49,6 +49,9 @@ A service can end in March and be invoiced in April. When its VAT is due in Marc
 soon as the invoice exists. The return of April lists it in `dueEarlier`, and does not count it: if you had already
 filed March, correct it.
 
+When this invoice is voided in April, the return of April takes its VAT back, and still lists it in `dueEarlier`. If
+March never held it, leave both out.
+
 ## The French return
 
 `frenchReturn` holds the lines of form 3310-CA3-SD about your sales, in whole euros as the form asks.
@@ -117,7 +120,7 @@ when this returns `true`, change it before you invoice that sale.
 | `code` | Why | What to do |
 |---|---|---|
 | `CURRENCY` | Not in euros | Convert it with the rate the administration accepts, and add it |
-| `VAT_NOT_EXPLAINED` | No VAT, and nothing says why. Also a credit note made for an amount and not for lines: Stripe records no VAT on it | Look at the customer. The VAT may have been forgotten |
+| `VAT_NOT_EXPLAINED` | No VAT, and nothing says why. Also a credit note made for an amount and not for lines: Stripe records no VAT on it, or does not say which service it is for | Look at the customer. The VAT may have been forgotten |
 | `FOREIGN_TAX` | Tax of a country you do not declare here, or a tax rate without a country | Check `euConsumerSales` and the tax rate |
 | `UNKNOWN_TERRITORY` | No VAT, and the address does not say in which country the customer is | Find it, and add the sale |
 | `AMOUNTS_DIFFER` | The lines do not add up to the total, for example because of shipping costs | Add it by hand |

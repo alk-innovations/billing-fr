@@ -86,15 +86,31 @@ class Account {
     date: string,
     lines: Lines,
     change: Partial<StripeListedCreditNoteLike> = {},
+    /** Position of the invoice line that each line credits. By default, the first at the same rate. */
+    credited: readonly (number | null)[] = [],
   ) {
-    const { creditNote, taxRates } = creditNoteDocument(lines, {
+    const document = creditNoteDocument(lines, {
       id: `cn_${invoice}`,
       invoice,
       created: at(date),
     });
-    for (const rate of taxRates) this.rates.set(rate.id, rate);
+    for (const rate of document.taxRates) this.rates.set(rate.id, rate);
+    const billed = this.invoices.find((item) => item.id === invoice)?.lines.data ?? [];
+    const rateOf = (line: { taxes?: (typeof billed)[number]['taxes'] } | undefined) =>
+      line?.taxes?.[0]?.tax_rate_details?.tax_rate;
+    const data = document.lines.map((line, index) => {
+      const position = credited[index];
+      const same = billed.find((item) => rateOf(item) === rateOf(line));
+      const source = position === undefined ? same : billed[position ?? -1];
+      return {
+        amount: line.amount,
+        taxes: line.taxes ?? null,
+        invoice_line_item: source?.id ?? null,
+      };
+    });
     this.notes.push({
-      ...creditNote,
+      ...document.creditNote,
+      lines: { data },
       pre_payment_amount: 0,
       out_of_band_amount: null,
       refunds: [],
@@ -797,19 +813,25 @@ describe('loadStripeVatReturn', () => {
     expect(one.issues).toEqual([]);
     expect(one.entries.map(({ taxAmount }) => taxAmount)).toEqual([1_900, -1_900]);
 
-    // Each service follows its own rule, and gets its share of the credit note.
+    // Each service follows its own rule: this note is for the one of 2027.
     account.bill('in_2', '2027-01-05', [usage, plan], german, [['2027-01-06']]);
-    account.credit('in_2', '2027-02-10', [{ amount: 10_000, rate: DE }], {
-      id: 'cn_2',
-      refunds: [{ amount_refunded: 11_900, refund: 're_in_2' }],
-    });
+    account.credit(
+      'in_2',
+      '2027-02-10',
+      [{ amount: 10_000, rate: DE }],
+      {
+        id: 'cn_2',
+        refunds: [{ amount_refunded: 11_900, refund: 're_in_2' }],
+      },
+      [1],
+    );
     account.refund('in_2', '2027-02-10', 11_900);
     const both = await account.load(quarter);
     expect(both.issues).toEqual([]);
     expect(both.oneStopShop.sales).toMatchObject([{ taxableAmount: 10_000, taxAmount: 1_900 }]);
   });
 
-  it('forgets an invoice made and voided in the same period', async () => {
+  it('says when an invoice made and voided in the same period was due earlier', async () => {
     const account = new Account();
     const line = { amount: 10_000, rate: DE, period: ['2027-02-20', '2027-03-21'] } as const;
     account.bill('in_1', '2027-04-05', [line], {
@@ -821,8 +843,16 @@ describe('loadStripeVatReturn', () => {
         voided_at: at('2027-04-06'),
       },
     });
-    const vat = await account.load({ start: '2027-04-01', end: '2027-06-30' });
-    expect([vat.entries, vat.dueEarlier, vat.issues]).toEqual([[], [], []]);
+    // The return of the first quarter holds it when it is made before the invoice is voided.
+    const [first, second] = [
+      await account.load({ start: '2027-01-01', end: '2027-03-31' }),
+      await account.load({ start: '2027-04-01', end: '2027-06-30' }),
+    ];
+    expect(first.entries).toMatchObject([{ date: '2027-03-21', taxAmount: 1_900 }]);
+    expect(second.dueEarlier).toMatchObject([{ date: '2027-03-21', taxAmount: 1_900 }]);
+    expect(second.oneStopShop.corrections).toEqual([
+      { memberState: 'DE', quarter: '2027-Q1', taxAmount: -1_900 },
+    ]);
   });
 
   it('does not take a payment outside Stripe for the source of every other one', async () => {
@@ -941,5 +971,74 @@ describe('loadStripeVatReturn', () => {
       { memberState: 'DE', quarter: '2027-Q1', taxAmount: -1_900 },
       { memberState: 'DE', quarter: '2027-Q2', taxAmount: -1_900 },
     ]);
+  });
+
+  it('lists a direct debit that succeeds after its invoice was settled another way', async () => {
+    const account = new Account();
+    account.bill('in_1', '2026-12-05', [{ amount: 10_000, rate: FR }], { status: 'void' });
+    account.payments.push({
+      id: 'inpay_1',
+      invoice: 'in_1',
+      created: at('2026-12-05'),
+      amount_paid: null,
+      status_transitions: { paid_at: null },
+      payment: { payment_intent: 'pi_in_1' },
+    });
+    account.charge('ch_1', '2026-12-08', 'pi_in_1');
+    expect(codesOf(await account.load())).toEqual(['PAYMENT_WITHOUT_INVOICE ch_1']);
+  });
+
+  describe('with two services at the same rate, one before 2027 and one after', () => {
+    const usage = { amount: 10_000, rate: DE, period: ['2026-11-20', '2026-12-20'] } as const;
+    const plan = { amount: 10_000, rate: DE, period: ['2027-01-05', '2027-02-05'] } as const;
+    const first = { start: '2027-01-01', end: '2027-03-31' } as const;
+    const second = { start: '2027-04-01', end: '2027-06-30' } as const;
+
+    it('takes back all the VAT of the service that was credited, and corrects its day', async () => {
+      const account = new Account();
+      account.bill('in_1', '2027-01-05', [usage, plan], german, [['2027-05-10']]);
+      account.credit('in_1', '2027-03-10', [{ amount: 10_000, rate: DE }], {}, [1]);
+      const [early, late] = [await account.load(first), await account.load(second)];
+      expect(early.entries.map((item) => [item.date, item.corrects, item.taxAmount])).toEqual([
+        ['2027-02-05', null, 1_900],
+        ['2027-03-10', '2027-02-05', -1_900],
+      ]);
+      // The usage of 2026 is due when it is paid, whatever happens to the plan.
+      expect(late.oneStopShop.corrections).toEqual([]);
+    });
+
+    it('does not guess which one was credited', async () => {
+      const account = new Account();
+      account.bill('in_1', '2027-01-05', [usage, plan], german);
+      account.credit('in_1', '2027-02-10', [{ amount: 10_000, rate: DE }], {}, [null]);
+      expect(codesOf(await account.load(first))).toEqual(['VAT_NOT_EXPLAINED cn_in_1']);
+    });
+
+    it('needs no line when all of them were credited', async () => {
+      const account = new Account();
+      account.bill('in_1', '2027-01-05', [usage, plan], german);
+      account.credit('in_1', '2027-02-10', [{ amount: 20_000, rate: DE }], {}, [null]);
+      const vat = await account.load(first);
+      expect(vat.issues).toEqual([]);
+      expect(vat.entries.map(({ taxAmount }) => taxAmount)).toEqual([1_900, -1_900]);
+    });
+  });
+
+  it('gives the same totals after a credit note is voided in a later period', async () => {
+    const account = new Account();
+    const line = { amount: 20_000, rate: DE, period: ['2027-03-01', '2027-06-01'] } as const;
+    account.bill('in_1', '2027-03-01', [line], german, [
+      ['2027-03-20', 11_900],
+      ['2027-04-10', 11_900],
+    ]);
+    account.credit('in_1', '2027-10-05', [{ amount: 10_000, rate: DE }], { id: 'cn_1' });
+    account.credit('in_1', '2027-10-06', [{ amount: 10_000, rate: DE }], { id: 'cn_2' });
+    const period = { start: '2027-10-01', end: '2027-12-31' } as const;
+    const before = await account.load(period);
+    const [note] = account.notes;
+    if (note) account.notes[0] = { ...note, status: 'void', voided_at: at('2028-01-10') };
+    const after = await account.load(period);
+    expect(after.oneStopShop.corrections).toHaveLength(2);
+    expect(after.oneStopShop).toEqual(before.oneStopShop);
   });
 });

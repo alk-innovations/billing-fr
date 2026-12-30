@@ -222,6 +222,19 @@ describe('vatEntriesOf', () => {
     ]);
   });
 
+  it('corrects the last payment when a refund takes more than a part still holds', () => {
+    const [de, fr] = [german(), part({ taxableAmount: 10_000, taxAmount: 2_000 })];
+    const money = [
+      { date: '2026-11-05', amount: 23_900 },
+      { date: '2026-12-05', amount: -10_000 },
+      { date: '2027-02-05', amount: -11_900, credits: [de] },
+    ];
+    const entries = vatEntriesOf(sale([de, fr]), money, receipt);
+    const back = entries.filter(({ taxableAmount }) => taxableAmount < 0);
+    expect(back.length).toBeGreaterThan(2);
+    expect(new Set(back.map(({ corrects }) => corrects))).toEqual(new Set(['2026-11-05']));
+  });
+
   it('adds up to what is left, for any payments and refunds', async () => {
     const amount = fc.integer({ min: 1, max: 100_000 });
     const rates = ['20', '10', '5.5', '2.1'];

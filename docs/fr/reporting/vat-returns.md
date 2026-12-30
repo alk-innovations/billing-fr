@@ -51,6 +51,9 @@ Un service peut se terminer en mars et être facturé en avril. Si sa TVA est du
 contient dès que la facture existe. Celle d’avril la signale dans `dueEarlier`, sans la compter : si vous aviez déjà
 déposé mars, corrigez-la.
 
+Si cette facture est annulée en avril, la déclaration d’avril reprend sa TVA, et la signale toujours dans `dueEarlier`.
+Si mars ne l’a jamais contenue, ne comptez ni l’une ni l’autre.
+
 ## La déclaration française {#the-french-return}
 
 `frenchReturn` contient les lignes du formulaire 3310-CA3-SD qui concernent vos ventes, en euros entiers comme le
@@ -120,7 +123,7 @@ seule : quand cette fonction renvoie `true`, changez ce réglage avant de factu
 | `code` | Pourquoi | Que faire |
 |---|---|---|
 | `CURRENCY` | Pas en euros | Convertissez avec un taux accepté par l’administration, et ajoutez le montant |
-| `VAT_NOT_EXPLAINED` | Pas de TVA, et rien ne dit pourquoi. Aussi un avoir fait pour un montant et non pour des lignes : Stripe n’y enregistre aucune TVA | Regardez le client. La TVA a peut-être été oubliée |
+| `VAT_NOT_EXPLAINED` | Pas de TVA, et rien ne dit pourquoi. Aussi un avoir fait pour un montant et non pour des lignes : Stripe n’y enregistre aucune TVA, ou ne dit pas quel service est concerné | Regardez le client. La TVA a peut-être été oubliée |
 | `FOREIGN_TAX` | Taxe d’un pays que vous ne déclarez pas ici, ou taux sans pays | Vérifiez `euConsumerSales` et le taux |
 | `UNKNOWN_TERRITORY` | Pas de TVA, et l’adresse ne dit pas dans quel pays se trouve le client | Trouvez-le, et ajoutez la vente |
 | `AMOUNTS_DIFFER` | La somme des lignes ne donne pas le total, par exemple à cause de frais de port | Ajoutez le document à la main |
