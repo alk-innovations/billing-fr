@@ -13,7 +13,7 @@ const groups = computed(() => [
   {
     country: 'FR',
     postalCode: '75001',
-    name: t('Metropolitan France, Corsica', 'France métropolitaine, Corse'),
+    name: t('Mainland France, Corsica', 'France hexagonale, Corse'),
   },
   { country: 'MC', name: 'Monaco' },
   { country: 'GP', name: 'Guadeloupe, Martinique, Réunion' },

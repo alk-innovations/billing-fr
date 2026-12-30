@@ -16,3 +16,4 @@ holds is not rewritten: a new one replaces it and links back.
 | [0009](0009-reporting-individual-sales.md) | Reporting sales one by one, and routing apart from sending |
 | [0010](0010-one-optional-entry-point.md) | One optional entry point over independent parts |
 | [0011](0011-a-name-and-an-api-without-stripe.md) | A name and an API that do not depend on Stripe |
+| [0012](0012-inclusive-vocabulary.md) | Mainland France, in words and in code |

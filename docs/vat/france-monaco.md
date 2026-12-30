@@ -1,11 +1,11 @@
 ---
 title: France and Monaco
-description: The same rate for metropolitan France, Corsica and Monaco, charged by the seller.
+description: The same rate for mainland France, Corsica and Monaco, charged by the seller.
 ---
 
 # France and Monaco
 
-## Metropolitan France and Corsica
+## Mainland France and Corsica
 
 20%, for businesses and consumers alike. The postal code is required, because `FR` alone does not tell
 Paris from Pointe-à-Pitre. Corsica has a code of its own, and the same rate for services:
@@ -23,7 +23,7 @@ console.log(resolveTerritory({ country: 'FR', postalCode: '20000' }));
 
 ## Monaco
 
-For VAT, Monaco is treated as metropolitan France. A sale to a business in Monaco is a domestic sale:
+For VAT, Monaco is treated as mainland France. A sale to a business in Monaco is a domestic sale:
 
 - the rate is **20%**;
 - **you** charge and declare the VAT. There is no reverse charge, even if the customer gives a VAT

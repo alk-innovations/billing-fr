@@ -28,7 +28,7 @@ exerce une activité économique ? La bibliothèque ne déduit jamais la répon
 | `individual` | Non assujetti |
 | `individual` avec un numéro de TVA, ou avec un statut d’assujetti | Contradictoire : posez la question |
 
-`unknown` ne bloque la décision que si la réponse change la TVA. En France métropolitaine, le taux est le même
+`unknown` ne bloque la décision que si la réponse change la TVA. En France hexagonale, le taux est le même
 pour tout le monde :
 
 ```ts run

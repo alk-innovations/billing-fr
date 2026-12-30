@@ -35,8 +35,8 @@ statutory rule.
 
 ## Not covered on purpose
 
-- Sellers outside metropolitan France, or under the small business exemption.
+- Sellers outside mainland France, or under the small business exemption.
 - Goods, passenger transport, events, real estate, e-books: they have their own place or rate.
-- Professional services to consumers outside metropolitan France and Monaco: their place depends on
+- Professional services to consumers outside mainland France and Monaco: their place depends on
   the exact service.
 - Regional rates of Portugal, Austria and Greece.

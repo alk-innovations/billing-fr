@@ -107,7 +107,7 @@ describe('decideVat', () => {
     expect(answer.ask).toContain('customer.vatStatus');
   });
 
-  it('asks for the postal code rather than assume metropolitan France', async () => {
+  it('asks for the postal code rather than assume mainland France', async () => {
     const answer = await solution.decideVat(stripeWith({ country: 'FR' }), company, today);
 
     expect(answer).toMatchObject({ rate: null });

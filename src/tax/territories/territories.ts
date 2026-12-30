@@ -1,11 +1,11 @@
 /**
  * Territories are identified by their ISO 3166-1 alpha-2 code whenever one exists. `FR` always
- * means metropolitan France, never "somewhere in the French Republic".
+ * means mainland France, never "somewhere in the French Republic".
  */
 
 /** French territories, Corsica included, with a stable code each. */
 export const FRENCH_TERRITORIES = {
-  FR: 'Metropolitan France',
+  FR: 'Mainland France',
   'FR-20R': 'Corsica',
   GP: 'Guadeloupe',
   MQ: 'Martinique',

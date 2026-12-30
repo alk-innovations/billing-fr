@@ -30,7 +30,7 @@ de conseil fiscal : faites valider votre configuration par votre expert-comptab
 
 À une entreprise qui :
 
-- est établie en **France métropolitaine** et facture la TVA ;
+- est établie en **France hexagonale** et facture la TVA ;
 - vend des **abonnements logiciels ou des services**, pas des biens ;
 - facture avec **Stripe Billing**, en euros, pour tout ce qui dépasse le calcul de la TVA.
 
