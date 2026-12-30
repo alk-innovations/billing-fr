@@ -15,6 +15,7 @@ const urls = new Set(
 
 const gone: string[] = [];
 const unreadable: string[] = [];
+let answers = 0;
 for (const url of urls) {
   try {
     const response = await fetch(url, {
@@ -22,6 +23,7 @@ for (const url of urls) {
       headers: { 'user-agent': 'Mozilla/5.0 (compatible; link-checker)' },
     });
     await response.body?.cancel();
+    answers += 1;
     if (response.status === 404 || response.status === 410) gone.push(`${response.status} ${url}`);
     else if (!response.ok) unreadable.push(`${response.status} ${url}`);
   } catch (error) {
@@ -33,7 +35,7 @@ for (const url of urls) {
   }
 }
 
-if (unreadable.length + gone.length === urls.size) {
+if (answers === 0) {
   console.error('No source answers: this machine has no working network.');
   process.exit(2);
 }
