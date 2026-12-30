@@ -35,8 +35,8 @@ export async function correct(subscriptionId: string) {
 ## Ce que `apply` change
 
 - Les prochaines factures utilisent le nouveau taux.
-- **Les factures existantes gardent le leur**, brouillons compris. Pour corriger une facture passée,
-  émettez un avoir et une nouvelle facture.
+- **Les factures existantes gardent le leur**, brouillons compris. Un brouillon [peut encore changer](./renewals.md).
+  Pour corriger une facture passée, émettez un avoir et une nouvelle facture.
 - Aucun prorata n’est créé. Le prix, la quantité, les remises, la période d’essai et la date de
   facturation ne changent pas.
 

@@ -3,7 +3,7 @@ import type { BillingFR } from '@alk-innovations/billing-fr';
 import { postgresSchemaSql } from '@alk-innovations/billing-fr/postgres';
 import { Pool } from 'pg';
 import Stripe from 'stripe';
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBilling } from '../../examples/app/billing.ts';
 import { PostgresSaleStore, salesTables } from '../../examples/app/sales.ts';
 import { runWorker } from '../../examples/app/worker.ts';
@@ -31,6 +31,7 @@ let document: StripeInvoiceDocument;
 let customer: object;
 let platform: FakeSuperPdp;
 const onTaxChange = vi.fn(async () => undefined);
+const onDraftHeld = vi.fn(async () => undefined);
 
 async function* iterate<Item>(items: readonly Item[]) {
   yield* items;
@@ -43,12 +44,16 @@ let hasRefund: boolean;
 let isRegistered: boolean;
 /** Answer of VIES. */
 let vies: object;
+/** Changes made to draft invoices. */
+let updates: object[];
 const stripe = {
   webhooks: new Stripe('sk_test_example').webhooks,
   customers: { retrieve: async () => customer },
   invoices: {
     retrieve: async () => ({ ...document.invoice, customer: 'cus_1' }),
     listLineItems: () => iterate(document.lines),
+    update: async (_id: string, params: object) => updates.push(params),
+    updateLines: async () => undefined,
   },
   creditNotes: {
     retrieve: async () => creditNoteDocument().creditNote,
@@ -57,6 +62,7 @@ const stripe = {
   taxRates: {
     retrieve: async (id: string) => document.taxRates.find((rate) => rate.id === id),
     list: () => iterate([]),
+    create: async (params: object) => ({ id: 'txr_new', active: true, ...params }),
   },
   invoicePayments: {
     retrieve: async () => ({ id: 'inpay_1', invoice: 'in_1' }),
@@ -107,6 +113,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   onTaxChange.mockClear();
+  onDraftHeld.mockClear();
   await pool.query(
     'TRUNCATE sales, reported_payments, billing_fr_webhook_inbox, billing_fr_submissions',
   );
@@ -115,6 +122,7 @@ beforeEach(async () => {
   hasRefund = true;
   isRegistered = true;
   vies = { valid: true };
+  updates = [];
   customer = {
     id: 'cus_1',
     name: 'Cliente Exemple SARL',
@@ -171,6 +179,7 @@ const workflow = () =>
     sales,
     customerFacts: async () => ({ type: 'company' }),
     onTaxChange,
+    onDraftHeld,
   });
 
 /** Lets the time of the next attempt pass. */
@@ -362,4 +371,47 @@ it('shows the subscriptions of a customer who moved, and changes nothing', async
   expect(onTaxChange).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ subscriptionId: 'sub_1', status: 'change' }),
   );
+});
+
+describe('a renewal that is not issued yet', () => {
+  const created = stripeEvent('invoice.created', {
+    id: 'in_1',
+    object: 'invoice',
+    customer: 'cus_1',
+  });
+  const draft = (changes: object = {}) => {
+    const { invoice, ...rest } = invoiceDocument();
+    const settings = { automatic_tax: { enabled: false }, default_tax_rates: rest.taxRates };
+    document = { ...rest, invoice: { ...invoice, status: 'draft', ...settings, ...changes } };
+  };
+
+  it('takes the VAT of the day', async () => {
+    draft();
+    customer = { ...customer, address: { country: 'GP', postal_code: '97110' } };
+    await deliver(created);
+    expect(updates).toEqual([{ default_tax_rates: ['txr_new'] }]);
+    expect(onDraftHeld).not.toHaveBeenCalled();
+  });
+
+  it('is left alone when its VAT is right, when it was issued, or with Stripe Tax', async () => {
+    draft();
+    await deliver(created);
+    customer = { ...customer, address: { country: 'GP', postal_code: '97110' } };
+    draft({ status: 'open' });
+    await deliver({ ...created, id: 'evt_issued' });
+    draft({ automatic_tax: { enabled: true } });
+    await deliver({ ...created, id: 'evt_stripe_tax' });
+    expect(updates).toEqual([]);
+    expect(onDraftHeld).not.toHaveBeenCalled();
+  });
+
+  it('waits for someone when its VAT is unknown', async () => {
+    draft();
+    customer = { ...customer, address: { country: 'BE' } };
+    await deliver(created);
+    expect(updates).toEqual([{ auto_advance: false }]);
+    expect(onDraftHeld).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ invoiceId: 'in_1', status: 'blocked' }),
+    );
+  });
 });

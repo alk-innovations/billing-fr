@@ -42,6 +42,7 @@ pnpm build && pnpm test:docs     # compiles and runs the examples of the documen
 pnpm docs:build                  # builds the site and checks its links
 DATABASE_URL=… pnpm test:postgres        # disposable database
 STRIPE_MOCK_URL=… pnpm test:stripe-mock  # local stripe-mock
+STRIPE_SECRET_KEY=… pnpm test:sandbox    # bills invented customers in a Stripe sandbox. Test key only
 ```
 
 ## Rules

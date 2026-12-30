@@ -173,6 +173,7 @@ export class FakeStripe implements SubscriptionTaxClient<FakeSubscription>, Draf
       options?: StripeRequestOptionsLike,
     ) => {
       this.requestOptions.push(options);
+      if (params.lines.length > 50) throw new Error('Array lines exceeded maximum 50 elements.');
       this.writes.push(`invoices.updateLines ${params.lines.length}`);
       const before = this.#invoice(id);
       const cleared = new Set(params.lines.map((line) => line.id));

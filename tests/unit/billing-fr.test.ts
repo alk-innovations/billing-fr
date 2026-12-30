@@ -325,6 +325,7 @@ describe('tax', () => {
     expect(await billing.taxRates.ensure(decision, 'exclusive')).toMatchObject({ percentage: 8.5 });
     expect(taxRateName).toHaveBeenCalledOnce();
     expect(billing.subscriptions).toBeDefined();
+    expect(billing.draftInvoices).toBeDefined();
   });
 
   it('reads the customer from Stripe', async () => {
@@ -369,6 +370,7 @@ describe('tax', () => {
     const refused = expect.objectContaining({ code: 'INCOMPATIBLE_TAX_CONFIGURATION' });
     expect(() => billing.taxRates).toThrow(refused);
     expect(() => billing.subscriptions).toThrow(refused);
+    expect(() => billing.draftInvoices).toThrow(refused);
     expect(await billing.tax.resolve(input)).toMatchObject({ rate: 8.5 });
   });
 

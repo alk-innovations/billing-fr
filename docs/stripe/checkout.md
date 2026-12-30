@@ -43,18 +43,42 @@ The VAT was decided for the address you had. Do not pass `customer_update: { add
 decide again when the session completes.
 :::
 
-## Checkout, for an unknown customer
+## Checkout inside your page
 
-When the address is only known at the end, start the subscription with a trial, or set the VAT before
-the first renewal:
+With Elements, Stripe lets your server change the rate while the customer types an address. Create the session
+with `ui_mode: 'elements'`, send the address and the VAT number to your server when they change, decide, then:
 
-1. create the session with `billing_address_collection: 'required'` and `tax_id_collection`;
-2. on `checkout.session.completed`, decide the VAT with the address collected;
-3. [plan and apply](./subscriptions.md) the change.
+```ts
+import type { TaxDecision } from '@alk-innovations/billing-fr/tax';
 
-Without a trial, the first invoice is paid **before** you know the VAT. Prefer to ask for the address
-first. `dynamic_tax_rates` of Checkout chooses a rate by country, but it does not support every territory,
-nor can it tell a business from a consumer.
+export async function updateSessionVat(sessionId: string, forThisAddress: TaxDecision) {
+  if (forThisAddress.status !== 'determined') return { status: 'ask', forThisAddress } as const;
+  const { id: taxRate } = await billing.taxRates.ensure(forThisAddress, 'exclusive');
+  const { data: lines } = await stripe.checkout.sessions.listLineItems(sessionId);
+  const session = await stripe.checkout.sessions.update(sessionId, {
+    line_items: lines.map(({ id, quantity }) => ({
+      id,
+      quantity: quantity ?? 1,
+      tax_rates: [taxRate],
+    })),
+  });
+  return { status: 'updated', total: session.amount_total } as const;
+}
+```
+
+The rate is then on the items. When `checkout.session.completed` arrives, decide with the address that was
+really given, and [plan the subscription](./subscriptions.md).
+
+The full page of Checkout, hosted by Stripe or embedded, does not allow this. Payment Links accept no tax rate
+at all. For both, ask for the country, the postal code and the VAT number on a page of yours first.
+
+## When the address comes last
+
+Start the subscription with a trial. Create the session with `billing_address_collection: 'required'` and
+`tax_id_collection`, then decide on `checkout.session.completed`, and [plan and apply](./subscriptions.md) the
+change before the first charge. Without a trial, the first invoice is paid **before** you know the VAT.
+
+Do not use `dynamic_tax_rates`: Stripe is retiring it, and it cannot tell a business from a consumer.
 
 ## With the API
 

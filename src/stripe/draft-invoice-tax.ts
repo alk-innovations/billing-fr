@@ -368,7 +368,8 @@ export class DraftInvoiceTax {
   }
 }
 
-const LINES_PER_REQUEST = 100;
+/** Stripe refuses more, and only its error message says so. */
+const LINES_PER_REQUEST = 50;
 
 function managementOf({ invoice, lines }: Draft): TaxManagement {
   if (invoice.automatic_tax.enabled) return 'stripe_tax';

@@ -164,7 +164,7 @@ describe('DraftInvoiceTax', () => {
   it('keeps the reason of a sale without VAT', async () => {
     const { stripe, drafts } = setup();
     const { id } = stripe.addInvoice({ default_tax_rates: [manualRate()] });
-    await drafts.apply(await drafts.plan(id, decide('DE', undefined, 'DE123456788')));
+    await drafts.apply(await drafts.plan(id, decide('BE', undefined, 'BE0123456789')));
     expect(stripe.invoiceStore.get(id)?.default_tax_rates).toMatchObject([
       { percentage: 0, metadata: { billing_fr_treatment: 'reverse_charge' } },
     ]);
@@ -220,13 +220,10 @@ describe('DraftInvoiceTax', () => {
 
   it('clears long invoices in several requests, on the right account', async () => {
     const { stripe, drafts } = setup('acct_1');
-    const lines = Array.from({ length: 150 }, (_, index) => ({ id: `il_${index}`, amount: 100 }));
+    const lines = Array.from({ length: 70 }, (_, index) => ({ id: `il_${index}`, amount: 100 }));
     const { id } = stripe.addInvoice({ default_tax_rates: [manualRate()], lines });
     await drafts.apply(await drafts.plan(id, decide('GP')));
-    expect(stripe.writes.slice(-2)).toEqual([
-      'invoices.updateLines 100',
-      'invoices.updateLines 50',
-    ]);
+    expect(stripe.writes.slice(-2)).toEqual(['invoices.updateLines 50', 'invoices.updateLines 20']);
     expect(new Set(stripe.requestOptions.map((options) => options?.stripeAccount))).toEqual(
       new Set(['acct_1']),
     );

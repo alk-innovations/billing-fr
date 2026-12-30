@@ -8,12 +8,10 @@ description: Ce qui est couvert, jusqu’où cela a été vérifié, et ce qui e
 | Statut | Signification |
 |---|---|
 | ✅ Implémenté et testé | Couvert par des tests automatisés, écrits à partir des sources officielles |
+| 🔬 Vérifié en bac à sable | Pareil, et essayé dans l’environnement de test du service lui-même |
 | 🧪 Expérimental | Testé avec la description publiée d’un service, jamais avec le service lui-même |
 | ✋ Décision humaine | La bibliothèque le signale, et laisse une personne décider |
 | ⛔ Non pris en charge | La bibliothèque refuse, et dit pourquoi |
-
-Aucune fonctionnalité n’est encore marquée « vérifiée en bac à sable » : le projet n’a pas de compte sur le
-bac à sable de SUPER PDP, ni de compte de test Stripe dans ses tests.
 
 ## Vendeur
 
@@ -52,16 +50,19 @@ Monaco.
 
 | Fonctionnalité | Statut |
 |---|---|
-| Tax Rates, retrouvés ou créés une seule fois | ✅ |
-| Abonnements existants, avec simulation | ✅ |
-| Migration depuis Stripe Tax | ✅ |
-| Prix TTC ou HT, remises, proratas, plusieurs taux sur une facture | ✅ |
+| Tax Rates, retrouvés ou créés une seule fois | 🔬 |
+| Abonnements nouveaux et existants, avec simulation | 🔬 |
+| Renouvellements et factures ponctuelles, corrigés avant leur émission | 🔬 |
+| Migration depuis Stripe Tax | 🔬 |
+| Prix TTC ou HT, remises, proratas, avoirs | 🔬 |
+| Checkout : taux d’une session, avant le paiement | 🔬 |
+| Plusieurs taux sur une facture | ✅ |
 | Comptes connectés | ✅ |
 | Abonnements avec un échéancier (« schedule ») | ⛔ Le plan est bloqué |
 | Frais de port, crédits de facturation | ⛔ Sur les factures électroniques |
 
-Les requêtes sont vérifiées avec la spécification que Stripe publie, grâce à
-[stripe-mock](https://github.com/stripe/stripe-mock). Cet outil ne calcule pas les factures.
+Les requêtes sont aussi vérifiées avec la spécification que Stripe publie, grâce à
+[stripe-mock](https://github.com/stripe/stripe-mock).
 
 ## Facturation électronique et e-reporting
 

@@ -35,6 +35,7 @@ const { handlers } = createWorkflow({
   // Read them from your own database.
   customerFacts: async () => ({ type: 'company' }),
   onTaxChange: async ({ subscriptionId, status }) => console.info({ subscriptionId, status }),
+  onDraftHeld: async ({ invoiceId, issues }) => console.warn({ invoiceId, issues }),
 });
 
 const stop = new AbortController();

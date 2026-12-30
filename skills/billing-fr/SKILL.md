@@ -41,7 +41,7 @@ Then choose with the person:
 
 | Goal | Read |
 |---|---|
-| Right VAT on new and existing subscriptions | Steps 2 to 6 |
+| Right VAT on new and existing subscriptions, or replacing Stripe Tax | Steps 2 to 6 |
 | Electronic invoices or e-reporting, with or without Stripe Tax | Steps 2 to 4, then [references/invoicing.md](references/invoicing.md) |
 
 ## 2. Ask what only the seller knows
@@ -141,7 +141,11 @@ export async function subscribe(
 ```
 
 For Checkout, the rate goes in `subscription_data.default_tax_rates`, and the address must be known
-before the session is created. `ensure` reuses a rate that exists: never call `taxRates.create`.
+before the session is created: add a form for the country, the postal code and the VAT number if there is none.
+Only a session with `ui_mode: 'elements'` can change its rate later. Payment Links accept no tax rate: replace
+them with a page that creates a session. `ensure` reuses a rate that exists: never call `taxRates.create`.
+
+An invoice created without a subscription has no rate either: pass `default_tax_rates` to it as well.
 
 ## 6. Existing subscriptions
 
@@ -162,6 +166,20 @@ Only after their agreement, a second script calls `billing.subscriptions.apply(p
 mode. Existing invoices never change.
 
 An address change must not change a subscription silently: on `customer.updated`, plan and notify.
+
+Stripe Tax calculates again at each renewal. To keep that, handle `invoice.created`: Stripe leaves the renewal
+as a draft for about an hour. Ask the seller before turning it on.
+
+```ts
+import type { TaxDecision } from '@alk-innovations/billing-fr/tax';
+
+export async function reviewDraft(invoiceId: string, today: TaxDecision) {
+  const plan = await billing.draftInvoices.plan(invoiceId, today);
+  if (plan.status === 'change') await billing.draftInvoices.apply(plan);
+  // Keeps Stripe from issuing an invoice with the wrong VAT. Tell someone.
+  if (plan.status === 'blocked') await stripe.invoices.update(invoiceId, { auto_advance: false });
+}
+```
 
 ## 7. Webhooks
 

@@ -23,6 +23,7 @@ if (key && !/^[rs]k_test_/.test(key)) throw new Error('Use a test key: these tes
 
 const SIREN = '200000008';
 const today = new Date();
+const now = Math.floor(today.getTime() / 1000);
 
 describe.skipIf(!key)('Stripe sandbox', () => {
   const stripe = new Stripe(key || 'sk_test_none');
@@ -187,17 +188,36 @@ describe.skipIf(!key)('Stripe sandbox', () => {
     expect(preview.total_taxes?.[0]?.amount).toBe(188); // 24.00 - 24.00 / 1.085
   });
 
-  it('keeps the rate on a renewal', async () => {
-    const clock = await stripe.testHelpers.testClocks.create({
-      frozen_time: Math.floor(today.getTime() / 1000),
-    });
+  /** Gives a clock that can move forward, and deletes it with everything it holds. */
+  async function withClock(
+    run: (clock: string, advanceTo: (time: number) => Promise<void>) => Promise<void>,
+  ) {
+    const { id } = await stripe.testHelpers.testClocks.create({ frozen_time: now });
     try {
+      await run(id, async (time) => {
+        await stripe.testHelpers.testClocks.advance(id, { frozen_time: time });
+        // Stripe renews everything on the way. It takes from ten seconds to more than a minute.
+        await expect
+          .poll(async () => (await stripe.testHelpers.testClocks.retrieve(id)).status, {
+            interval: 1500,
+            timeout: 120_000,
+          })
+          .toBe('ready');
+      });
+    } finally {
+      // Refused while the clock moves, and that would hide why the test failed. Stripe deletes it later.
+      await stripe.testHelpers.testClocks.del(id).catch(() => undefined);
+    }
+  }
+
+  it.concurrent('keeps the rate on a renewal', async () => {
+    await withClock(async (clock, advanceTo) => {
       const customer = await stripe.customers.create({
         name: 'Exemple Client SARL',
         address: { line1: '1 rue de l’Exemple', city: 'Exemple', country: 'GP' },
         payment_method: 'pm_card_visa',
         invoice_settings: { default_payment_method: 'pm_card_visa' },
-        test_clock: clock.id,
+        test_clock: clock,
       });
       const decision = await decide(customer.id);
       const taxRate = await adapter.taxRates.ensure(decision, 'exclusive');
@@ -207,15 +227,7 @@ describe.skipIf(!key)('Stripe sandbox', () => {
         items: [{ price: price.id }],
         default_tax_rates: [taxRate.id],
       });
-      await stripe.testHelpers.testClocks.advance(clock.id, {
-        frozen_time: Math.floor(today.getTime() / 1000) + 33 * 24 * 3600,
-      });
-      await expect
-        .poll(async () => (await stripe.testHelpers.testClocks.retrieve(clock.id)).status, {
-          interval: 2000,
-          timeout: 50_000,
-        })
-        .toBe('ready');
+      await advanceTo(now + 33 * 24 * 3600);
 
       const invoices = await stripe.invoices.list({ subscription: subscription.id });
       expect(invoices.data.map(({ billing_reason, total }) => [billing_reason, total])).toEqual([
@@ -223,9 +235,130 @@ describe.skipIf(!key)('Stripe sandbox', () => {
         ['subscription_create', 1085],
       ]);
       expect((await convert(invoices.data[0]?.id ?? '', decision)).status).toBe('valid');
-    } finally {
-      await stripe.testHelpers.testClocks.del(clock.id);
+    });
+  }, 180_000);
+
+  it.concurrent('corrects a renewal before it is issued', async () => {
+    await withClock(async (clock, advanceTo) => {
+      const price = await priceOf(1000, 'exclusive');
+      const inParis = { line1: '1 rue de l’Exemple', city: 'Paris', postal_code: '75001' };
+      const subscribe = async (params: Partial<Stripe.SubscriptionCreateParams>) => {
+        const customer = await stripe.customers.create({
+          name: 'Exemple Client SARL',
+          address: { ...inParis, country: 'FR' },
+          payment_method: 'pm_card_visa',
+          invoice_settings: { default_payment_method: 'pm_card_visa' },
+          test_clock: clock,
+        });
+        const subscription = await stripe.subscriptions.create({
+          customer: customer.id,
+          items: [{ price: price.id }],
+          ...params,
+        });
+        return { customer: customer.id, subscription };
+      };
+      const taxRate = await adapter.taxRates.ensure(
+        resolveVat({
+          seller: { country: 'FR', vatStatus: 'taxable' },
+          customer: { type: 'company', address: { country: 'FR', postalCode: '75001' } },
+          serviceType: 'saas',
+          transactionDate: today,
+        }) as DeterminedTaxDecision,
+        'exclusive',
+      );
+      // The rate of the item hides the rate of the subscription.
+      const [moved, held] = await Promise.all([
+        subscribe({
+          default_tax_rates: [taxRate.id],
+          items: [
+            { price: price.id, tax_rates: [taxRate.id] },
+            { price: (await priceOf(500, 'exclusive')).id },
+          ],
+        }),
+        subscribe({ default_tax_rates: [taxRate.id] }),
+      ]);
+      const renewal = moved.subscription.items.data[0]?.current_period_end ?? 0;
+      await advanceTo(renewal + 120);
+
+      const draftOf = async (subscription: string) => {
+        const { data } = await stripe.invoices.list({ subscription, limit: 1 });
+        expect(data[0]).toMatchObject({ status: 'draft', billing_reason: 'subscription_cycle' });
+        return data[0]?.id ?? '';
+      };
+      const [draft, waiting] = await Promise.all([
+        draftOf(moved.subscription.id),
+        draftOf(held.subscription.id),
+      ]);
+      await stripe.customers.update(moved.customer, {
+        address: { line1: '1 rue de l’Exemple', city: 'Pointe-à-Pitre', country: 'GP' },
+      });
+      const plan = await adapter.draftInvoices.plan(draft, await decide(moved.customer));
+      expect(plan).toMatchObject({ status: 'change', current: { percentages: [20] } });
+      await adapter.draftInvoices.apply(plan);
+      const again = await adapter.draftInvoices.plan(draft, await decide(moved.customer));
+      expect(again.status).toBe('up_to_date');
+      // What to do when nobody knows the VAT yet.
+      await stripe.invoices.update(waiting, { auto_advance: false });
+
+      await advanceTo(renewal + 2 * 3600);
+      const [issued, notIssued] = await Promise.all([
+        stripe.invoices.retrieve(draft),
+        stripe.invoices.retrieve(waiting),
+      ]);
+      expect(issued).toMatchObject({
+        status: 'paid',
+        total: 1628,
+        customer_address: { country: 'GP' },
+      });
+      expect(notIssued.status).toBe('draft');
+    });
+  }, 300_000);
+
+  it.concurrent('gives a rate to an invoice that belongs to no subscription', async () => {
+    const customer = await newCustomer({ country: 'MQ', postal_code: '97200' });
+    const invoice = await stripe.invoices.create({ customer: customer.id, auto_advance: false });
+    const id = invoice.id ?? '';
+    const paris = await adapter.taxRates.ensure(
+      await decide((await newCustomer({ country: 'FR', postal_code: '75001' })).id),
+      'exclusive',
+    );
+    // More lines than Stripe accepts in one request, each with a rate of its own.
+    const line = { amount: 100, description: 'Exemple', tax_rates: [paris.id] };
+    for (const length of [50, 10]) {
+      await stripe.invoices.addLines(id, { lines: Array.from({ length }, () => line) });
     }
+    const decision = await decide(customer.id);
+    const refused = await adapter.draftInvoices.plan(id, decision);
+    expect(refused.issues.map(({ code }) => code)).toEqual(['LINE_TAX_RATES_WOULD_BE_REPLACED']);
+    const plan = await adapter.draftInvoices.plan(id, decision, { replaceLineTaxRates: true });
+    expect(plan.linesToClear).toHaveLength(60);
+    await adapter.draftInvoices.apply(plan);
+
+    const issued = await stripe.invoices.finalizeInvoice(id);
+    expect(issued.total_taxes).toMatchObject([{ taxable_amount: 6000 }]);
+    expect((await adapter.draftInvoices.plan(id, decision)).status).toBe('up_to_date');
+  });
+
+  it('changes the rate of a Checkout Session while the customer types an address', async () => {
+    const price = await priceOf(1000, 'exclusive');
+    const customer = await newCustomer({ country: 'GP', postal_code: '97110' });
+    const session = await stripe.checkout.sessions.create({
+      mode: 'subscription',
+      ui_mode: 'elements',
+      return_url: 'https://example.com/done',
+      line_items: [{ price: price.id, quantity: 1 }],
+      expand: ['line_items'],
+    });
+    expect(session.amount_total).toBe(1000);
+    const taxRate = await adapter.taxRates.ensure(await decide(customer.id), 'exclusive');
+    const updated = await stripe.checkout.sessions.update(session.id, {
+      line_items: (session.line_items?.data ?? []).map(({ id, quantity }) => ({
+        id,
+        quantity: quantity ?? 1,
+        tax_rates: [taxRate.id],
+      })),
+    });
+    expect(updated.amount_total).toBe(1085);
   });
 
   describe('with Stripe Tax', () => {

@@ -17,6 +17,7 @@ declare global {
   const billing: BillingFR<StripeSdk.Subscription>;
   const taxRates: StripeAdapters.StripeTaxRates;
   const subscriptions: StripeAdapters.SubscriptionTax<StripeSdk.Subscription>;
+  const draftInvoices: StripeAdapters.DraftInvoiceTax;
   const pool: Pool;
   const provider: Invoicing.ElectronicInvoicingProvider & Reporting.ReportingProvider;
   const handlers: Webhooks.WebhookHandlers;

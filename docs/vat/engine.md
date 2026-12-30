@@ -76,6 +76,28 @@ export function explain(decision: DeterminedTaxDecision) {
 - `evidence` lists the facts used, without a name or an address.
 - `notices` are things to do besides charging, such as the European services declaration.
 
+## Show a price
+
+`priceAmounts` gives what the customer pays, for a page of prices or a summary before the payment. Amounts are
+in cents: `2000` is EUR 20.
+
+```ts run
+import { priceAmounts, resolveVat } from '@alk-innovations/billing-fr/tax';
+
+const guadeloupe = resolveVat({
+  seller: { country: 'FR', vatStatus: 'taxable' },
+  customer: { type: 'company', address: { country: 'GP' } },
+  serviceType: 'saas',
+  transactionDate: '2026-12-01',
+});
+if (guadeloupe.status === 'determined') {
+  console.log(priceAmounts(2000, 'exclusive', guadeloupe));
+  // { excludingVat: 2000, vat: 170, includingVat: 2170 }
+}
+```
+
+## Keep the decision
+
 Store the whole decision with the invoice. It is plain JSON, and it lets you explain in three years why
 a rate was used.
 

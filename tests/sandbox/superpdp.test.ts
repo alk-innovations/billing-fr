@@ -10,8 +10,9 @@ const clientSecret = process.env['SUPERPDP_CLIENT_SECRET'];
 
 describe.skipIf(!clientId || !clientSecret)('SUPER PDP sandbox', () => {
   const provider = new SuperPdpProvider({
-    clientId: clientId ?? '',
-    clientSecret: clientSecret ?? '',
+    // Vitest runs this even when the tests are skipped.
+    clientId: clientId || 'none',
+    clientSecret: clientSecret || 'none',
     environment: 'sandbox',
   });
 

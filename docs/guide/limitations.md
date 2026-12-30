@@ -18,8 +18,9 @@ description: What the library does not do, and the assumptions you should check.
 
 - **SUPER PDP was never called with an account.** The adapter follows the published API description.
   Try your own cases in the sandbox before production.
-- **Stripe behaviour was not tested in a real test mode.** Requests are checked against the Stripe
-  specification, and amounts against documented examples.
+- **Some of Stripe is only tested with a simulation**: the payment itself in Checkout, connected accounts,
+  subscription schedules and refunds that fail. Subscriptions, renewals, prorations, discounts, credit notes and
+  the switch from Stripe Tax are tested in a real Stripe sandbox, before each version.
 - **Rates of 2027.** The rates of other member states come from the European database, read in December
   2026. For Belgium, Cyprus, Czechia, Denmark, Greece, Spain, Italy, Lithuania, Malta, Portugal and
   Romania, it did not list a rate after 31 December 2026 yet. The French finance act for 2027 was not published either.
@@ -36,6 +37,9 @@ description: What the library does not do, and the assumptions you should check.
 ## Not covered
 
 - Goods, and services with their own place of supply or rate.
+- Taxes of countries outside the European Union, such as the sales tax of the United States. The library says that
+  no French VAT is due, and nothing about what you may owe there.
+- Reports for your VAT returns, in France and for the One Stop Shop.
 - Sellers outside mainland France and Corsica, or that do not charge VAT.
 - Purchases, self-billing, factoring, invoices issued by a third party.
 - Payments that Stripe does not record: bank transfers received elsewhere, customer balance, disputes.

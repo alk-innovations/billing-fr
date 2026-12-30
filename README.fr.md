@@ -18,9 +18,10 @@ Billing FR ajoute les règles françaises à la facturation que vous avez déjà
   seule fois ;
 - **indique ce qu’il faut déclarer** à l’administration fiscale, et quand.
 
-Stripe Tax ne calcule pas la TVA des clients situés à Monaco ou outre-mer, et Stripe n’envoie pas les factures
-électroniques que la France exige. Billing FR fait les deux, à côté de vos abonnements Stripe. Le calcul de la
-TVA fonctionne aussi sans Stripe.
+Elle [remplace Stripe Tax](https://alk-innovations.github.io/billing-fr/fr/stripe/migration) pour vendre en France
+et dans l’Union européenne. Stripe Tax ne facture aucune TVA aux clients de Monaco et d’outre-mer, même là où
+elle est due, et Stripe n’envoie pas les factures électroniques que la France exige. Vos abonnements Stripe ne
+bougent pas. Le calcul de la TVA fonctionne aussi sans Stripe.
 
 > [!NOTE]
 > Projet indépendant, maintenu par la communauté. Ni affilié, ni approuvé, ni maintenu par Stripe ou par
@@ -177,8 +178,9 @@ les entreprises à Monaco, les organismes publics, et les particuliers taxés da
   services. Les autres reçoivent un refus explicite.
 - **Version 0.x** : l’API peut changer entre deux versions mineures.
 - **Pas une plateforme agréée.** Il vous faut un contrat avec l’une d’elles pour envoyer vos factures.
-- **Jamais essayée avec un vrai compte**, ni Stripe ni SUPER PDP. Les requêtes sont testées contre leurs
-  spécifications publiées.
+- **SUPER PDP n’a jamais été essayé avec un compte.** Les requêtes sont testées contre sa spécification publiée.
+  La TVA et les factures sont testées dans un vrai bac à sable Stripe.
+- **Pas encore de rapport pour vos déclarations de TVA.**
 - Factures électroniques en euros uniquement.
 
 [Lire toutes les limites](https://alk-innovations.github.io/billing-fr/fr/guide/limitations).

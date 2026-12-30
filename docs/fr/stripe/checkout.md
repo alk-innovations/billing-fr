@@ -44,18 +44,44 @@ La TVA a été décidée pour l’adresse que vous aviez. Ne passez pas
 `customer_update: { address: 'auto' }`, ou alors refaites la décision à la fin de la session.
 :::
 
-## Checkout, pour un client inconnu
+## Checkout dans votre page
 
-Quand l’adresse n’est connue qu’à la fin, faites commencer l’abonnement par une période d’essai, ou
-fixez la TVA avant le premier renouvellement :
+Avec Elements, Stripe laisse votre serveur changer le taux pendant que le client saisit son adresse. Créez la
+session avec `ui_mode: 'elements'`, envoyez l’adresse et le numéro de TVA à votre serveur quand ils changent,
+prenez la décision, puis :
 
-1. créez la session avec `billing_address_collection: 'required'` et `tax_id_collection` ;
-2. à la réception de `checkout.session.completed`, décidez la TVA avec l’adresse recueillie ;
-3. [préparez puis appliquez](./subscriptions.md) le changement.
+```ts
+import type { TaxDecision } from '@alk-innovations/billing-fr/tax';
 
-Sans période d’essai, la première facture est payée **avant** que vous connaissiez la TVA. Mieux vaut
-demander l’adresse d’abord. L’option `dynamic_tax_rates` de Checkout choisit un taux selon le pays, mais
-ne prend pas en charge tous les territoires. Elle ne distingue pas non plus une entreprise d’un
+export async function updateSessionVat(sessionId: string, forThisAddress: TaxDecision) {
+  if (forThisAddress.status !== 'determined') return { status: 'ask', forThisAddress } as const;
+  const { id: taxRate } = await billing.taxRates.ensure(forThisAddress, 'exclusive');
+  const { data: lines } = await stripe.checkout.sessions.listLineItems(sessionId);
+  const session = await stripe.checkout.sessions.update(sessionId, {
+    line_items: lines.map(({ id, quantity }) => ({
+      id,
+      quantity: quantity ?? 1,
+      tax_rates: [taxRate],
+    })),
+  });
+  return { status: 'updated', total: session.amount_total } as const;
+}
+```
+
+Le taux est alors sur les lignes. À la réception de `checkout.session.completed`, refaites la décision avec
+l’adresse vraiment donnée, et [contrôlez l’abonnement](./subscriptions.md).
+
+La page complète de Checkout, hébergée par Stripe ou intégrée, ne le permet pas. Les Payment Links n’acceptent
+aucun taux. Dans les deux cas, demandez d’abord le pays, le code postal et le numéro de TVA sur une page à vous.
+
+## Quand l’adresse arrive en dernier
+
+Faites commencer l’abonnement par une période d’essai. Créez la session avec
+`billing_address_collection: 'required'` et `tax_id_collection`, prenez la décision à la réception de
+`checkout.session.completed`, puis [préparez et appliquez](./subscriptions.md) le changement avant le premier
+paiement. Sans période d’essai, la première facture est payée **avant** que vous connaissiez la TVA.
+
+N’utilisez pas `dynamic_tax_rates` : Stripe l’abandonne, et cette option ne distingue pas une entreprise d’un
 particulier.
 
 ## Avec l’API

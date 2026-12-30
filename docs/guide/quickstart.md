@@ -95,6 +95,6 @@ contain the VAT.
 ## Next steps
 
 - [Fix the VAT of the subscriptions you already have](../stripe/subscriptions.md).
-- [Leave Stripe Tax](../stripe/migration.md), or [keep it](../stripe/configuration.md#who-sets-the-vat)
-  and only add electronic invoicing.
+- [Decide again before each renewal](../stripe/renewals.md).
+- [Replace Stripe Tax](../stripe/migration.md).
 - [Send electronic invoices](../invoicing/submission.md).

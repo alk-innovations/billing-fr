@@ -2,6 +2,7 @@ import type { BillingFR } from '@alk-innovations/billing-fr';
 import type { PaymentInput } from '@alk-innovations/billing-fr/invoicing';
 import {
   type CustomerTaxFacts,
+  type DraftInvoiceTaxPlan,
   type SubscriptionTaxPlan,
   toTaxCustomer,
 } from '@alk-innovations/billing-fr/stripe';
@@ -18,6 +19,8 @@ export interface Dependencies {
   readonly customerFacts: (customerId: string) => Promise<CustomerTaxFacts>;
   /** Shows someone a subscription whose VAT should change. */
   readonly onTaxChange: (plan: SubscriptionTaxPlan) => Promise<void>;
+  /** Shows someone a renewal that Stripe will not issue until its VAT is known. */
+  readonly onDraftHeld: (plan: DraftInvoiceTaxPlan) => Promise<void>;
 }
 
 export interface Workflow {
@@ -36,7 +39,7 @@ const isCreditNote = (stripeId: string) => stripeId.startsWith('cn_');
 
 /** Every step can run twice for the same document: nothing is sent twice. */
 export function createWorkflow(dependencies: Dependencies): Workflow {
-  const { stripe, billing, sales, customerFacts, onTaxChange } = dependencies;
+  const { stripe, billing, sales, customerFacts, onTaxChange, onDraftHeld } = dependencies;
 
   async function decide(customerId: string, date: Date): Promise<TaxDecision> {
     const customer = await stripe.customers.retrieve(customerId, { expand: ['tax_ids'] });
@@ -171,6 +174,22 @@ export function createWorkflow(dependencies: Dependencies): Workflow {
     await report(sale, { id: `${refundId}_failed`, date, amount });
   }
 
+  /** Stripe leaves about an hour to correct a renewal before it charges it. */
+  async function reviewDraft(invoiceId: string): Promise<void> {
+    const { customer, status } = await stripe.invoices.retrieve(invoiceId);
+    if (!customer || status !== 'draft') return;
+    const decision = await decide(idOf(customer), new Date());
+    const plan = await billing.draftInvoices.plan(invoiceId, decision);
+    // Not moved yet: see `subscriptions.planAll`.
+    if (plan.current.managedBy === 'stripe_tax') return;
+    if (plan.status === 'change') await billing.draftInvoices.apply(plan);
+    if (plan.status === 'blocked') {
+      // Late is better than wrong. Turn it back on once the VAT is right.
+      await stripe.invoices.update(invoiceId, { auto_advance: false });
+      await onDraftHeld(plan);
+    }
+  }
+
   async function reviewSubscriptions(customerId: string): Promise<void> {
     const decision = await decide(customerId, new Date());
     for await (const { id } of stripe.subscriptions.list({ customer: customerId })) {
@@ -189,6 +208,9 @@ export function createWorkflow(dependencies: Dependencies): Workflow {
     },
 
     handlers: {
+      'invoice.created': async ({ objectId }) => {
+        if (objectId) await reviewDraft(objectId);
+      },
       'invoice.finalized': async ({ objectId }) => {
         if (objectId) await sendOnce(objectId);
       },

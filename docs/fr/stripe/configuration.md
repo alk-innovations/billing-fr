@@ -66,6 +66,7 @@ La bibliothèque ne lit jamais les variables d’environnement : c’est votre 
 | `billing.customer` | Lit un client Stripe pour `billing.tax` | |
 | `billing.taxRates` | Trouve et crée les Tax Rates | |
 | `billing.subscriptions` | Contrôle et modifie les abonnements | |
+| `billing.draftInvoices` | Contrôle et modifie les factures avant leur émission | |
 | `billing.invoices` | Factures électroniques et e-reporting | `invoicing` |
 | `billing.webhooks` | Reçoit et traite les événements | `webhooks` |
 
@@ -103,11 +104,11 @@ if (plan.status === 'change') await adapter.subscriptions.apply(plan);
 
 | Valeur | Qui décide | Qui écrit | Quand l’utiliser |
 |---|---|---|---|
-| `library` | Cette bibliothèque | Cette bibliothèque, avec des Tax Rates | Vous vendez à Monaco ou en outre-mer, ou vous voulez des décisions expliquées |
+| `library` | Cette bibliothèque | Cette bibliothèque, avec des Tax Rates | Vous voulez une seule réponse pour la France, Monaco, l’outre-mer et l’Union européenne. C’est le choix habituel |
 | `stripe_tax` | Stripe Tax | Stripe | Vous ajoutez seulement la facturation électronique |
 | `external` | Votre `decider` | Cette bibliothèque, avec des Tax Rates | Vous utilisez un autre moteur de TVA |
 
-Avec `stripe_tax`, l’accès à `billing.taxRates` et à `billing.subscriptions` lève
+Avec `stripe_tax`, l’accès à `billing.taxRates`, à `billing.subscriptions` et à `billing.draftInvoices` lève
 `INCOMPATIBLE_TAX_CONFIGURATION`. `billing.tax` fonctionne toujours, pour aiguiller les factures et pour
 comparer.
 
