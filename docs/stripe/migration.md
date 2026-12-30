@@ -71,6 +71,12 @@ export async function migrate(subscriptionId: string) {
 
 This turns `automatic_tax` off on the subscription and sets its tax rate, in one request.
 
+::: warning Downgrades until the next renewal
+Stripe forgets the rate that Stripe Tax used. If the customer takes a cheaper plan before the next renewal, the
+credit for unused time gets the **new** rate. A customer in Guadeloupe billed without VAT would be credited 8.5%.
+Move these customers right after a renewal, or check that credit yourself.
+:::
+
 ## 4. Stop turning Stripe Tax on
 
 Remove `automatic_tax: { enabled: true }` from your code, set the rate on

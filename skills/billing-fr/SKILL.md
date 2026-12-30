@@ -167,16 +167,20 @@ mode. Existing invoices never change.
 
 An address change must not change a subscription silently: on `customer.updated`, plan and notify.
 
+Move a subscription away from Stripe Tax right after a renewal: until the next one, the credit of a downgrade would
+get the new rate, even if no VAT was charged.
+
 Stripe Tax calculates again at each renewal. To keep that, handle `invoice.created`: Stripe leaves the renewal
 as a draft for about an hour. Ask the seller before turning it on.
 
 ```ts
 import type { TaxDecision } from '@alk-innovations/billing-fr/tax';
 
-export async function reviewDraft(invoiceId: string, today: TaxDecision) {
-  const { status } = await stripe.invoices.retrieve(invoiceId);
-  if (status !== 'draft') return;
-  const plan = await billing.draftInvoices.plan(invoiceId, today);
+export async function reviewRenewal(invoiceId: string, decision: TaxDecision) {
+  const { status, billing_reason: reason } = await stripe.invoices.retrieve(invoiceId);
+  // Other drafts belong to whoever made them.
+  if (status !== 'draft' || reason !== 'subscription_cycle') return;
+  const plan = await billing.draftInvoices.plan(invoiceId, decision);
   // Not moved to Billing FR yet.
   if (plan.current.managedBy === 'stripe_tax') return;
   if (plan.status === 'change') await billing.draftInvoices.apply(plan);

@@ -175,10 +175,17 @@ export function createWorkflow(dependencies: Dependencies): Workflow {
   }
 
   /** Stripe leaves about an hour to correct a renewal before it charges it. */
-  async function reviewDraft(invoiceId: string): Promise<void> {
-    const { customer, status } = await stripe.invoices.retrieve(invoiceId);
-    if (!customer || status !== 'draft') return;
-    const decision = await decide(idOf(customer), new Date());
+  async function reviewRenewal(invoiceId: string): Promise<void> {
+    const invoice = await stripe.invoices.retrieve(invoiceId);
+    const { customer, status, billing_reason: reason } = invoice;
+    // Other drafts belong to whoever made them, and may sell something else.
+    if (!customer || status !== 'draft' || reason !== 'subscription_cycle') return;
+    // The rate may change at midnight, before Stripe issues it.
+    const issuedAt = invoice.automatically_finalizes_at;
+    const decision = await decide(
+      idOf(customer),
+      issuedAt ? new Date(issuedAt * 1000) : new Date(),
+    );
     const plan = await billing.draftInvoices.plan(invoiceId, decision);
     // Not moved yet: see `subscriptions.planAll`.
     if (plan.current.managedBy === 'stripe_tax') return;
@@ -209,7 +216,7 @@ export function createWorkflow(dependencies: Dependencies): Workflow {
 
     handlers: {
       'invoice.created': async ({ objectId }) => {
-        if (objectId) await reviewDraft(objectId);
+        if (objectId) await reviewRenewal(objectId);
       },
       'invoice.finalized': async ({ objectId }) => {
         if (objectId) await sendOnce(objectId);

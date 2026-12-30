@@ -39,6 +39,8 @@ description: What the library does not do, and the assumptions you should check.
 - Goods, and services with their own place of supply or rate.
 - Taxes of countries outside the European Union, such as the sales tax of the United States. The library says that
   no French VAT is due, and nothing about what you may owe there.
+- The credit of a downgrade, for a sale made with Stripe Tax or without any tax rate: Stripe gives it the new rate.
+  See [how to avoid it](../stripe/migration.md).
 - Reports for your VAT returns, in France and for the One Stop Shop.
 - Sellers outside mainland France and Corsica, or that do not charge VAT.
 - Purchases, self-billing, factoring, invoices issued by a third party.

@@ -24,13 +24,14 @@ import type {
   VatBreakdown,
   VatCategory,
 } from './model.ts';
-import type {
-  StripeCreditNoteDocument,
-  StripeCreditNoteLineLike,
-  StripeInvoiceDocument,
-  StripeInvoiceLike,
-  StripeInvoiceLineLike,
-  StripeTaxAmountLike,
+import {
+  isProrationCredit,
+  type StripeCreditNoteDocument,
+  type StripeCreditNoteLineLike,
+  type StripeInvoiceDocument,
+  type StripeInvoiceLike,
+  type StripeInvoiceLineLike,
+  type StripeTaxAmountLike,
 } from './stripe-documents.ts';
 import { validateInvoice } from './validate.ts';
 
@@ -154,7 +155,11 @@ function draftLine(
   context: TaxContext,
 ): DraftLine {
   const taxes = source.taxes ?? [];
-  const vat = vatOf(taxes[0], context);
+  // The decision is about the sale of today, not the one that is given back.
+  const vat = vatOf(
+    taxes[0],
+    isProrationCredit(source) ? { ...context, decision: undefined } : context,
+  );
   const discounts = sumAmounts((source.discount_amounts ?? []).map(({ amount }) => amount));
   const inclusiveTax = sumAmounts(
     taxes.filter((tax) => tax.tax_behavior === 'inclusive').map((tax) => tax.amount),
@@ -452,7 +457,8 @@ export function mapStripeDocument(
   const vats = drafts.map((draft, index) => {
     const isFree = draft.netAmount === 0 && !draft.source.taxes?.length;
     const vat = isFree ? (largest?.vat ?? draft.vat) : draft.vat;
-    if (taxDecision && !isFree && (!vat || contradicts(vat, taxDecision))) {
+    const isDecided = taxDecision && !isFree && !isProrationCredit(draft.source);
+    if (isDecided && (!vat || contradicts(vat, taxDecision))) {
       // Without a VAT here, the decision asks for one: any other decision says why there is none.
       issues.push(invoiceIssue('VAT_DIFFERS_FROM_DECISION', `lines[${index}].vat`));
     } else if (!vat) {
@@ -570,10 +576,11 @@ function adjustRounding(
 }
 
 function exemptionOf(category: VatCategory, decision: DeterminedTaxDecision | undefined) {
-  const entry = Object.values(NOT_TAXED).find((item) => item.category === category);
-  const mention = decision?.invoiceMentions.find(({ text }) => text !== '')?.text;
+  const entry = Object.entries(NOT_TAXED).find(([, item]) => item.category === category);
+  const isAbout = decision && decision.treatment === entry?.[0];
+  const mention = isAbout && decision.invoiceMentions.find(({ text }) => text !== '')?.text;
   return {
-    code: entry?.code ?? null,
-    text: mention ?? (category === 'AE' ? 'Autoliquidation' : null),
+    code: entry?.[1].code ?? null,
+    text: mention || (category === 'AE' ? 'Autoliquidation' : null),
   };
 }

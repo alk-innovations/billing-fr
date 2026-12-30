@@ -73,6 +73,12 @@ export async function migrate(subscriptionId: string) {
 
 Cela désactive `automatic_tax` sur l’abonnement et fixe son Tax Rate, en une seule requête.
 
+::: warning Offre moins chère avant le prochain renouvellement
+Stripe oublie le taux que Stripe Tax a utilisé. Si le client prend une offre moins chère avant le prochain
+renouvellement, le crédit pour le temps non utilisé prend le **nouveau** taux. Un client de Guadeloupe facturé sans
+TVA serait crédité de 8,5 %. Migrez ces clients juste après un renouvellement, ou vérifiez ce crédit vous-même.
+:::
+
 ## 4. Ne plus activer Stripe Tax
 
 Retirez `automatic_tax: { enabled: true }` de votre code, fixez le taux des

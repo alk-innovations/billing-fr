@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DraftInvoiceTax, StripeTaxRates } from '../../../src/stripe/index.ts';
+import {
+  DraftInvoiceTax,
+  type StripeTaxRateLike,
+  StripeTaxRates,
+} from '../../../src/stripe/index.ts';
 import { resolveVat, type TaxDecision } from '../../../src/tax/index.ts';
 import { FakeStripe, manualRate } from '../../support/fake-stripe.ts';
 
@@ -254,41 +258,108 @@ describe('DraftInvoiceTax', () => {
     ]);
   });
 
-  it('keeps the VAT of a sale that is given back', async () => {
+  it('leaves the credit of a proration alone, with the VAT of its sale', async () => {
     const { stripe, drafts } = setup();
+    const archived = manualRate({ id: 'txr_sale', active: false });
     const { id } = stripe.addInvoice({
       default_tax_rates: [manualRate()],
       lines: [
-        { id: 'il_unused', amount: -6129, proration: true },
+        { id: 'il_unused', amount: -6129, proration: true, rates: [archived] },
         { id: 'il_remaining', amount: 2452, proration: true },
         { id: 'il_next', amount: 4000 },
       ],
     });
     const plan = await drafts.plan(id, decide('GP'));
-    expect(plan).toMatchObject({
-      status: 'change',
-      linesToChange: ['il_remaining', 'il_next'],
-      creditsToKeep: [{ id: 'il_unused', taxRate: manualRate().id }],
-    });
+    expect(plan).toMatchObject({ status: 'change', linesToChange: ['il_remaining', 'il_next'] });
     await drafts.apply(plan);
     expect(await percentages(stripe, id)).toEqual([20, 8.5, 8.5]);
     expect((await drafts.plan(id, decide('GP'))).status).toBe('up_to_date');
   });
 
-  it('asks a person when the VAT of a credit cannot be kept', async () => {
+  it('asks a person when a credit would lose the VAT of its sale', async () => {
     const { stripe, drafts } = setup();
+    const withStripeTax = (automatic: StripeTaxRateLike) =>
+      stripe.addInvoice({
+        automatic_tax: { enabled: true },
+        lines: [
+          { id: 'il_unused', amount: -6129, proration: true, automatic },
+          { id: 'il_next', amount: 4000, automatic },
+        ],
+      }).id;
+    const options = { replaceStripeTax: true };
     const automatic = manualRate({ id: 'txr_auto' });
-    const { id } = stripe.addInvoice({
-      automatic_tax: { enabled: true },
+    const paris = decide('FR', '75001');
+    const other = await drafts.plan(withStripeTax(automatic), decide('GP'), options);
+    expect(codes(other)).toEqual(['CREDIT_AT_ANOTHER_RATE']);
+    expect((await drafts.plan(withStripeTax(automatic), paris, options)).status).toBe('change');
+    // Stripe Tax shows the rate, but collects nothing without a registration.
+    const notCollected = manualRate({ id: 'txr_none', effective_percentage: 0 });
+    expect(codes(await drafts.plan(withStripeTax(notCollected), paris, options))).toEqual([
+      'CREDIT_AT_ANOTHER_RATE',
+    ]);
+
+    const neverTaxed = stripe.addInvoice({
       lines: [
-        { id: 'il_unused', amount: -6129, proration: true, automatic },
-        { id: 'il_next', amount: 4000, automatic },
+        { id: 'il_unused', amount: -6129, proration: true },
+        { id: 'il_next', amount: 4000 },
       ],
     });
-    const options = { replaceStripeTax: true };
-    expect(codes(await drafts.plan(id, decide('GP'), options))).toEqual(['CREDIT_AT_ANOTHER_RATE']);
-    // Same VAT as before: nothing to keep.
-    expect((await drafts.plan(id, decide('FR', '75001'), options)).status).toBe('change');
+    const behavior = { taxBehavior: 'exclusive' } as const;
+    expect(codes(await drafts.plan(neverTaxed.id, paris, behavior))).toEqual([
+      'CREDIT_AT_ANOTHER_RATE',
+    ]);
+  });
+
+  it('accepts a credit for a customer that Stripe exempts', async () => {
+    const { stripe, drafts } = setup();
+    const { id } = stripe.addInvoice({
+      default_tax_rates: [manualRate()],
+      customer_tax_exempt: 'reverse',
+      lines: [
+        { id: 'il_unused', amount: -6129, proration: true },
+        { id: 'il_next', amount: 4000 },
+      ],
+    });
+    const plan = await drafts.plan(id, decide('BE', undefined, 'BE0123456789'));
+    expect(plan).toMatchObject({ status: 'change', issues: [] });
+  });
+
+  it('never holds a renewal that is free', async () => {
+    const { stripe, drafts } = setup();
+    for (const settings of [
+      {},
+      { customer_tax_exempt: 'exempt' },
+      { automatic_tax: { enabled: true } },
+    ]) {
+      const { id } = stripe.addInvoice({ lines: [{ id: 'il_free', amount: 0 }], ...settings });
+      for (const decision of [decide('BE'), decide('GP')]) {
+        expect(await drafts.plan(id, decision)).toMatchObject({ status: 'up_to_date', issues: [] });
+      }
+    }
+  });
+
+  it('judges an issued invoice on its lines only', async () => {
+    const { stripe, drafts } = setup();
+    const { id } = stripe.addInvoice({
+      status: 'open',
+      default_tax_rates: [manualRate()],
+      lines: [{ id: 'il_1', amount: 10, rates: [manualRate({ id: 'txr_85', percentage: 8.5 })] }],
+    });
+    expect((await drafts.plan(id, decide('GP'))).status).toBe('up_to_date');
+  });
+
+  it('refuses a rule that ends before the invoice is issued', async () => {
+    const { stripe, drafts } = setup();
+    vi.useFakeTimers({ now: new Date('2026-12-31T22:30:00Z') });
+    const { id } = stripe.addInvoice({
+      default_tax_rates: [manualRate()],
+      automatically_finalizes_at: Date.parse('2026-12-31T23:30:00Z') / 1000,
+    });
+    const plan = await drafts.plan(id, {
+      ...decide('GP'),
+      effectiveTo: '2026-12-31',
+    } as TaxDecision);
+    await expect(drafts.apply(plan)).rejects.toMatchObject({ code: 'TAX_PLAN_STALE' });
   });
 
   it('finishes a change that was interrupted', async () => {

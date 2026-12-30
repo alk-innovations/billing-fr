@@ -316,6 +316,64 @@ describe.skipIf(!key)('Stripe sandbox', () => {
     });
   }, 300_000);
 
+  it.concurrent('keeps the VAT of a sale that is given back', async () => {
+    await withClock(async (clock, advanceTo) => {
+      const customer = await stripe.customers.create({
+        name: 'Exemple Client SARL',
+        address: {
+          line1: '1 rue de l’Exemple',
+          city: 'Paris',
+          postal_code: '75001',
+          country: 'FR',
+        },
+        payment_method: 'pm_card_visa',
+        invoice_settings: { default_payment_method: 'pm_card_visa' },
+        test_clock: clock,
+      });
+      const paris = await adapter.taxRates.ensure(await decide(customer.id), 'exclusive');
+      const [large, small] = await Promise.all([
+        priceOf(10_000, 'exclusive'),
+        priceOf(8000, 'exclusive'),
+      ]);
+      const subscription = await stripe.subscriptions.create({
+        customer: customer.id,
+        items: [{ price: large.id }],
+        default_tax_rates: [paris.id],
+      });
+      const [item] = subscription.items.data;
+      await advanceTo(now + 20 * 24 * 3600);
+      await stripe.subscriptions.update(subscription.id, {
+        items: [{ id: item?.id ?? '', price: small.id }],
+      });
+      await advanceTo((item?.current_period_end ?? 0) + 120);
+
+      await stripe.customers.update(customer.id, {
+        address: { line1: '1 rue de l’Exemple', city: 'Pointe-à-Pitre', country: 'GP' },
+      });
+      const decision = await decide(customer.id);
+      const { data } = await stripe.invoices.list({ subscription: subscription.id, limit: 1 });
+      const id = data[0]?.id ?? '';
+      const plan = await adapter.draftInvoices.plan(id, decision);
+      expect(plan).toMatchObject({ status: 'change', issues: [] });
+      expect(plan.linesToChange).toHaveLength(2);
+      await adapter.draftInvoices.apply(plan);
+      await stripe.invoices.finalizeInvoice(id);
+
+      const converted = await convert(id, decision);
+      expect(converted.status).toBe('valid');
+      const amounts = converted.invoice?.vatBreakdown.map(({ rate, taxableAmount }) => [
+        rate,
+        Math.sign(taxableAmount),
+      ]);
+      expect(new Map(amounts as [string, number][])).toEqual(
+        new Map([
+          ['20', -1],
+          ['8.5', 1],
+        ]),
+      );
+    });
+  }, 300_000);
+
   it.concurrent('gives a rate to an invoice that belongs to no subscription', async () => {
     const customer = await newCustomer({ country: 'MQ', postal_code: '97200' });
     const invoice = await stripe.invoices.create({ customer: customer.id, auto_advance: false });

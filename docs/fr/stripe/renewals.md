@@ -13,15 +13,16 @@ chose, regardez le renouvellement **avant** son émission.
 
 Stripe crée la facture d’un renouvellement en **brouillon**, envoie `invoice.created`, et l’émet environ une
 heure plus tard. Pendant cette heure, sa TVA peut encore changer. Refaites la décision avec le client tel qu’il
-est aujourd’hui, puis :
+est maintenant, pour le jour indiqué par `automatically_finalizes_at` car un taux peut changer à minuit, puis :
 
 ```ts
 import type { TaxDecision } from '@alk-innovations/billing-fr/tax';
 
-export async function reviewDraft(invoiceId: string, today: TaxDecision) {
-  const { status } = await stripe.invoices.retrieve(invoiceId);
-  if (status !== 'draft') return;
-  const plan = await billing.draftInvoices.plan(invoiceId, today);
+export async function reviewRenewal(invoiceId: string, decision: TaxDecision) {
+  const { status, billing_reason: reason } = await stripe.invoices.retrieve(invoiceId);
+  // Other drafts belong to whoever made them.
+  if (status !== 'draft' || reason !== 'subscription_cycle') return;
+  const plan = await billing.draftInvoices.plan(invoiceId, decision);
   // Not moved to Billing FR yet.
   if (plan.current.managedBy === 'stripe_tax') return;
   if (plan.status === 'change') await billing.draftInvoices.apply(plan);
@@ -37,8 +38,9 @@ export async function reviewDraft(invoiceId: string, today: TaxDecision) {
 brouillon. L’abonnement garde son propre taux : [changez-le aussi](./subscriptions.md), sinon le prochain
 renouvellement repartira de l’ancien.
 
-Un crédit pour du temps non utilisé garde la TVA de la vente qu’il rembourse : un client facturé à 20 % à Paris
-récupère 20 %, même après avoir déménagé en Guadeloupe. Le reste de la facture prend le nouveau taux.
+Le crédit d’un passage à une offre moins chère n’est pas modifié. Stripe garde la TVA de la vente remboursée :
+un client facturé à 20 % à Paris récupère 20 %, même après avoir déménagé en Guadeloupe. Le reste de la facture
+prend le nouveau taux, et `billing.invoices.prepare` accepte les deux sur une même facture électronique.
 
 L’[application complète](../integrations/workers.md) le fait, et laisse de côté les abonnements encore gérés par
 Stripe Tax. Si la TVA ne peut pas être décidée dans l’heure, par exemple parce que VIES est en panne, la facture
@@ -79,7 +81,7 @@ si les prix contiennent la TVA.
 | `STRIPE_TAX_ENABLED` | Stripe Tax est activé | [Le remplacer](./migration.md), ou passer `replaceStripeTax: true` |
 | `CUSTOMER_TAX_EXEMPT` | `tax_exempt` empêche toute TVA | Le mettre à `none` |
 | `LINE_TAX_RATES_WOULD_BE_REPLACED` | Une ligne a son propre taux | Vérifier pourquoi, puis passer `replaceLineTaxRates: true` |
-| `CREDIT_AT_ANOTHER_RATE` | Un crédit avait une autre TVA, calculée par Stripe Tax ou absente, que Stripe ne peut pas garder | Fixer vous-même le taux de chaque ligne |
+| `CREDIT_AT_ANOTHER_RATE` | Un crédit prendrait le nouveau taux, car Stripe Tax a calculé la vente d’origine, ou aucune TVA n’a été facturée | Fixer vous-même le taux de chaque ligne |
 | `PRICE_TAX_BEHAVIOR_UNKNOWN` | Rien ne dit si certains prix contiennent la TVA | Passer `taxBehavior` |
 | `PRICE_TAX_BEHAVIOR_CONFLICT` | `taxBehavior` dit le contraire des lignes | Ne pas le passer |
 | `PRICE_TAX_BEHAVIOR_MIXED` | Certains prix contiennent la TVA, d’autres non | Fixer vous-même le taux de chaque ligne |

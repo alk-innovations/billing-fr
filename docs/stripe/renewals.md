@@ -12,15 +12,17 @@ it is issued.
 ## Before each renewal
 
 Stripe creates the invoice of a renewal as a **draft**, sends `invoice.created`, and issues it about an hour
-later. During that hour, its VAT can still change. Decide with the customer as they are today, then:
+later. During that hour, its VAT can still change. Decide with the customer as they are now, for
+the day in `automatically_finalizes_at` since a rate may change at midnight, then:
 
 ```ts
 import type { TaxDecision } from '@alk-innovations/billing-fr/tax';
 
-export async function reviewDraft(invoiceId: string, today: TaxDecision) {
-  const { status } = await stripe.invoices.retrieve(invoiceId);
-  if (status !== 'draft') return;
-  const plan = await billing.draftInvoices.plan(invoiceId, today);
+export async function reviewRenewal(invoiceId: string, decision: TaxDecision) {
+  const { status, billing_reason: reason } = await stripe.invoices.retrieve(invoiceId);
+  // Other drafts belong to whoever made them.
+  if (status !== 'draft' || reason !== 'subscription_cycle') return;
+  const plan = await billing.draftInvoices.plan(invoiceId, decision);
   // Not moved to Billing FR yet.
   if (plan.current.managedBy === 'stripe_tax') return;
   if (plan.status === 'change') await billing.draftInvoices.apply(plan);
@@ -35,8 +37,9 @@ export async function reviewDraft(invoiceId: string, today: TaxDecision) {
 `plan` only reads. `apply` sets the rate of the invoice, and checks first that it is still the same draft. The
 subscription keeps its own rate: [change it too](./subscriptions.md), or the next renewal starts from the old one.
 
-A credit for unused time keeps the VAT of the sale it gives back: a customer billed at 20% in Paris gets 20%
-back, even after moving to Guadeloupe. Everything else on the invoice uses the new rate.
+The credit of a downgrade is left alone. Stripe keeps the VAT of the sale it gives back: a customer billed at 20%
+in Paris gets 20% back, even after moving to Guadeloupe. Everything else on the invoice uses the new rate, and
+`billing.invoices.prepare` accepts both on one electronic invoice.
 
 The [complete application](../integrations/workers.md) does this, and ignores subscriptions still managed by
 Stripe Tax. If the VAT cannot be decided within the hour, for example because VIES is down, the invoice goes
@@ -77,7 +80,7 @@ contain the VAT.
 | `STRIPE_TAX_ENABLED` | Stripe Tax is on | [Replace it](./migration.md), or pass `replaceStripeTax: true` |
 | `CUSTOMER_TAX_EXEMPT` | `tax_exempt` prevents any VAT | Set it to `none` |
 | `LINE_TAX_RATES_WOULD_BE_REPLACED` | A line has its own rate | Check why, then pass `replaceLineTaxRates: true` |
-| `CREDIT_AT_ANOTHER_RATE` | A credit had another VAT, set by Stripe Tax or absent, which Stripe cannot keep | Set the rate of each line yourself |
+| `CREDIT_AT_ANOTHER_RATE` | A credit would take the new rate, because Stripe Tax calculated its sale, or no VAT was charged | Set the rate of each line yourself |
 | `PRICE_TAX_BEHAVIOR_UNKNOWN` | Nothing says whether some prices contain the VAT | Pass `taxBehavior` |
 | `PRICE_TAX_BEHAVIOR_CONFLICT` | `taxBehavior` says the opposite of the lines | Leave it out |
 | `PRICE_TAX_BEHAVIOR_MIXED` | Some prices contain the VAT, others do not | Set the rate of each line yourself |

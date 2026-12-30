@@ -381,7 +381,11 @@ describe('a renewal that is not issued yet', () => {
   });
   const draft = (changes: object = {}) => {
     const { invoice, ...rest } = invoiceDocument();
-    const settings = { automatic_tax: { enabled: false }, default_tax_rates: rest.taxRates };
+    const settings = {
+      billing_reason: 'subscription_cycle',
+      automatic_tax: { enabled: false },
+      default_tax_rates: rest.taxRates,
+    };
     document = { ...rest, invoice: { ...invoice, status: 'draft', ...settings, ...changes } };
   };
 
@@ -401,6 +405,8 @@ describe('a renewal that is not issued yet', () => {
     await deliver({ ...created, id: 'evt_issued' });
     draft({ automatic_tax: { enabled: true } });
     await deliver({ ...created, id: 'evt_stripe_tax' });
+    draft({ billing_reason: 'manual' });
+    await deliver({ ...created, id: 'evt_manual' });
     expect(updates).toEqual([]);
     expect(onDraftHeld).not.toHaveBeenCalled();
   });
