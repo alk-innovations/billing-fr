@@ -598,12 +598,17 @@ export async function loadStripeVatReturn(
         // Where VAT is due on receipt, only the money given back counts.
         const matters = rules.size === 0 || rules.has('debit') || rules.has('supply');
         const isNew = [dayOfNote(note), dayOrNull(note.voided_at)].some(isInPeriod);
-        // Later money is split over the whole invoice, also over what this note took off.
+        const own = new Set(note.refunds.map(refundOf));
+        // Later money is split over the whole invoice, also over what this note took off. So is the
+        // refund it explains, which can come first.
         const isSplit =
           isMixed &&
           rules.has('receipt') &&
           isStanding(note) &&
-          [...received, ...given].some(({ date }) => isInPeriod(date) && date >= dayOfNote(note));
+          ([...received, ...given].some(
+            ({ date }) => isInPeriod(date) && date >= dayOfNote(note),
+          ) ||
+            refunds.some((refund) => own.has(refund.id) && isInPeriod(refund.date)));
         if ((matters && isNew) || isSplit) issues.push({ code: credit, documentId: note.id });
         continue;
       }

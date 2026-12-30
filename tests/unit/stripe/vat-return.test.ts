@@ -1113,6 +1113,39 @@ describe('loadStripeVatReturn', () => {
     ]);
   });
 
+  it('says that a refund was split without its credit note, also when the note is made later', async () => {
+    const account = new Account();
+    const lines = [
+      { amount: 10_000, rate: FR },
+      { amount: 10_000, rate: own('taxable', 'FR', 5.5) },
+    ];
+    account.bill('in_1', '2026-11-05', lines, {}, [['2026-11-05']]);
+    account.refund('in_1', '2026-12-10', 5_000);
+    // Made for an amount: Stripe does not record what it is for.
+    const refunds = [{ amount_refunded: 5_000, refund: 're_in_1' }];
+    account.credit('in_1', '2027-01-02', [{ amount: 5_000, rate: null }], { refunds });
+    expect(codesOf(await account.load())).toEqual(['VAT_NOT_EXPLAINED cn_in_1']);
+  });
+
+  it('does not take a credited reduction for a new sale', async () => {
+    const account = new Account();
+    const plan = { amount: 10_000, rate: REVERSE, period: ['2027-03-15', '2027-04-15'] } as const;
+    const unused = { amount: -2_000, rate: REVERSE, period: ['2027-03-15', '2027-03-20'] } as const;
+    const belgian = { customer_address: { country: 'BE', postal_code: '1000' } };
+    account.bill('in_1', '2027-03-15', [plan, unused], {
+      ...belgian,
+      customer_tax_exempt: 'reverse',
+    });
+    const lines = [
+      { amount: 10_000, rate: REVERSE },
+      { amount: -2_000, rate: REVERSE },
+    ];
+    account.credit('in_1', '2027-07-10', lines, {}, [0, 1]);
+    const vat = await account.load({ start: '2027-07-01', end: '2027-07-31' });
+    expect(vat.issues).toEqual([]);
+    expect(vat.totals).toMatchObject([{ taxableAmount: 0, correctedTaxableAmount: 8_000 }]);
+  });
+
   it('subtracts the discount of a credited line without VAT', async () => {
     const account = new Account();
     const belgian = { customer_address: { country: 'BE', postal_code: '1000' } };

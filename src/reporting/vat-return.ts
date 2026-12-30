@@ -483,14 +483,16 @@ export function totalVatReturn(
       'Sales of the live mode and of a test mode cannot be added up.',
     );
   }
-  const inPeriod = mergeLines(
-    entries.filter(({ date }) => date >= period.start && date <= period.end),
-  );
+  const inPeriod = entries.filter(({ date }) => date >= period.start && date <= period.end);
   const sum = (items: readonly VatEntry[], field: 'taxableAmount' | 'taxAmount', sign: 1 | -1) =>
     sumAmounts(
       items.filter((item) => isTakenBack(item) === (sign === -1)).map((item) => item[field] * sign),
     );
-  const totals = groupBy(inPeriod, keyOfTotal).map((group): VatTotal => {
+  // What a document corrects counts once, even when it was due on several days.
+  const documents = mergeLines(inPeriod, ({ corrects }) =>
+    corrects === null ? 'sale' : 'correction',
+  );
+  const totals = groupBy(documents, keyOfTotal).map((group): VatTotal => {
     const [{ treatment, jurisdiction, customerTerritory, rate, declaredIn: declared }] = group;
     return {
       treatment,
@@ -504,7 +506,10 @@ export function totalVatReturn(
       correctedTaxAmount: sum(group, 'taxAmount', -1),
     };
   });
-  const oss = inPeriod.filter((entry) => entry.declaredIn === 'union_oss');
+  const oss = mergeLines(
+    inPeriod.filter((entry) => entry.declaredIn === 'union_oss'),
+    ({ corrects }) => corrects ?? '',
+  );
   return {
     totals,
     ...frenchReturnOf(totals),
@@ -522,9 +527,9 @@ const keyOfTotal = (entry: VatEntry) =>
   ].join(' ');
 
 /** A credited line, such as unused time, reduces the other lines of its invoice: it is no correction. */
-function mergeLines(entries: readonly VatEntry[]): VatEntry[] {
+function mergeLines(entries: readonly VatEntry[], kindOf: (entry: VatEntry) => string): VatEntry[] {
   return groupBy(entries, (entry) =>
-    [entry.saleId, entry.date, entry.corrects ?? '', keyOfTotal(entry)].join(' '),
+    [entry.saleId, entry.date, kindOf(entry), keyOfTotal(entry)].join(' '),
   ).map((group) => ({
     ...group[0],
     taxableAmount: sumAmounts(group.map(({ taxableAmount }) => taxableAmount)),
