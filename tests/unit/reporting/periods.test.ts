@@ -64,8 +64,8 @@ describe('reportingPeriod', () => {
     ]);
   });
 
-  it('always contains the date, before a window that follows', () => {
-    fc.assert(
+  it('always contains the date, before a window that follows', async () => {
+    await fc.assert(
       fc.property(
         fc.date({
           min: new Date('2026-09-01T00:00:00Z'),

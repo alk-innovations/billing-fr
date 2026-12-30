@@ -131,8 +131,8 @@ describe('toReportedPayment', () => {
   it.each([
     ['two rates', mixed, 13055],
     ['a credit at another rate', withCredit, 4915],
-  ])('never loses a cent on an invoice with %s', (_name, invoice, total) => {
-    fc.assert(
+  ])('never loses a cent on an invoice with %s', async (_name, invoice, total) => {
+    await fc.assert(
       fc.property(fc.integer({ min: -total, max: total }), (amount) => {
         const { breakdown } = toReportedPayment(invoice, {
           id: 'inpay_1',
