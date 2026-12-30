@@ -40,8 +40,48 @@ silence for an answer:
 | `invalid` | `missing_information`, with `VAT_NUMBER_INVALID` |
 | `unavailable` | `missing_information`, with `VAT_NUMBER_VALIDATION_UNAVAILABLE` |
 
-What to do is your choice: ask the customer to wait, use a recent validation you stored, or charge the
-VAT and correct it later with a credit note.
+What to do is your choice: ask the customer to wait, use a recent validation you stored, charge the
+VAT and correct it later with a credit note, or accept the number.
+
+### Accept a number that could not be checked {#accept-unchecked}
+
+With `euVatNumberCheckUnavailable: 'reverse_charge'`, an outage no longer stops the sale: a well-formed
+number of the country of the customer is accepted as if it were confirmed. A number that VIES refuses, or
+whose format is wrong, is still refused.
+
+```ts run
+import { resolveVat } from '@alk-innovations/billing-fr/tax';
+
+const decision = resolveVat({
+  seller: { country: 'FR', vatStatus: 'taxable', euVatNumberCheckUnavailable: 'reverse_charge' },
+  customer: {
+    type: 'company',
+    address: { country: 'BE' },
+    vatNumber: 'BE0123456789',
+    vatNumberValidation: {
+      status: 'unavailable',
+      vatNumber: 'BE0123456789',
+      checkedAt: '2026-12-29T10:00:00.000Z',
+      source: 'vies',
+      reason: 'timeout',
+    },
+  },
+  serviceType: 'saas',
+  transactionDate: '2026-12-29',
+});
+
+if (decision.status === 'determined') {
+  console.log(decision.treatment, decision.notices.map(({ code }) => code).at(-1));
+  // reverse_charge VAT_NUMBER_NOT_CONFIRMED
+}
+```
+
+::: warning The risk is yours
+[Regulation 282/2011](https://eur-lex.europa.eu/eli/reg_impl/2011/282/oj), art. 18(1), lets you treat the customer
+as a business when you *obtain confirmation* of its number. Without it, you may owe the VAT if the number turns
+out to be wrong. Check the number again when the decision has the notice `VAT_NUMBER_NOT_CONFIRMED`, at the
+latest [before the next renewal](../stripe/renewals.md).
+:::
 
 ## Use your own service
 
@@ -76,7 +116,8 @@ export const taxCustomer = toTaxCustomer(customer, { useStripeVerification: true
 | `pending`, `unavailable` or none | `unavailable` |
 
 Without a validator and without this option, a business of another member state stays at
-`VAT_NUMBER_NOT_VALIDATED`. The library never assumes that a number is valid.
+`VAT_NUMBER_NOT_VALIDATED`. The library never assumes that a number is valid, unless you
+[accept those that could not be checked](#accept-unchecked).
 
 ## French numbers
 

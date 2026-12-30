@@ -54,6 +54,17 @@ export interface SellerTaxProfile {
    */
   readonly euBusinessWithoutVatNumber?: 'ask' | 'charge_vat';
   /**
+   * What to do with a well-formed VAT number of another member state when the validation service
+   * was asked and could not answer.
+   *
+   * - `ask` (default): the decision is `missing_information`.
+   * - `reverse_charge`: accept the number as if it were confirmed. Art. 18(1) of Regulation
+   *   282/2011 only protects a seller who obtained the confirmation: if the number turns out to be
+   *   wrong, you may owe the VAT. The decision has the notice `VAT_NUMBER_NOT_CONFIRMED`: check the
+   *   number again later.
+   */
+  readonly euVatNumberCheckUnavailable?: 'ask' | 'reverse_charge';
+  /**
    * Rate for consumers of Guadeloupe, Martinique and Réunion until 31 December 2026. The tax
    * administration accepts the local rate (8.5%) but states the rate of the seller (20%) as the
    * principle. Defaults to `local`. Ignored from 1 January 2027, when the law only gives the local
@@ -142,7 +153,8 @@ export type TaxNoticeCode =
   | 'FOREIGN_TAX_MAY_APPLY'
   | 'RATE_CHOSEN_BY_SELLER'
   | 'CUSTOMER_STATUS_UNKNOWN'
-  | 'BUSINESS_TREATED_AS_CONSUMER';
+  | 'BUSINESS_TREATED_AS_CONSUMER'
+  | 'VAT_NUMBER_NOT_CONFIRMED';
 
 /** A fact the decision rests on. It never holds a name or a full address. */
 export type TaxEvidence =
@@ -154,7 +166,8 @@ export type TaxEvidence =
     }
   | {
       readonly type: 'vat_number_validation';
-      readonly status: 'valid' | 'invalid';
+      /** `unavailable` only when the seller accepts a number that could not be checked. */
+      readonly status: 'valid' | 'invalid' | 'unavailable';
       readonly source: string;
       /** `null` when the source does not say when it checked, as Stripe. */
       readonly checkedAt: string | null;

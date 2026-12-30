@@ -355,6 +355,118 @@ describe('businesses in other member states', () => {
     }
   });
 
+  describe('when the seller accepts a number that the service could not check', () => {
+    const accepting = { ...oss, euVatNumberCheckUnavailable: 'reverse_charge' as const };
+    const unanswered = (vatNumber: string): VatNumberValidation => ({
+      status: 'unavailable',
+      vatNumber,
+      checkedAt,
+      source: 'vies',
+      reason: 'member_state_unavailable',
+    });
+
+    it('get the reverse charge, and the decision says that nobody confirmed the number', () => {
+      const decision = determined(
+        resolve(
+          { ...german, vatNumberValidation: unanswered('DE123456789') },
+          { seller: accepting },
+        ),
+      );
+      expect(decision).toMatchObject({
+        treatment: 'reverse_charge',
+        rate: null,
+        jurisdiction: 'DE',
+        customerStatus: 'taxable',
+        reasonCode: 'EU_REVERSE_CHARGE',
+      });
+      expect(decision.notices.map((notice) => notice.code)).toEqual([
+        'BOTH_VAT_NUMBERS_ON_INVOICE',
+        'EU_SERVICES_DECLARATION',
+        'VAT_NUMBER_NOT_CONFIRMED',
+      ]);
+      expect(decision.evidence).toContainEqual({
+        type: 'vat_number_validation',
+        status: 'unavailable',
+        source: 'vies',
+        checkedAt,
+        consultationNumber: null,
+      });
+    });
+
+    it('count as taxable like with a confirmed number, whatever their legal form', () => {
+      for (const customer of [
+        { type: 'association' },
+        { type: 'association', vatStatus: 'non_taxable' },
+        { type: 'public_body' },
+      ] as const) {
+        const decision = determined(
+          resolve(
+            {
+              ...customer,
+              ...at('BE'),
+              vatNumber: 'BE0123456789',
+              vatNumberValidation: unanswered('BE0123456789'),
+            },
+            { seller: accepting },
+          ),
+        );
+        expect(decision).toMatchObject({
+          treatment: 'reverse_charge',
+          customerStatus: 'taxable',
+        });
+        expect(decision.evidence).toContainEqual({
+          type: 'customer_status',
+          status: 'taxable',
+          basis: 'vat_number',
+        });
+      }
+    });
+
+    it('still need a check to have been tried, on that very number', () => {
+      for (const vatNumberValidation of [undefined, unanswered('DE999999999')]) {
+        expect(resolve({ ...german, vatNumberValidation }, { seller: accepting })).toMatchObject({
+          status: 'missing_information',
+          reasonCode: 'VAT_NUMBER_NOT_VALIDATED',
+        });
+      }
+    });
+
+    it('are still refused with a number that the service or its format rules out', () => {
+      const refused = { ...valid('DE123456789'), status: 'invalid' } as const;
+      for (const customer of [
+        { ...german, vatNumberValidation: refused },
+        { ...german, vatNumber: 'DE12', vatNumberValidation: unanswered('DE12') },
+      ]) {
+        expect(resolve(customer, { seller: accepting })).toMatchObject({
+          status: 'missing_information',
+          reasonCode: 'VAT_NUMBER_INVALID',
+        });
+      }
+    });
+
+    it('are still left to a human when the number comes from another member state', () => {
+      const customer: TaxCustomer = {
+        type: 'company',
+        ...at('BE'),
+        vatNumber: 'DE123456789',
+        vatNumberValidation: unanswered('DE123456789'),
+      };
+      expect(resolve(customer, { seller: accepting })).toMatchObject({
+        status: 'manual_review',
+        reasonCode: 'VAT_NUMBER_FROM_ANOTHER_COUNTRY',
+      });
+    });
+
+    it('do not include a private individual', () => {
+      expect(
+        resolve(
+          { ...german, type: 'individual', vatNumberValidation: unanswered('DE123456789') },
+          { seller: accepting },
+        ),
+      ).toMatchObject({ reasonCode: 'CUSTOMER_STATUS_CONTRADICTORY' });
+    });
+  });
+
   it('cannot use the validation of another number, whatever it says', () => {
     for (const status of ['valid', 'invalid'] as const) {
       const vatNumberValidation = { ...valid('DE999999999'), status };
@@ -781,5 +893,28 @@ describe('TaxResolver', () => {
     expect(await resolver.resolve({ ...input, customer })).toMatchObject({
       reasonCode: 'VAT_NUMBER_NOT_VALIDATED',
     });
+  });
+
+  it('accepts a number during an outage, when the seller chose so', async () => {
+    const validate = vi.fn(
+      async (vatNumber: string): Promise<VatNumberValidation> => ({
+        status: 'unavailable',
+        vatNumber,
+        checkedAt,
+        source: 'vies',
+        reason: 'timeout',
+      }),
+    );
+    const resolver = new TaxResolver({
+      seller: { ...seller, euVatNumberCheckUnavailable: 'reverse_charge' },
+      vatNumberValidator: { validate },
+    });
+    const decision = await resolver.resolve({
+      customer: { type: 'company', ...at('BE'), vatNumber: 'BE0123456789' },
+      serviceType: 'saas',
+      transactionDate: '2026-12-29',
+    });
+    expect(decision).toMatchObject({ status: 'determined', treatment: 'reverse_charge' });
+    expect(validate).toHaveBeenCalledOnce();
   });
 });

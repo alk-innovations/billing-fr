@@ -44,7 +44,10 @@ export type CustomerClassification =
 export interface CustomerFacts {
   readonly type?: CustomerType | null | undefined;
   readonly vatStatus?: CustomerVatStatus | null | undefined;
-  /** `true` only when a validation service confirmed the number. */
+  /**
+   * `true` when a validation service confirmed the number. Also when the service could not answer
+   * and the seller accepts the number without a check.
+   */
   readonly hasValidVatNumber?: boolean | undefined;
 }
 

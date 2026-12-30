@@ -42,6 +42,8 @@ const NOTICES: Readonly<Record<TaxNoticeCode, string>> = {
     'The treatment is the same for a taxable and a non-taxable customer, but e-invoicing and e-reporting still need to know the status.',
   BUSINESS_TREATED_AS_CONSUMER:
     'The customer gave no valid VAT number, so it is charged VAT like a consumer, as you configured.',
+  VAT_NUMBER_NOT_CONFIRMED:
+    'The validation service did not answer, so the VAT number was accepted without a check, as you configured. Check it again: if it is wrong, you may owe the VAT.',
 };
 
 /** Facts gathered so far, shared by every kind of decision. */
@@ -54,6 +56,8 @@ interface Context {
   readonly vatNumber: ParsedVatNumber | undefined;
   /** Validation of that very number. One about another number does not count. */
   readonly validation: VatNumberValidation | undefined;
+  /** The service could not check the number, and the seller takes it anyway. */
+  readonly acceptsUnchecked: boolean;
 }
 
 const base = (context: Context) => ({
@@ -266,7 +270,7 @@ function decideInEu(
   territory: Territory & { kind: 'eu' },
   classification: CustomerClassification,
 ): TaxDecision {
-  const { input, vatNumber, validation } = context;
+  const { input, vatNumber, validation, acceptsUnchecked } = context;
   const { customer, seller, serviceType } = input;
   // Checked before the status: with a valid number, even an association without economic activity
   // is a taxable person.
@@ -279,7 +283,7 @@ function decideInEu(
         'The VAT number must be validated, for example with VIES, before the reverse charge applies.',
       );
     }
-    if (validation.status === 'unavailable') {
+    if (validation.status === 'unavailable' && !acceptsUnchecked) {
       return missing(
         context,
         'VAT_NUMBER_VALIDATION_UNAVAILABLE',
@@ -291,10 +295,15 @@ function decideInEu(
       return review(
         context,
         'VAT_NUMBER_FROM_ANOTHER_COUNTRY',
-        'The VAT number is valid but was issued by another member state than the one of the address. Find out which establishment uses the service.',
+        'The VAT number was issued by another member state than the one of the address. Find out which establishment uses the service.',
       );
     }
-    return decide(context, territory, 'taxable', []);
+    return decide(
+      context,
+      territory,
+      'taxable',
+      acceptsUnchecked ? ['VAT_NUMBER_NOT_CONFIRMED'] : [],
+    );
   }
   if (classification.status === 'non_taxable') {
     return decide(context, territory, 'non_taxable', []);
@@ -394,6 +403,7 @@ export function resolveVat(input: TaxInput): TaxDecision {
     evidence: [],
     vatNumber,
     validation,
+    acceptsUnchecked: false,
   };
 
   // The types already forbid this, but the values may come from a database or plain JavaScript.
@@ -448,6 +458,10 @@ export function resolveVat(input: TaxInput): TaxDecision {
       );
   }
   const { territory } = resolution;
+  const acceptsUnchecked =
+    territory.kind === 'eu' &&
+    validation?.status === 'unavailable' &&
+    seller.euVatNumberCheckUnavailable === 'reverse_charge';
 
   const classification: CustomerClassification =
     customer.type === 'individual' && vatNumber && validation?.status !== 'invalid'
@@ -455,7 +469,7 @@ export function resolveVat(input: TaxInput): TaxDecision {
       : classifyCustomer({
           type: customer.type,
           vatStatus: customer.vatStatus,
-          hasValidVatNumber: validation?.status === 'valid',
+          hasValidVatNumber: validation?.status === 'valid' || acceptsUnchecked,
         });
 
   const evidence: TaxEvidence[] = [{ type: 'customer_address', territory: territory.code }];
@@ -466,19 +480,20 @@ export function resolveVat(input: TaxInput): TaxDecision {
       basis: classification.status === 'unknown' ? null : classification.basis,
     });
   }
-  if (validation && validation.status !== 'unavailable') {
+  if (validation && (validation.status !== 'unavailable' || acceptsUnchecked)) {
     evidence.push({
       type: 'vat_number_validation',
       status: validation.status,
       source: validation.source,
       checkedAt: validation.checkedAt,
-      consultationNumber: validation.consultationNumber ?? null,
+      consultationNumber:
+        validation.status === 'unavailable' ? null : (validation.consultationNumber ?? null),
     });
   }
   for (const item of customer.locationEvidence ?? []) {
     evidence.push({ type: 'location_evidence', evidence: item.type, country: item.country });
   }
-  context = { ...context, territory, evidence };
+  context = { ...context, territory, evidence, acceptsUnchecked };
 
   if (classification.status === 'contradictory') {
     return missing(

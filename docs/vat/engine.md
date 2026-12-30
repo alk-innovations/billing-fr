@@ -107,6 +107,7 @@ a rate was used.
 |---|---|
 | `euConsumerSales` | You sell to consumers of other member states. See [European Union](./european-union.md). |
 | `euBusinessWithoutVatNumber` | What to do with a European business without a valid number: `ask` (default) or `charge_vat`. |
+| `euVatNumberCheckUnavailable` | What to do when VIES cannot check a European number: `ask` (default) or `reverse_charge`. See [VAT numbers](./vat-numbers.md#accept-unchecked). |
 | `overseasConsumerRate` | Rate for consumers of Guadeloupe, Martinique and Réunion until the end of 2026. See [overseas](./overseas.md). |
 
 ## With VAT number checks

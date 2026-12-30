@@ -41,7 +41,47 @@ silence pour une réponse :
 | `unavailable` | `missing_information`, avec `VAT_NUMBER_VALIDATION_UNAVAILABLE` |
 
 La suite dépend de vous : demander au client de patienter, utiliser une vérification récente que vous avez
-conservée, ou facturer la TVA et corriger plus tard avec un avoir.
+conservée, facturer la TVA et corriger plus tard avec un avoir, ou accepter le numéro.
+
+### Accepter un numéro qui n’a pas pu être vérifié {#accept-unchecked}
+
+Avec `euVatNumberCheckUnavailable: 'reverse_charge'`, une panne n’arrête plus la vente : un numéro bien formé du
+pays du client est accepté comme s’il était confirmé. Un numéro que VIES refuse, ou dont le format est faux, reste
+refusé.
+
+```ts run
+import { resolveVat } from '@alk-innovations/billing-fr/tax';
+
+const decision = resolveVat({
+  seller: { country: 'FR', vatStatus: 'taxable', euVatNumberCheckUnavailable: 'reverse_charge' },
+  customer: {
+    type: 'company',
+    address: { country: 'BE' },
+    vatNumber: 'BE0123456789',
+    vatNumberValidation: {
+      status: 'unavailable',
+      vatNumber: 'BE0123456789',
+      checkedAt: '2026-12-29T10:00:00.000Z',
+      source: 'vies',
+      reason: 'timeout',
+    },
+  },
+  serviceType: 'saas',
+  transactionDate: '2026-12-29',
+});
+
+if (decision.status === 'determined') {
+  console.log(decision.treatment, decision.notices.map(({ code }) => code).at(-1));
+  // reverse_charge VAT_NUMBER_NOT_CONFIRMED
+}
+```
+
+::: warning Le risque est pour vous
+Le [règlement 282/2011](https://eur-lex.europa.eu/eli/reg_impl/2011/282/oj), art. 18, § 1, vous permet de traiter le
+client comme un professionnel si vous *obtenez la confirmation* de son numéro. Sans elle, vous pouvez devoir la TVA
+si le numéro se révèle faux. Vérifiez de nouveau le numéro quand la décision porte l’avertissement
+`VAT_NUMBER_NOT_CONFIRMED`, au plus tard [avant le prochain renouvellement](../stripe/renewals.md).
+:::
 
 ## Utiliser votre propre service
 
@@ -76,7 +116,8 @@ export const taxCustomer = toTaxCustomer(customer, { useStripeVerification: true
 | `pending`, `unavailable` ou aucun | `unavailable` |
 
 Sans validateur et sans cette option, une entreprise d’un autre État membre reste à
-`VAT_NUMBER_NOT_VALIDATED`. La bibliothèque ne suppose jamais qu’un numéro est valide.
+`VAT_NUMBER_NOT_VALIDATED`. La bibliothèque ne suppose jamais qu’un numéro est valide, sauf si vous
+[acceptez ceux qui n’ont pas pu être vérifiés](#accept-unchecked).
 
 ## Numéros français
 
