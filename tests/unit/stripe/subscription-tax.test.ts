@@ -72,6 +72,31 @@ describe('SubscriptionTax', () => {
     expect(plan).toMatchObject({ status: 'change', current: { managedBy: 'none' } });
   });
 
+  it('changes a paused subscription, which refuses proration_behavior', async () => {
+    const { stripe, subscriptions } = setup();
+    const { id } = stripe.add({ status: 'paused', default_tax_rates: [] });
+    const plan = await subscriptions.plan(id, decide('GP'), { taxBehavior: 'exclusive' });
+    expect(await subscriptions.apply(plan)).toEqual({ changed: true });
+    expect(stripe.store.get(id)).toMatchObject({
+      status: 'paused',
+      default_tax_rates: [{ percentage: 8.5 }],
+    });
+  });
+
+  it('creates no proration for a subscription that resumes while the rate is created', async () => {
+    const { stripe, subscriptions } = setup();
+    const { id } = stripe.add({ status: 'paused' });
+    const plan = await subscriptions.plan(id, decide('GP'), { taxBehavior: 'exclusive' });
+    const create = stripe.taxRates.create;
+    vi.spyOn(stripe.taxRates, 'create').mockImplementationOnce(async (...args) => {
+      stripe.store.set(id, { ...stripe.add(), id, status: 'active' });
+      return create(...args);
+    });
+    const update = vi.spyOn(stripe.subscriptions, 'update');
+    await subscriptions.apply(plan);
+    expect(update.mock.calls[0]?.[1]).toMatchObject({ proration_behavior: 'none' });
+  });
+
   it('only turns Stripe Tax off when asked to', async () => {
     const { stripe, subscriptions } = setup();
     const { id } = stripe.add({ automatic_tax: { enabled: true } });

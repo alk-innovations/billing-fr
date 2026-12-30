@@ -47,8 +47,8 @@ out with the rate of the subscription. Stripe lets you make this delay longer, u
 of invoices.
 
 ::: warning No draft for these invoices
-The first invoice of a subscription, and the one of an upgrade billed at once, are issued immediately. The
-rate must be right on the subscription before.
+The first invoice of a subscription, the one of an upgrade billed at once, and the one of a paused
+subscription that resumes are issued immediately. The rate must be right on the subscription before.
 :::
 
 ## An invoice without a subscription

@@ -100,6 +100,9 @@ export class FakeStripe implements SubscriptionTaxClient<FakeSubscription>, Draf
       this.requestOptions.push(options);
       this.writes.push('subscriptions.update');
       const before = await this.subscriptions.retrieve(id);
+      if (before.status === 'paused' && 'proration_behavior' in params) {
+        throw new Error('`proration_behavior` is not supported on a paused subscription.');
+      }
       const cleared = new Set((params.items ?? []).map((item) => item.id));
       const after: FakeSubscription = {
         ...before,
