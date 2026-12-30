@@ -1146,6 +1146,18 @@ describe('loadStripeVatReturn', () => {
     expect(vat.totals).toMatchObject([{ taxableAmount: 0, correctedTaxableAmount: 8_000 }]);
   });
 
+  it('knows the rate of credited lines too small to have VAT', async () => {
+    const account = new Account();
+    const lines = [5, 5].map((amount) => ({ amount, rate: own('taxable', 'FR', 5.5) }));
+    account.bill('in_1', '2026-12-05', lines);
+    account.credit('in_1', '2026-12-10', lines, {}, [0, 1]);
+    const vat = await account.load({ vatDueOn: 'debit' });
+    expect(vat.issues).toEqual([]);
+    expect(vat.totals).toMatchObject([
+      { rate: '5.5', taxableAmount: 10, correctedTaxableAmount: 10, correctedTaxAmount: 0 },
+    ]);
+  });
+
   it('subtracts the discount of a credited line without VAT', async () => {
     const account = new Account();
     const belgian = { customer_address: { country: 'BE', postal_code: '1000' } };
