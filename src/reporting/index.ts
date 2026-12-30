@@ -37,3 +37,21 @@ export {
   totalPaymentsByDay,
   totalTransactionsByDay,
 } from './totals.ts';
+export {
+  euConsumerTurnover,
+  FRENCH_RETURN_FORM,
+  type FrenchReturnBox,
+  type FrenchReturnLine,
+  type OneStopShopCorrection,
+  type OneStopShopSales,
+  OSS_DUE_ON_SUPPLY_FROM,
+  totalVatReturn,
+  type VatDueOptions,
+  type VatEntry,
+  type VatMoney,
+  type VatReturn,
+  type VatSale,
+  type VatSalePart,
+  type VatTotal,
+  vatEntriesOf,
+} from './vat-return.ts';
