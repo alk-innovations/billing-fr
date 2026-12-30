@@ -72,6 +72,17 @@ describe('SubscriptionTax', () => {
     expect(plan).toMatchObject({ status: 'change', current: { managedBy: 'none' } });
   });
 
+  it('changes a paused subscription, which refuses proration_behavior', async () => {
+    const { stripe, subscriptions } = setup();
+    const { id } = stripe.add({ status: 'paused', default_tax_rates: [] });
+    const plan = await subscriptions.plan(id, decide('GP'), { taxBehavior: 'exclusive' });
+    expect(await subscriptions.apply(plan)).toEqual({ changed: true });
+    expect(stripe.store.get(id)).toMatchObject({
+      status: 'paused',
+      default_tax_rates: [{ percentage: 8.5 }],
+    });
+  });
+
   it('only turns Stripe Tax off when asked to', async () => {
     const { stripe, subscriptions } = setup();
     const { id } = stripe.add({ automatic_tax: { enabled: true } });

@@ -19,7 +19,8 @@ import type {
 /** Parameters of the request that applies a plan. */
 export interface SubscriptionTaxUpdateParams {
   readonly default_tax_rates: string[];
-  readonly proration_behavior: 'none';
+  /** Absent for a paused subscription: Stripe refuses it there, and has no period to prorate. */
+  readonly proration_behavior?: 'none';
   readonly automatic_tax?: { enabled: false };
   readonly items?: { id: string; tax_rates: '' }[];
 }
@@ -368,7 +369,7 @@ export class SubscriptionTax<Subscription extends StripeSubscriptionLike = Strip
       plan.subscriptionId,
       {
         default_tax_rates: [taxRate.id],
-        proration_behavior: 'none',
+        ...(current.status !== 'paused' && { proration_behavior: 'none' as const }),
         ...(plan.current.managedBy === 'stripe_tax' && { automatic_tax: { enabled: false } }),
         ...(plan.itemsToClear.length > 0 && {
           items: plan.itemsToClear.map((id) => ({ id, tax_rates: '' as const })),

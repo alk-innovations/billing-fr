@@ -247,6 +247,31 @@ describe.skipIf(!key)('Stripe sandbox', () => {
     });
   }, 180_000);
 
+  it.concurrent('gives a paused subscription its rate before it resumes', async () => {
+    await withClock(async (clock, advanceTo) => {
+      const customer = await stripe.customers.create({
+        name: 'Exemple Client SARL',
+        address: { line1: '1 rue de l’Exemple', city: 'Exemple', country: 'GP' },
+        test_clock: clock,
+      });
+      const price = await priceOf(1000, 'exclusive');
+      const { id } = await stripe.subscriptions.create({
+        customer: customer.id,
+        items: [{ price: price.id }],
+        trial_period_days: 1,
+        trial_settings: { end_behavior: { missing_payment_method: 'pause' } },
+      });
+      await advanceTo(now + 2 * 24 * 3600);
+      expect((await stripe.subscriptions.retrieve(id)).status).toBe('paused');
+
+      const decision = await decide(customer.id);
+      await adapter.subscriptions.apply(await adapter.subscriptions.plan(id, decision));
+      expect((await adapter.subscriptions.plan(id, decision)).status).toBe('up_to_date');
+      const { data } = await stripe.invoiceItems.list({ customer: customer.id, pending: true });
+      expect(data).toEqual([]);
+    });
+  }, 180_000);
+
   it.concurrent('corrects a renewal before it is issued', async () => {
     await withClock(async (clock, advanceTo) => {
       const price = await priceOf(1000, 'exclusive');

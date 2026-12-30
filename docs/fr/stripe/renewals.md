@@ -48,8 +48,8 @@ part avec le taux de l’abonnement. Stripe permet d’allonger ce délai jusqu�
 factures.
 
 ::: warning Pas de brouillon pour ces factures
-La première facture d’un abonnement, et celle d’un changement d’offre facturé tout de suite, sont émises
-immédiatement. Le taux doit déjà être bon sur l’abonnement.
+La première facture d’un abonnement, celle d’un changement d’offre facturé tout de suite et celle d’un
+abonnement en pause qui reprend sont émises immédiatement. Le taux doit déjà être bon sur l’abonnement.
 :::
 
 ## Une facture sans abonnement {#an-invoice-without-a-subscription}
