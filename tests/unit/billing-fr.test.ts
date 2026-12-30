@@ -393,6 +393,7 @@ describe('vatReturn', () => {
     creditNotes: { list },
     invoicePayments: { list },
     refunds: { list },
+    charges: { list },
   } as unknown as BillingFRStripeClient;
   const month = { start: '2027-01-01', end: '2027-01-31' } as const;
 
@@ -405,8 +406,9 @@ describe('vatReturn', () => {
       oneStopShop: { sales: [], corrections: [] },
       entries: [],
       issues: [],
+      dueEarlier: [],
     });
-    expect(asked).toEqual(Array(4).fill({ stripeAccount: 'acct_1' }));
+    expect(asked).toEqual(Array(5).fill({ stripeAccount: 'acct_1' }));
   });
 
   it('asks when VAT is due, instead of choosing', async () => {

@@ -33,10 +33,10 @@ import type { DraftInvoiceTax } from './stripe/draft-invoice-tax.ts';
 import type { SubscriptionTax } from './stripe/subscription-tax.ts';
 import type { StripeTaxRates } from './stripe/tax-rates.ts';
 import type { StripeSubscriptionLike } from './stripe/types.ts';
+import type { StripeVatReturnClient } from './stripe/vat-records.ts';
 import {
   loadStripeVatReturn,
   type StripeVatReturn,
-  type StripeVatReturnClient,
   type StripeVatReturnOptions,
 } from './stripe/vat-return.ts';
 import type {

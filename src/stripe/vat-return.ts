@@ -1,21 +1,11 @@
 import { type CalendarDate, calendarDateFromUnixSeconds, toCalendarDate } from '../core/dates.ts';
-import { normalizeCurrency, sumAmounts } from '../core/money.ts';
+import { divideRoundHalfUp } from '../core/decimal.ts';
+import { allocateAmount, normalizeCurrency, sumAmounts } from '../core/money.ts';
 import { chargedRate, treatmentWithoutVat } from '../invoicing/from-stripe.ts';
-import {
-  loadStripePayments,
-  type StripeInvoicePaymentLike,
-  type StripePaymentsClient,
-  type StripeRefundLike,
-} from '../invoicing/payments.ts';
-import {
-  collect,
-  inBatches,
-  loadTaxRates,
-  type StripeCreditNoteLike,
-  type StripeInvoiceClient,
-  type StripeInvoiceLike,
-  type StripeInvoiceLineLike,
-  type StripeTaxAmountLike,
+import type {
+  StripeInvoiceLike,
+  StripeInvoiceLineLike,
+  StripeTaxAmountLike,
 } from '../invoicing/stripe-documents.ts';
 import {
   dueOn,
@@ -31,79 +21,17 @@ import {
 import { OTHER_EU_MEMBER_STATES, resolveTerritory } from '../tax/territories/territories.ts';
 import { TAX_RATE_METADATA_KEY } from './tax-rates.ts';
 import type { StripeAddressLike, StripeRequestOptionsLike, StripeTaxRateLike } from './types.ts';
+import {
+  dayOfNote,
+  type InvoiceRefund,
+  readRecords,
+  refundOf,
+  type StripeListedCreditNoteLike,
+  type StripeListedInvoiceLike,
+  type StripeVatReturnClient,
+} from './vat-records.ts';
 
-/** An invoice, as `invoices.list` returns it. */
-export interface StripeListedInvoiceLike extends StripeInvoiceLike {
-  readonly status_transitions: StripeInvoiceLike['status_transitions'] & {
-    readonly voided_at: number | null;
-  };
-  readonly lines: { readonly data: readonly StripeInvoiceLineLike[]; readonly has_more: boolean };
-}
-
-/** A credit note, as `creditNotes.list` returns it. */
-export interface StripeListedCreditNoteLike extends StripeCreditNoteLike {
-  /** Money given back outside Stripe. */
-  readonly out_of_band_amount: number | null;
-  readonly voided_at: number | null;
-}
-
-/** A payment of an invoice, as `invoicePayments.list` returns it. */
-export interface StripeListedPaymentLike extends StripeInvoicePaymentLike {
-  readonly invoice: string | { readonly id?: string };
-}
-
-/** A refund, as `refunds.list` returns it. */
-export interface StripeListedRefundLike extends StripeRefundLike {
-  readonly payment_intent: string | { readonly id: string } | null;
-  readonly charge: string | { readonly id: string } | null;
-}
-
-/** The part of the Stripe client used by {@link loadStripeVatReturn}. Pass your `Stripe` instance. */
-export interface StripeVatReturnClient {
-  readonly invoices: Omit<StripeInvoiceClient['invoices'], 'retrieve'> & {
-    retrieve(
-      id: string,
-      params?: object,
-      options?: StripeRequestOptionsLike,
-    ): Promise<StripeListedInvoiceLike>;
-    list(
-      params: { created: { gte: number; lt: number }; limit: number },
-      options?: StripeRequestOptionsLike,
-    ): AsyncIterable<StripeListedInvoiceLike>;
-  };
-  readonly creditNotes: {
-    list(
-      params: { created: { gte: number; lt: number }; limit: number },
-      options?: StripeRequestOptionsLike,
-    ): AsyncIterable<StripeListedCreditNoteLike>;
-  };
-  readonly invoicePayments: {
-    list(
-      params: {
-        created?: { gte: number; lt: number };
-        invoice?: string;
-        payment?: { type: 'payment_intent'; payment_intent: string };
-        status: 'paid';
-        limit: number;
-      },
-      options?: StripeRequestOptionsLike,
-    ): AsyncIterable<StripeListedPaymentLike>;
-  };
-  readonly refunds: {
-    list(
-      params: {
-        created?: { gte: number; lt: number };
-        payment_intent?: string;
-        charge?: string;
-        limit: number;
-      },
-      options?: StripeRequestOptionsLike,
-    ): AsyncIterable<StripeListedRefundLike>;
-  };
-  readonly taxRates: StripeInvoiceClient['taxRates'];
-}
-
-/** Why a document is not in the totals. */
+/** Why something is not in the totals. */
 export type VatReturnIssueCode =
   /** Not in euros. Convert it, and add it yourself. */
   | 'CURRENCY'
@@ -117,17 +45,25 @@ export type VatReturnIssueCode =
    * charge French VAT. Also a tax rate without a country, for a customer of another member state.
    */
   | 'FOREIGN_TAX'
-  /** The address of the customer does not say which territory it is in. */
+  /** No VAT is charged, and the address does not say which country the customer is in. */
   | 'UNKNOWN_TERRITORY'
   /** Its lines do not add up to its total, for example because of shipping costs. */
   | 'AMOUNTS_DIFFER'
   /** It is marked as paid, and Stripe does not say how or when. */
-  | 'PAYMENT_NOT_FOUND';
+  | 'PAYMENT_NOT_FOUND'
+  /** A payment or a refund without an invoice, or whose invoice is older than `lookbackDays`. */
+  | 'PAYMENT_WITHOUT_INVOICE'
+  /** A refund that no credit note explains, where only a credit note takes VAT back. */
+  | 'REFUND_WITHOUT_CREDIT_NOTE'
+  /** A refund that has not succeeded yet. It counts on its own date once it has. */
+  | 'REFUND_PENDING'
+  /** A refund of an earlier period failed in this one. Its VAT was taken back, and is due again. */
+  | 'REFUND_FAILED';
 
-/** A document left out of the totals. Handle each one by hand: the totals are wrong without it. */
+/** Something left out of the totals. Handle each one by hand: the totals are wrong without it. */
 export interface VatReturnIssue {
   readonly code: VatReturnIssueCode;
-  /** Identifier in Stripe, `in_…` or `cn_…`. */
+  /** Identifier in Stripe: an invoice, a credit note, a refund or a charge. */
   readonly documentId: string;
 }
 
@@ -138,8 +74,8 @@ export interface StripeVatReturnOptions extends VatDueOptions {
   readonly end: CalendarDate;
   readonly stripeAccount?: string | null;
   /**
-   * How many days before the period an unpaid invoice is still looked for. It matters for services
-   * whose VAT is due without a payment. Defaults to 400, enough for a service of one year.
+   * How many days before the period invoices are read from. It must be longer than your longest service,
+   * and than the longest time a customer takes to pay. Defaults to 400.
    */
   readonly lookbackDays?: number;
 }
@@ -148,23 +84,26 @@ export interface StripeVatReturnOptions extends VatDueOptions {
 export interface StripeVatReturn extends VatReturn {
   /** Every amount of the period, with the document it comes from. Keep them with the return. */
   readonly entries: readonly VatEntry[];
-  /** Documents of the period that are **not** in the totals. */
+  /** What is **not** in the totals, and should be looked at. */
   readonly issues: readonly VatReturnIssue[];
+  /**
+   * VAT of documents made in this period, that was due before it: a service invoiced after its end, or a
+   * document with an earlier date. **Not** in the totals. It belongs to the earlier return: check that
+   * it was there.
+   */
+  readonly dueEarlier: readonly VatEntry[];
 }
 
-const DAY = 86_400;
-
-const idOf = (value: string | { readonly id?: string }) =>
-  typeof value === 'string' ? value : (value.id ?? '');
-const startOf = (date: CalendarDate) => Date.parse(`${date}T00:00:00Z`) / 1000;
-
-/** Code of the territory of an address, or `null` when it does not say. */
+/** Country or territory of an address, or `null` when it does not say. */
 function territoryOf(address: StripeAddressLike | null): string | null {
-  const result = resolveTerritory({
-    country: address?.country ?? '',
-    postalCode: address?.postal_code ?? null,
-  });
-  return result.status === 'resolved' ? result.territory.code : null;
+  const country = address?.country ?? '';
+  const result = resolveTerritory({ country, postalCode: address?.postal_code ?? null });
+  if (result.status === 'resolved') return result.territory.code;
+  const isKnown =
+    (result.status === 'incomplete' || result.status === 'invalid') &&
+    ('missing' in result ? result.missing : result.field) === 'postalCode';
+  // The country is enough to know where to declare. Only the engine needs more.
+  return isKnown ? country.trim().toUpperCase() : null;
 }
 
 /** Territory whose VAT a tax rate charges, or `null` for a country it cannot be declared in. */
@@ -278,9 +217,6 @@ function matchTotals(amounts: Amounts[], totals: readonly StripeTaxAmountLike[])
   return result;
 }
 
-const dayOf = (note: StripeCreditNoteLike): CalendarDate =>
-  calendarDateFromUnixSeconds(note.effective_at ?? note.created);
-
 const issueDayOf = (invoice: StripeInvoiceLike): CalendarDate =>
   calendarDateFromUnixSeconds(invoice.effective_at ?? invoice.status_transitions.finalized_at ?? 0);
 
@@ -309,16 +245,62 @@ function saleOf(
   return { id, livemode, currency: 'EUR', issuedOn, parts, ...(corrects && { corrects }) };
 }
 
-/** Whether an invoice was settled by the end of the period, without a payment that says how. */
-function unexplainedPayment(
-  invoice: StripeInvoiceLike,
-  money: readonly VatMoney[],
-  end: CalendarDate,
-): boolean {
+/** What a credit note takes back, with negative amounts. */
+function creditOf(
+  note: StripeListedCreditNoteLike,
+  invoice: StripeListedInvoiceLike,
+  sale: VatSale | VatReturnIssueCode,
+  suppliedOn: CalendarDate,
+  context: PartContext,
+): VatSale | VatReturnIssueCode {
+  const date = dayOfNote(note);
+  const document = {
+    id: note.id,
+    livemode: invoice.livemode,
+    currency: invoice.currency,
+    total: -note.total,
+    issuedOn: date,
+    corrects: date,
+  };
+  const taxes = note.total_taxes ?? [];
+  if (taxes.length > 0) {
+    const amounts = taxes.map((tax) => ({
+      tax: { ...tax, amount: -tax.amount },
+      taxableAmount: -(tax.taxable_amount ?? 0),
+      suppliedOn,
+    }));
+    return saleOf(document, amounts, context);
+  }
+  // Without any VAT, a note is like its invoice, when that one has a single reason for it.
+  const [first, ...others] = typeof sale === 'string' ? [] : sale.parts;
+  const isAlike =
+    first !== undefined &&
+    first.treatment !== 'taxable' &&
+    others.every(({ treatment }) => treatment === first.treatment);
+  if (!isAlike) return 'VAT_NOT_EXPLAINED';
+  const { id, livemode, issuedOn, corrects } = document;
+  const parts = [{ ...first, taxableAmount: -note.total, suppliedOn }];
+  return { id, livemode, currency: 'EUR', issuedOn, corrects, parts };
+}
+
+/** The same parts, for another total. */
+function scale(parts: readonly VatSalePart[], amount: number): VatSalePart[] {
+  const grossOf = (part: VatSalePart) => sumAmounts([part.taxableAmount, part.taxAmount]);
+  const shares = allocateAmount(amount, parts.map(grossOf));
+  return parts.map((part, index) => {
+    const share = shares[index] ?? 0;
+    const gross = grossOf(part);
+    const taxAmount =
+      gross === 0
+        ? 0
+        : Number(divideRoundHalfUp(BigInt(part.taxAmount) * BigInt(share), BigInt(gross)));
+    return { ...part, taxAmount, taxableAmount: share - taxAmount };
+  });
+}
+
+/** Whether an invoice was settled without a payment that says how. */
+function unexplainedPayment(invoice: StripeInvoiceLike, money: readonly VatMoney[]): boolean {
   if (invoice.status !== 'paid' || invoice.total <= 0) return false;
-  const { paid_at: paidAt } = invoice.status_transitions;
-  // Its payment is not read when it came after the period.
-  if (paidAt !== null && calendarDateFromUnixSeconds(paidAt) > end) return false;
   const credit = (balance: number | null) => Math.max(0, -(balance ?? 0));
   const debt = (balance: number | null) => Math.max(0, balance ?? 0);
   const received = sumAmounts(money.map(({ amount }) => Math.max(0, amount)));
@@ -340,7 +322,7 @@ function unexplainedPayment(
  *
  * **Look at `issues` first**: these documents are not in the totals.
  *
- * What is never seen: payments without an invoice, disputes, and your purchases.
+ * What is never seen: disputes, and your purchases.
  *
  * @example
  * ```ts
@@ -360,117 +342,23 @@ export async function loadStripeVatReturn(
   const start = toCalendarDate(options.start);
   const end = toCalendarDate(options.end);
   const request: StripeRequestOptionsLike = stripeAccount ? { stripeAccount } : {};
-  const isInPeriod = (date: CalendarDate) => date >= start && date <= end;
-  // Two days more, for the hours between French time and UTC.
-  const created = { gte: startOf(start) - lookbackDays * DAY, lt: startOf(end) + 2 * DAY };
-  const [invoices, creditNotes, payments, refunds] = await Promise.all([
-    collect(stripe.invoices.list({ created, limit: 100 }, request)),
-    collect(stripe.creditNotes.list({ created, limit: 100 }, request)),
-    collect(stripe.invoicePayments.list({ created, status: 'paid', limit: 100 }, request)),
-    collect(stripe.refunds.list({ created, limit: 100 }, request)),
-  ]);
-
-  const known = new Map(invoices.map((invoice) => [invoice.id ?? '', invoice]));
-  const older = new Set<string>();
-  const money = new Map<string, VatMoney[]>();
-  const addMoney = (invoiceId: string, item: VatMoney) => {
-    if (!known.has(invoiceId)) {
-      if (isInPeriod(item.date)) older.add(invoiceId);
-      return;
-    }
-    money.set(invoiceId, [...(money.get(invoiceId) ?? []), item]);
-  };
-
-  const bySource = new Map<string, StripeListedPaymentLike[]>();
-  for (const payment of payments) {
-    const { paid_at: paidAt } = payment.status_transitions;
-    if (!payment.amount_paid || paidAt === null) continue;
-    addMoney(idOf(payment.invoice), {
-      date: calendarDateFromUnixSeconds(paidAt),
-      amount: payment.amount_paid,
-    });
-    // Old payments have a charge only.
-    const source = payment.payment.payment_intent ?? payment.payment.charge;
-    if (source) bySource.set(idOf(source), [...(bySource.get(idOf(source)) ?? []), payment]);
-  }
-  const given = refunds.flatMap((refund) => {
-    const intent = refund.payment_intent && idOf(refund.payment_intent);
-    const source = intent ?? (refund.charge && idOf(refund.charge));
-    if (refund.status !== 'succeeded' || !source) return [];
-    const { created: at, amount } = refund;
-    return { date: calendarDateFromUnixSeconds(at), amount: -amount, intent, source };
-  });
-  // Payments from before the days looked at.
-  const unknown = given.flatMap(({ date, intent, source }) =>
-    intent && isInPeriod(date) && !bySource.has(source) ? intent : [],
-  );
-  await inBatches([...new Set(unknown)], async (intent) => {
-    const payment = { type: 'payment_intent', payment_intent: intent } as const;
-    const params = { payment, status: 'paid', limit: 100 } as const;
-    bySource.set(intent, await collect(stripe.invoicePayments.list(params, request)));
-  });
-  // When one payment covers several invoices, Stripe does not say which one a refund is for.
-  const orderOf = ({ id, status_transitions: { paid_at: at } }: StripeListedPaymentLike) =>
-    `${String(at ?? 0).padStart(12, '0')} ${id}`;
-  for (const { date, amount, source } of given) {
-    const paid = bySource.get(source) ?? [];
-    const first = [...paid].sort((a, b) => (orderOf(a) < orderOf(b) ? -1 : 1))[0];
-    if (first) addMoney(idOf(first.invoice), { date, amount });
-  }
-
-  const notes = new Map<string, StripeListedCreditNoteLike[]>();
-  for (const note of creditNotes) {
-    const invoiceId = idOf(note.invoice);
-    notes.set(invoiceId, [...(notes.get(invoiceId) ?? []), note]);
-    const date = dayOf(note);
-    if (!known.has(invoiceId) && isInPeriod(date)) older.add(invoiceId);
-    if (note.out_of_band_amount && note.status !== 'void') {
-      addMoney(invoiceId, { date, amount: -note.out_of_band_amount });
-    }
-  }
-
-  // Invoices from before the days looked at, paid or corrected in the period.
-  await inBatches([...older], async (id) => {
-    const invoice = await stripe.invoices.retrieve(id, {}, request);
-    const paid = await loadStripePayments(stripe satisfies StripePaymentsClient, id, {
-      stripeAccount: stripeAccount ?? null,
-    });
-    const outside = (notes.get(id) ?? []).flatMap((note) =>
-      note.out_of_band_amount && note.status !== 'void'
-        ? { date: dayOf(note), amount: -note.out_of_band_amount }
-        : [],
-    );
-    known.set(id, invoice);
-    money.set(id, [...paid, ...outside]);
-  });
-
-  const issued = [...known].filter(
-    ([, invoice]) => invoice.status !== 'draft' && invoice.status_transitions.finalized_at !== null,
-  );
-  const linesOf = new Map(issued.map(([id, { lines }]) => [id, lines.data]));
-  const cut = issued.filter(([, { lines }]) => lines.has_more);
-  await inBatches(cut, async ([id]) => {
-    linesOf.set(id, await collect(stripe.invoices.listLineItems(id, { limit: 100 }, request)));
-  });
-  const taxed = [
-    ...[...linesOf.values()].flat(),
-    ...creditNotes.map(({ total_taxes: taxes }) => ({ taxes })),
-  ];
-  const rates = new Map(
-    (await loadTaxRates(stripe, taxed, request)).map((rate) => [rate.id, rate] as const),
-  );
+  const isInPeriod = (date: CalendarDate | null) => date !== null && date >= start && date <= end;
+  const records = await readRecords(stripe, { start, end }, lookbackDays, request);
 
   const entries: VatEntry[] = [];
-  const issues: VatReturnIssue[] = [];
+  const dueEarlier: VatEntry[] = [];
+  const issues: VatReturnIssue[] = records.withoutInvoice.map((documentId) => ({
+    code: 'PAYMENT_WITHOUT_INVOICE',
+    documentId,
+  }));
   /** Adds what a document makes due. When it was voided later, takes it back on that day. */
-  const add = (due: readonly VatEntry[], voidedAt: number | null) => {
-    if (voidedAt === null) return entries.push(...due);
-    const voidedOn = calendarDateFromUnixSeconds(voidedAt);
+  const add = (due: readonly VatEntry[], madeOn: CalendarDate, voidedOn: CalendarDate | null) => {
     for (const entry of due) {
-      if (entry.date > voidedOn) continue;
-      // Voided in the same period, it was never declared.
-      if (voidedOn > end) entries.push(entry);
-      else if (entry.date < start) {
+      if (voidedOn === null || voidedOn > end) {
+        if (isInPeriod(entry.date)) entries.push(entry);
+        else if (entry.date < start && isInPeriod(madeOn)) dueEarlier.push(entry);
+      } else if (voidedOn >= start && entry.date < start && entry.date <= voidedOn) {
+        // Voided in the same period, it was never declared.
         const { taxableAmount, taxAmount, date: corrects } = entry;
         entries.push({
           ...entry,
@@ -482,77 +370,147 @@ export async function loadStripeVatReturn(
       }
     }
   };
-  for (const [id, invoice] of issued) {
-    const received = money.get(id) ?? [];
-    const lines = linesOf.get(id) ?? [];
+  const dayOrNull = (seconds: number | null) =>
+    seconds === null ? null : calendarDateFromUnixSeconds(seconds);
+
+  for (const [id, invoice] of records.invoices) {
+    const { finalized_at: finalizedAt, voided_at: voidedAt } = invoice.status_transitions;
+    if (invoice.status === 'draft' || finalizedAt === null) continue;
     const context: PartContext = {
-      rates,
+      rates: records.rates,
       address: invoice.customer_address,
       customerTaxExempt: invoice.customer_tax_exempt,
       options,
     };
     const issuedOn = issueDayOf(invoice);
-    const amounts = matchTotals(amountsOf(lines), invoice.total_taxes ?? []);
-    const { livemode, currency } = invoice;
+    const madeOn = calendarDateFromUnixSeconds(finalizedAt);
+    const voidedOn = dayOrNull(voidedAt);
+    const amounts = matchTotals(amountsOf(records.lines.get(id) ?? []), invoice.total_taxes ?? []);
+    const suppliedOn = amounts.map((item) => item.suppliedOn).reduce(latest, issuedOn);
+    const { livemode, currency, total } = invoice;
     // A negative invoice credits the balance of the customer. It corrects itself, on its own date.
-    const corrects = invoice.total < 0 ? { corrects: issuedOn } : {};
-    const sale = saleOf(
-      { id, livemode, currency, total: invoice.total, issuedOn, ...corrects },
-      amounts,
-      context,
+    const corrects = total < 0 ? { corrects: issuedOn } : {};
+    const sale = saleOf({ id, livemode, currency, total, issuedOn, ...corrects }, amounts, context);
+    const rules = new Set(
+      typeof sale === 'string' ? [] : sale.parts.map((part) => dueOn(part, options)),
     );
-    const { voided_at: voidedAt } = invoice.status_transitions;
-    const isConcerned =
-      isInPeriod(issuedOn) ||
-      (voidedAt !== null && isInPeriod(calendarDateFromUnixSeconds(voidedAt))) ||
-      received.some(({ date }) => isInPeriod(date)) ||
-      amounts.some(({ suppliedOn }) => isInPeriod(suppliedOn));
-    if (typeof sale === 'string') {
-      if (isConcerned) issues.push({ code: sale, documentId: id });
-    } else if (unexplainedPayment(invoice, received, end)) {
-      if (isConcerned) issues.push({ code: 'PAYMENT_NOT_FOUND', documentId: id });
-    } else {
-      add(vatEntriesOf(sale, received, options), voidedAt);
+    const notes = (records.notes.get(id) ?? []).map((note) => ({
+      note,
+      credit: creditOf(note, invoice, sale, suppliedOn, context),
+    }));
+    const standing = notes.filter(({ note }) => note.status !== 'void');
+
+    const received = records.payments.get(id) ?? [];
+    const refunds = records.refunds.get(id) ?? [];
+    const given = standing.flatMap(({ note, credit }): VatMoney[] =>
+      note.out_of_band_amount
+        ? [{ date: dayOfNote(note), amount: -note.out_of_band_amount, ...creditsOf(credit) }]
+        : [],
+    );
+    for (const refund of refunds) {
+      const issue = issueOfRefund(refund, { start, end });
+      if (issue && rules.has('receipt')) issues.push({ code: issue, documentId: refund.id });
+      if (!wasGiven(refund, end)) continue;
+      let left = refund.amount;
+      for (const { note, credit } of standing) {
+        for (const link of note.refunds) {
+          if (refundOf(link) !== refund.id) continue;
+          left -= link.amount_refunded;
+          given.push({ date: refund.date, amount: -link.amount_refunded, ...creditsOf(credit) });
+        }
+      }
+      if (left <= 0) continue;
+      given.push({ date: refund.date, amount: -left });
+      if (isInPeriod(refund.date) && (rules.has('debit') || rules.has('supply'))) {
+        issues.push({ code: 'REFUND_WITHOUT_CREDIT_NOTE', documentId: refund.id });
+      }
     }
 
-    // Where VAT is due on receipt, only the money given back counts.
-    const isByMoney =
-      typeof sale !== 'string' && sale.parts.every((part) => dueOn(part, options) === 'receipt');
-    if (isByMoney) continue;
-    const suppliedOn =
-      amounts
-        .map((item) => item.suppliedOn)
-        .sort()
-        .at(-1) ?? issuedOn;
-    for (const note of notes.get(id) ?? []) {
-      const date = dayOf(note);
-      const isVoidedNow =
-        note.voided_at !== null && isInPeriod(calendarDateFromUnixSeconds(note.voided_at));
-      if (!isInPeriod(date) && !isVoidedNow) continue;
-      const taxes = note.total_taxes ?? [];
-      const credited =
-        taxes.length === 0
-          ? 'VAT_NOT_EXPLAINED'
-          : saleOf(
-              {
-                id: note.id,
-                livemode,
-                currency,
-                total: -note.total,
-                issuedOn: date,
-                corrects: options.vatDueOn === 'debit' ? issuedOn : suppliedOn,
-              },
-              taxes.map((tax) => ({
-                tax: { ...tax, amount: -tax.amount },
-                taxableAmount: -(tax.taxable_amount ?? 0),
-                suppliedOn,
-              })),
-              context,
-            );
-      if (typeof credited === 'string') issues.push({ code: credited, documentId: note.id });
-      else add(vatEntriesOf(credited, [], options), note.voided_at);
+    const isConcerned = [
+      issuedOn,
+      madeOn,
+      voidedOn,
+      ...[...received, ...given].map(({ date }) => date),
+      ...amounts.map((item) => item.suppliedOn),
+    ].some(isInPeriod);
+    let due: readonly VatEntry[] = [];
+    if (typeof sale === 'string') {
+      if (isConcerned) issues.push({ code: sale, documentId: id });
+    } else if (unexplainedPayment(invoice, received)) {
+      if (isConcerned) issues.push({ code: 'PAYMENT_NOT_FOUND', documentId: id });
+    } else {
+      // What was credited before the payment was never paid.
+      const unpaid = standing.flatMap(({ note, credit }) =>
+        typeof credit === 'string' || note.pre_payment_amount === 0
+          ? []
+          : scale(credit.parts, -note.pre_payment_amount).filter(
+              (part) => dueOn(part, options) === 'receipt',
+            ),
+      );
+      const settledOn =
+        invoice.status === 'paid' ? dayOrNull(invoice.status_transitions.paid_at) : null;
+      due = vatEntriesOf(
+        { ...sale, parts: [...sale.parts, ...unpaid], ...(settledOn && { settledOn }) },
+        total < 0 ? [] : [...received, ...given],
+        options,
+      );
+      add(due, madeOn, voidedOn);
+    }
+
+    for (const { note, credit } of notes) {
+      if (typeof credit === 'string') {
+        // Where VAT is due on receipt, only the money given back counts.
+        const matters = rules.size === 0 || rules.has('debit') || rules.has('supply');
+        if (matters && isInPeriod(dayOfNote(note))) {
+          issues.push({ code: credit, documentId: note.id });
+        }
+        continue;
+      }
+      // Corrects the day the VAT was due, and counts no earlier than that.
+      const isSame = (part: VatSalePart) => (entry: VatEntry) =>
+        entry.rate === part.rate &&
+        entry.treatment === part.treatment &&
+        entry.jurisdiction === part.jurisdiction;
+      const dates = due
+        .filter((entry) => entry.corrects === null && credit.parts.some((p) => isSame(p)(entry)))
+        .map(({ date }) => date);
+      const corrected =
+        dates.length > 0
+          ? dates.reduce(latest)
+          : options.vatDueOn === 'debit'
+            ? issuedOn
+            : suppliedOn;
+      const counted = {
+        ...credit,
+        issuedOn: latest(credit.issuedOn, corrected),
+        corrects: corrected,
+      };
+      add(
+        vatEntriesOf(counted, [], options),
+        calendarDateFromUnixSeconds(note.created),
+        dayOrNull(note.voided_at),
+      );
     }
   }
-  const inPeriod = entries.filter(({ date }) => isInPeriod(date));
-  return { ...totalVatReturn(inPeriod, { start, end }), entries: inPeriod, issues };
+  return { ...totalVatReturn(entries, { start, end }), entries, issues, dueEarlier };
+}
+
+const latest = (a: CalendarDate, b: CalendarDate): CalendarDate => (a > b ? a : b);
+
+const creditsOf = (credit: VatSale | VatReturnIssueCode) =>
+  typeof credit === 'string' ? {} : { credits: credit.parts };
+
+/** Whether the money of a refund was given back at the end of a period, whatever happened later. */
+function wasGiven({ status, failedOn }: InvoiceRefund, end: CalendarDate): boolean {
+  return status === 'succeeded' || (failedOn !== null && failedOn > end);
+}
+
+function issueOfRefund(
+  { status, date, failedOn }: InvoiceRefund,
+  { start, end }: { readonly start: CalendarDate; readonly end: CalendarDate },
+): VatReturnIssueCode | null {
+  const isPending = status === 'pending' || status === 'requires_action';
+  if (isPending && date >= start && date <= end) return 'REFUND_PENDING';
+  const hasFailed = failedOn !== null && failedOn >= start && failedOn <= end;
+  return hasFailed && date < start ? 'REFUND_FAILED' : null;
 }

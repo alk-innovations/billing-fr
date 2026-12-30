@@ -21,8 +21,9 @@ console.table(vat.frenchReturn);
 ```
 
 ::: warning Regardez d’abord `issues`
-Un document que la bibliothèque ne comprend pas est exclu des totaux et signalé dans `issues`. Les totaux ne
-sont complets que si cette liste est vide, ou si vous avez ajouté ces documents vous-même.
+Ce que la bibliothèque ne comprend pas est exclu des totaux et signalé dans `issues`. Les totaux ne sont complets
+que si cette liste est vide, ou si vous avez ajouté ces documents vous-même. Lisez aussi `dueEarlier` : ces ventes
+vont dans [une déclaration précédente](#sales-invoiced-late).
 :::
 
 Comparez vos premières déclarations avec votre comptabilité avant de les déposer. Conservez `vat.entries` avec
@@ -40,6 +41,15 @@ refusé.
 
 Une vente en autoliquidation compte le dernier jour du service, ou le jour où elle est entièrement payée s’il
 arrive avant.
+
+Un remboursement reprend la TVA des lignes de son avoir. Sans avoir, il reprend de la TVA à chaque taux, en
+proportion.
+
+### Ventes facturées en retard {#sales-invoiced-late}
+
+Un service peut se terminer en mars et être facturé en avril. Si sa TVA est due en mars, la déclaration de mars la
+contient dès que la facture existe. Celle d’avril la signale dans `dueEarlier`, sans la compter : si vous aviez déjà
+déposé mars, corrigez-la.
 
 ## La déclaration française {#the-french-return}
 
@@ -112,14 +122,17 @@ seule : quand cette fonction renvoie `true`, changez ce réglage avant de factu
 | `CURRENCY` | Pas en euros | Convertissez avec un taux accepté par l’administration, et ajoutez le montant |
 | `VAT_NOT_EXPLAINED` | Pas de TVA, et rien ne dit pourquoi. Aussi un avoir fait pour un montant et non pour des lignes : Stripe n’y enregistre aucune TVA | Regardez le client. La TVA a peut-être été oubliée |
 | `FOREIGN_TAX` | Taxe d’un pays que vous ne déclarez pas ici, ou taux sans pays | Vérifiez `euConsumerSales` et le taux |
-| `UNKNOWN_TERRITORY` | L’adresse ne dit pas où se trouve le client | Trouvez-le, et ajoutez la vente |
+| `UNKNOWN_TERRITORY` | Pas de TVA, et l’adresse ne dit pas dans quel pays se trouve le client | Trouvez-le, et ajoutez la vente |
 | `AMOUNTS_DIFFER` | La somme des lignes ne donne pas le total, par exemple à cause de frais de port | Ajoutez le document à la main |
 | `PAYMENT_NOT_FOUND` | Marquée comme payée, sans paiement qui l’explique | Cherchez comment elle a été payée |
+| `PAYMENT_WITHOUT_INVOICE` | Paiement ou remboursement sans facture, ou dont la facture est plus ancienne que `lookbackDays` | Ajoutez sa TVA à la main, ou augmentez `lookbackDays` |
+| `REFUND_WITHOUT_CREDIT_NOTE` | La TVA est due à la facturation ou à la fin du service : seul un avoir la reprend | Faites l’avoir |
+| `REFUND_PENDING` | Le remboursement n’a pas encore réussi | Relancez cette déclaration plus tard, ou reprenez sa TVA dans la suivante |
+| `REFUND_FAILED` | Un remboursement d’une période précédente a échoué dans celle-ci | Rajoutez la TVA que vous aviez reprise |
 
 Certains montants ne sont **jamais vus, ni signalés** :
 
 - vos achats : la TVA que vous déduisez, et celle que vous devez sur les services achetés à l’étranger ;
-- les paiements reçus dans Stripe sans facture ;
 - les litiges, et les prélèvements repris par la banque ;
 - la TVA d’une facture impayée que vous récupérez, si vous payez la TVA sur les débits ;
 - la déclaration européenne de services, à faire chaque mois pour les ventes à des entreprises des autres pays de l’Union.
@@ -128,9 +141,11 @@ La bibliothèque additionne la TVA **facturée**. Elle ne vérifie pas que le ta
 
 ## Gros volumes {#large-accounts}
 
-Chaque appel lit les 400 jours qui précèdent la période, car la TVA d’une facture impayée peut devenir due à la fin du
-service. Si aucun de vos services ne dure aussi longtemps, passez un `lookbackDays` plus petit. Les factures plus
-anciennes, payées ou remboursées pendant la période, sont toujours retrouvées.
+Chaque appel lit les factures créées depuis 400 jours avant la période jusqu’à aujourd’hui. Gardez un `lookbackDays` plus
+long que votre service le plus long, et que le délai de paiement le plus long de vos clients. Une valeur plus courte est
+plus rapide : un paiement dont la facture est plus ancienne est alors signalé dans `issues`.
+
+Peu de requêtes partent en même temps, pour laisser de la place à celles de votre application.
 
 ## Sans Stripe {#without-stripe}
 

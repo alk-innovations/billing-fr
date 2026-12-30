@@ -20,8 +20,9 @@ console.table(vat.frenchReturn);
 ```
 
 ::: warning Look at `issues` first
-A document that the library does not understand is left out of the totals, and listed in `issues`. The totals
-are only complete when this list is empty, or when you added these documents yourself.
+What the library does not understand is left out of the totals, and listed in `issues`. The totals are only
+complete when this list is empty, or when you added these documents yourself. Read `dueEarlier` too: these sales
+belong to [an earlier return](#sales-invoiced-late).
 :::
 
 Compare the first returns with your accounts before you file them. Keep `vat.entries` with each return: it
@@ -38,6 +39,15 @@ You can leave it out when the `invoicing` option of `BillingFR` already says it.
 is refused.
 
 A reverse charge is counted on the last day of the service, or when all of it is paid if that comes first.
+
+A refund takes back the VAT of the lines of its credit note. Without a credit note, it takes back VAT at each rate, in
+proportion.
+
+### Sales invoiced late
+
+A service can end in March and be invoiced in April. When its VAT is due in March, the return of March holds it as
+soon as the invoice exists. The return of April lists it in `dueEarlier`, and does not count it: if you had already
+filed March, correct it.
 
 ## The French return
 
@@ -109,14 +119,17 @@ when this returns `true`, change it before you invoice that sale.
 | `CURRENCY` | Not in euros | Convert it with the rate the administration accepts, and add it |
 | `VAT_NOT_EXPLAINED` | No VAT, and nothing says why. Also a credit note made for an amount and not for lines: Stripe records no VAT on it | Look at the customer. The VAT may have been forgotten |
 | `FOREIGN_TAX` | Tax of a country you do not declare here, or a tax rate without a country | Check `euConsumerSales` and the tax rate |
-| `UNKNOWN_TERRITORY` | The address does not say where the customer is | Find it, and add the sale |
+| `UNKNOWN_TERRITORY` | No VAT, and the address does not say in which country the customer is | Find it, and add the sale |
 | `AMOUNTS_DIFFER` | The lines do not add up to the total, for example because of shipping costs | Add it by hand |
 | `PAYMENT_NOT_FOUND` | Marked as paid, without a payment that explains it | Find how it was paid |
+| `PAYMENT_WITHOUT_INVOICE` | A payment or a refund without an invoice, or whose invoice is older than `lookbackDays` | Add its VAT by hand, or raise `lookbackDays` |
+| `REFUND_WITHOUT_CREDIT_NOTE` | VAT is due on invoicing or at the end of the service: only a credit note takes it back | Make the credit note |
+| `REFUND_PENDING` | The refund has not succeeded yet | Run this return again later, or take it back in the next one |
+| `REFUND_FAILED` | A refund of an earlier period failed in this one | Add back the VAT that you had taken back |
 
 Some amounts are **never seen, and not listed**:
 
 - your purchases: the VAT you deduct, and the VAT you owe on services bought abroad;
-- payments received in Stripe without an invoice;
 - disputes, and direct debits taken back by the bank;
 - the VAT of an unpaid invoice that you recover, when you pay on invoicing;
 - the European declaration of services (*déclaration européenne de services*), due each month for sales to
@@ -126,9 +139,11 @@ The library adds up the VAT that was **charged**. It does not check that the rat
 
 ## Large accounts
 
-Each call reads the last 400 days before the period, since an unpaid invoice can become due when its service
-ends. When no service lasts that long, pass a smaller `lookbackDays`. Older invoices that are paid or refunded
-in the period are always found.
+Each call reads the invoices made from 400 days before the period until now. Keep `lookbackDays` longer than your
+longest service, and than the longest time a customer takes to pay. A shorter value is faster: a payment whose invoice
+is older is then listed in `issues`.
+
+A few requests run at the same time, to leave room for those of your application.
 
 ## Without Stripe
 

@@ -53,14 +53,17 @@ export type {
   StripeTaxIdLike,
   StripeTaxRateLike,
 } from './types.ts';
+export type {
+  StripeListedChargeLike,
+  StripeListedCreditNoteLike,
+  StripeListedInvoiceLike,
+  StripeListedPaymentLike,
+  StripeListedRefundLike,
+  StripeVatReturnClient,
+} from './vat-records.ts';
 export {
   loadStripeVatReturn,
-  type StripeListedCreditNoteLike,
-  type StripeListedInvoiceLike,
-  type StripeListedPaymentLike,
-  type StripeListedRefundLike,
   type StripeVatReturn,
-  type StripeVatReturnClient,
   type StripeVatReturnOptions,
   type VatReturnIssue,
   type VatReturnIssueCode,

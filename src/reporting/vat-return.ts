@@ -32,12 +32,22 @@ export interface VatSale {
    * right quarter.
    */
   readonly corrects?: CalendarDate;
+  /**
+   * Day nothing was left to pay, when the payments alone do not say it: a credit of the customer, or a
+   * credit note, may have settled a part.
+   */
+  readonly settledOn?: CalendarDate;
 }
 
 /** Money received for an invoice. Negative when it was given back. VAT included, in cents. */
 export interface VatMoney {
   readonly date: CalendarDate;
   readonly amount: MinorUnits;
+  /**
+   * For money given back: parts of the credit note that explains it. Without them, the VAT is taken back
+   * at each rate of the invoice, in proportion to what is left of it.
+   */
+  readonly credits?: readonly VatSalePart[];
 }
 
 /** How the seller pays VAT. */
@@ -118,8 +128,6 @@ export function vatEntriesOf(
     });
   }
   const { parts } = sale;
-  const grossOf = ({ taxableAmount, taxAmount }: VatSalePart) =>
-    sumAmounts([taxableAmount, taxAmount]);
   const total = sumAmounts(parts.map(grossOf));
   const isCreditNote = total < 0;
   if (isCreditNote && money.length > 0) {
@@ -134,18 +142,7 @@ export function vatEntriesOf(
     });
   }
   const movements = [...money].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  // Shares of everything received so far, not of each payment: rounding each of them alone could give
-  // a cent to the wrong rate.
-  const sharesOf = (items: readonly VatMoney[]) => {
-    let received = 0;
-    return items.map(({ date, amount }) => {
-      received = sumAmounts([received, amount]);
-      return { date, amount, shares: allocateAmount(received, parts.map(grossOf)) };
-    });
-  };
-  const all = total === 0 ? [] : sharesOf(movements);
-  // Where VAT follows the service, a refund changes nothing: only its credit note does.
-  const paidIn = total === 0 ? [] : sharesOf(movements.filter(({ amount }) => amount > 0));
+  const steps = total === 0 ? [] : sharesOf(parts, movements);
 
   return parts.flatMap((part, index) => {
     const gross = grossOf(part);
@@ -187,24 +184,68 @@ export function vatEntriesOf(
       return entries;
     }
     if (rule === 'supply') {
-      let received = 0;
-      for (const { date, amount, shares } of paidIn) {
-        // Once the service is supplied, or paid for, all of it is due.
-        received += amount;
-        if (date >= suppliedOn || received >= total) {
-          if (date < suppliedOn) countUpTo(gross, date, null);
-          break;
-        }
-        countUpTo(shares[index] ?? 0, date, null);
+      // Once the service is supplied, or paid for, all of it is due. A refund changes nothing: only its
+      // credit note does.
+      const { settledOn } = sale;
+      const complete = settledOn && settledOn < suppliedOn ? settledOn : suppliedOn;
+      for (const { date, paid, isPaid } of steps) {
+        if (date >= complete) break;
+        countUpTo(isPaid ? gross : (paid[index] ?? 0), date, null);
+        if (isPaid) break;
       }
-      countUpTo(gross, suppliedOn, null);
+      countUpTo(gross, complete, null);
       return entries;
     }
-    for (const { date, amount, shares } of all) {
+    for (const { date, amount, held } of steps) {
       const latest = entries.findLast(({ corrects }) => corrects === null)?.date ?? null;
-      countUpTo(shares[index] ?? 0, date, amount < 0 ? latest : null);
+      countUpTo(held[index] ?? 0, date, amount < 0 ? latest : null);
     }
     return entries;
+  });
+}
+
+const grossOf = ({ taxableAmount, taxAmount }: Pick<VatSalePart, 'taxableAmount' | 'taxAmount'>) =>
+  sumAmounts([taxableAmount, taxAmount]);
+
+/** What each part was paid, and what is left of it after the refunds, after each movement. */
+function sharesOf(parts: readonly VatSalePart[], movements: readonly VatMoney[]) {
+  const weights = parts.map(grossOf);
+  const total = sumAmounts(weights);
+  let received = 0;
+  let paid = parts.map(() => 0);
+  let held = paid;
+  const takeFrom = (amount: MinorUnits, isConcerned: (part: VatSalePart) => boolean) => {
+    const only = (amounts: readonly number[]) =>
+      amounts.map((value, index) =>
+        parts.some((p, i) => i === index && isConcerned(p)) ? value : 0,
+      );
+    const candidates = [only(held), only(weights), weights];
+    const from = candidates.find((amounts) => sumAmounts(amounts) !== 0) ?? weights;
+    const shares = allocateAmount(amount, from);
+    held = held.map((value, index) => sumAmounts([value, shares[index] ?? 0]));
+  };
+  return movements.map(({ date, amount, credits }) => {
+    if (amount >= 0) {
+      // From everything received so far: rounding each payment alone could give a cent to the wrong rate.
+      received = sumAmounts([received, amount]);
+      const before = paid;
+      paid = allocateAmount(received, weights);
+      held = held.map((value, i) => sumAmounts([value, paid[i] ?? 0, -(before[i] ?? 0)]));
+    } else if (credits && sumAmounts(credits.map(grossOf)) !== 0) {
+      const shares = allocateAmount(amount, credits.map(grossOf));
+      credits.forEach((credit, index) => {
+        takeFrom(
+          shares[index] ?? 0,
+          (part) =>
+            part.rate === credit.rate &&
+            part.treatment === credit.treatment &&
+            part.jurisdiction === credit.jurisdiction,
+        );
+      });
+    } else {
+      takeFrom(amount, () => true);
+    }
+    return { date, amount, paid, held, isPaid: received >= total };
   });
 }
 

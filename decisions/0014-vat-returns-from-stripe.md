@@ -26,14 +26,21 @@ Observed in a sandbox, with the API version of the tests:
 - The list of invoice payments gives the last item of a page again at the top of the next one. Every list is read by
   identifier, so that no payment counts twice.
 - A credit note made for an amount has no line and no tax. Its VAT is unknown.
+- An invoice payment is made with its invoice, long before it is paid. Its date of creation says nothing about the
+  payment, and Stripe cannot list payments by the day they were paid.
 - An invoice marked as paid outside Stripe has a payment, of the type `payment_record`.
 - An invoice paid with the balance of the customer has a payment for the rest only. The balance counts when it is used,
   not when it is credited.
 
 ## Consequences
 
-- Each call reads the 400 days before the period, since the VAT of an unpaid invoice can become due when its service
-  ends. A large account needs a smaller `lookbackDays`.
+- Each call reads the invoices from 400 days before the period until now: the VAT of an unpaid invoice can become due when
+  its service ends, and a service can be invoiced after its end. The charges of the period are compared with the invoices
+  that were read, so that a payment of an older invoice is an issue and not a silence.
+- VAT that was due before the period, on a document made during it, is apart in `dueEarlier`. Counting it would put it in
+  two returns, and leaving it out in silence would put it in none.
+- A refund follows the lines of its credit note. Where VAT does not depend on money, a refund without a credit note is an
+  issue.
 - Running a past period again gives the same totals, except for what changed in Stripe without a date.
 - A payment of an invoice with several rates is split on everything received so far. Splitting each payment alone could
   give a cent to the wrong rate.

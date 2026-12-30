@@ -33,6 +33,7 @@ description: What the library does not do, and the assumptions you should check.
 | Partial payment of an invoice with several rates | Splits it in proportion. The law asks for the split without giving the method. |
 | Sentence for sales without French VAT | Some have no official wording. They are marked `suggested`. |
 | Sales to French Guiana, Mayotte and overseas collectivities in the French return | Line E2, with the other sales without French VAT. |
+| Customer without an address, in VAT returns | Counted in the country whose VAT was charged. |
 | Unpaid sales of the One Stop Shop from 2027 | Due at the end of the service, as the directive says. The French text that applies it was not found yet. |
 | French Guiana, Mayotte and overseas collectivities in e-reporting | Reported as sales abroad. The rule is marked `inferred`. |
 
@@ -44,8 +45,7 @@ description: What the library does not do, and the assumptions you should check.
 - The credit of a downgrade, for a sale made with Stripe Tax or without any tax rate: Stripe gives it the new rate.
   See [how to avoid it](../stripe/migration.md).
 - Filing your VAT returns, and your purchases. The library [adds up the VAT of your sales](../reporting/vat-returns.md)
-  for France and the One Stop Shop. It lists what it could not count, but never sees disputes or payments without an
-  invoice.
+  for France and the One Stop Shop. It lists what it could not count, but never sees disputes.
 - Sellers outside European France, or that do not charge VAT.
 - Payments of sales to businesses abroad. None has to be reported, since you owe no French VAT on them.
 - Purchases, self-billing, factoring, invoices issued by a third party.

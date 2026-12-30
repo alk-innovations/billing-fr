@@ -1,5 +1,7 @@
+import { euConsumerTurnover } from '@alk-innovations/billing-fr/reporting';
 import {
   loadStripeVatReturn,
+  type StripeListedChargeLike,
   type StripeListedCreditNoteLike,
   type StripeListedInvoiceLike,
   type StripeListedPaymentLike,
@@ -32,6 +34,7 @@ class Account {
   readonly notes: StripeListedCreditNoteLike[] = [];
   readonly payments: (StripeListedPaymentLike & { created: number })[] = [];
   readonly refunds: StripeListedRefundLike[] = [];
+  readonly charges: StripeListedChargeLike[] = [];
   readonly rates = new Map<string, StripeTaxRateLike>();
   readonly requests: string[] = [];
   /** Most requests that were waiting for an answer at the same time. */
@@ -67,11 +70,13 @@ class Account {
       this.payments.push({
         id: `inpay_${id}_${index}`,
         invoice: id,
-        created: at(day),
+        // Stripe makes it with the invoice, and marks it as paid later.
+        created: at(date),
         amount_paid: amount ?? document.invoice.total,
         status_transitions: { paid_at: at(day) },
         payment: { payment_intent: `pi_${id}` },
       });
+      this.charge(`ch_${id}_${index}`, day, `pi_${id}`);
     }
     return document.invoice.total;
   }
@@ -88,10 +93,28 @@ class Account {
       created: at(date),
     });
     for (const rate of taxRates) this.rates.set(rate.id, rate);
-    this.notes.push({ ...creditNote, out_of_band_amount: null, voided_at: null, ...change });
+    this.notes.push({
+      ...creditNote,
+      pre_payment_amount: 0,
+      out_of_band_amount: null,
+      refunds: [],
+      voided_at: null,
+      ...change,
+    });
   }
 
-  refund(invoice: string, date: string, amount: number, status = 'succeeded') {
+  charge(id: string, date: string, intent: string | null, change: object = {}) {
+    const charge = { id, status: 'succeeded', captured: true, created: at(date) };
+    this.charges.push({ ...charge, payment_intent: intent, ...change });
+  }
+
+  refund(
+    invoice: string,
+    date: string,
+    amount: number,
+    status = 'succeeded',
+    failedOn: string | null = null,
+  ) {
     this.refunds.push({
       id: `re_${invoice}`,
       amount,
@@ -99,6 +122,7 @@ class Account {
       status,
       payment_intent: `pi_${invoice}`,
       charge: null,
+      failure_balance_transaction: failedOn ? { created: at(failedOn) } : null,
     });
   }
 
@@ -114,11 +138,12 @@ class Account {
     const log = (name: string) => this.requests.push(name);
     async function* list<Item>(
       items: readonly Item[],
-      created: { gte: number; lt: number } | undefined,
+      created: { gte: number; lt?: number } | undefined,
       dateOf: (item: Item) => number,
     ) {
       yield* items.filter(
-        (item) => !created || (dateOf(item) >= created.gte && dateOf(item) < created.lt),
+        (item) =>
+          !created || (dateOf(item) >= created.gte && dateOf(item) < (created.lt ?? Infinity)),
       );
     }
     const find = (id: string) => {
@@ -146,7 +171,15 @@ class Account {
           return list(find(id).lines.data, undefined, () => 0);
         },
       },
-      creditNotes: { list: ({ created }) => list(this.notes, created, (note) => note.created) },
+      creditNotes: {
+        list: ({ created, invoice }) =>
+          list(
+            this.notes.filter((note) => !invoice || note.invoice === invoice),
+            created,
+            (note) => note.created,
+          ),
+      },
+      charges: { list: ({ created }) => list(this.charges, created, (charge) => charge.created) },
       invoicePayments: {
         list: ({ created, invoice, payment }) =>
           list(
@@ -163,9 +196,12 @@ class Account {
           ),
       },
       refunds: {
-        list: ({ created, payment_intent: intent }) =>
+        list: ({ created, payment_intent: intent, charge }) =>
           list(
-            this.refunds.filter((item) => !intent || item.payment_intent === intent),
+            this.refunds.filter(
+              (item) =>
+                (!intent || item.payment_intent === intent) && (!charge || item.charge === charge),
+            ),
             created,
             (refund) => refund.created,
           ),
@@ -195,6 +231,10 @@ class Account {
 const address = (country: string, postalCode: string | null = null) => ({
   customer_address: { country, postal_code: postalCode },
 });
+
+const german = { ...address('DE', '10115') };
+const codesOf = ({ issues }: { issues: readonly { code: string; documentId: string }[] }) =>
+  issues.map(({ code, documentId }) => `${code} ${documentId}`);
 
 describe('loadStripeVatReturn', () => {
   it('totals what was paid in the period, and nothing else', async () => {
@@ -299,7 +339,7 @@ describe('loadStripeVatReturn', () => {
     // A refund of something that was not invoiced.
     account.refunds.push({ ...refund, id: 're_2', payment_intent: null, charge: null });
     const vat = await account.load();
-    expect(vat.issues).toEqual([]);
+    expect(codesOf(vat)).toEqual(['PAYMENT_WITHOUT_INVOICE re_2']);
     expect(vat.entries.map(({ taxAmount }) => taxAmount)).toEqual([2_000, -200]);
   });
 
@@ -339,7 +379,9 @@ describe('loadStripeVatReturn', () => {
     const account = new Account();
     const line = { amount: 10_000, rate: DE, period: ['2027-01-05', '2027-02-05'] } as const;
     account.bill('in_1', '2027-01-05', [line], address('DE', '10115'), [['2027-02-20']]);
-    account.credit('in_1', '2027-04-10', [{ amount: 1_000, rate: DE }]);
+    account.credit('in_1', '2027-04-10', [{ amount: 1_000, rate: DE }], {
+      refunds: [{ amount_refunded: 1_190, refund: 're_in_1' }],
+    });
     account.credit('in_1', '2027-04-11', [{ amount: 1_000, rate: DE }], {
       id: 'cn_v',
       status: 'void',
@@ -397,7 +439,8 @@ describe('loadStripeVatReturn', () => {
     for (let index = 0; index < 11; index += 1) {
       const rate = taxRate(20, { id: `txr_${index}` });
       const lines = [{ amount: 1_000, rate }];
-      account.bill(`in_${index}`, '2024-05-01', lines, {}, [['2026-12-02']]);
+      account.bill(`in_${index}`, '2024-05-01', lines, {}, [['2024-05-02']]);
+      account.refund(`in_${index}`, '2026-12-02', 600);
     }
     expect((await account.load()).entries).toHaveLength(11);
     expect(account.busiest).toBe(4);
@@ -514,5 +557,229 @@ describe('loadStripeVatReturn', () => {
       [['2027-02-10']],
     );
     expect(await account.load()).toMatchObject({ issues: [], totals: [] });
+  });
+
+  it('finds a service invoiced after its end, in the return it belongs to', async () => {
+    const account = new Account();
+    const line = { amount: 10_000, rate: DE, period: ['2027-02-20', '2027-03-21'] } as const;
+    account.bill('in_late', '2027-04-05', [line], german);
+    const first = await account.load({ start: '2027-01-01', end: '2027-03-31' });
+    expect(first.oneStopShop.sales).toMatchObject([{ memberState: 'DE', taxAmount: 1_900 }]);
+    const second = await account.load({ start: '2027-04-01', end: '2027-06-30' });
+    expect(second.oneStopShop).toEqual({ sales: [], corrections: [] });
+    expect(second.dueEarlier).toMatchObject([
+      { saleId: 'in_late', date: '2027-03-21', taxAmount: 1_900 },
+    ]);
+    expect((await account.load({ start: '2027-07-01', end: '2027-09-30' })).dueEarlier).toEqual([]);
+  });
+
+  it('corrects the quarter in which a yearly plan was paid, not the one in which it ends', async () => {
+    const account = new Account();
+    const line = { amount: 12_000, rate: DE, period: ['2027-01-05', '2028-01-05'] } as const;
+    account.bill('in_1', '2027-01-05', [line], german, [['2027-01-05']]);
+    account.credit('in_1', '2027-07-10', [{ amount: 6_000, rate: DE }]);
+    const vat = await account.load({ start: '2027-07-01', end: '2027-09-30' });
+    expect(vat.oneStopShop.corrections).toEqual([
+      { memberState: 'DE', quarter: '2027-Q1', taxAmount: -1_140 },
+    ]);
+  });
+
+  it('never takes VAT back before it was due', async () => {
+    const account = new Account();
+    const line = { amount: 10_000, rate: DE, period: ['2027-03-10', '2027-04-10'] } as const;
+    account.bill('in_1', '2027-03-10', [line], german);
+    account.credit('in_1', '2027-03-20', [{ amount: 4_000, rate: DE }]);
+    const quarter = async (start: '2027-01-01' | '2027-04-01', end: '2027-03-31' | '2027-06-30') =>
+      (await account.load({ start, end })).oneStopShop;
+    expect(await quarter('2027-01-01', '2027-03-31')).toEqual({ sales: [], corrections: [] });
+    expect(await quarter('2027-04-01', '2027-06-30')).toEqual({
+      sales: [{ memberState: 'DE', rate: '19', taxableAmount: 6_000, taxAmount: 1_140 }],
+      corrections: [],
+    });
+  });
+
+  it('says when a payment belongs to no invoice it has read', async () => {
+    const account = new Account();
+    account.bill('in_old', '2026-11-20', [{ amount: 10_000, rate: FR }], {}, [['2026-12-10']]);
+    account.charge('ch_alone', '2026-12-11', 'pi_alone');
+    account.charge('ch_failed', '2026-12-11', 'pi_failed', { status: 'failed' });
+    account.charge('ch_held', '2026-12-11', 'pi_held', { captured: false });
+    account.charge('ch_before', '2026-11-30', 'pi_before');
+    const vat = await account.load();
+    expect(codesOf(vat)).toEqual(['PAYMENT_WITHOUT_INVOICE ch_alone']);
+    expect(vat.totals).toMatchObject([{ taxAmount: 2_000 }]);
+    expect(codesOf(await account.load({ lookbackDays: 7 }))).toEqual([
+      'PAYMENT_WITHOUT_INVOICE ch_in_old_0',
+      'PAYMENT_WITHOUT_INVOICE ch_alone',
+    ]);
+  });
+
+  it('counts a customer of another member state in the threshold without a postal code', async () => {
+    const account = new Account();
+    const bill = (id: string, change: Partial<StripeListedInvoiceLike>) =>
+      account.bill(id, '2026-12-05', [{ amount: 10_000, rate: FR }], change, [['2026-12-05']]);
+    bill('in_de', address('DE'));
+    bill('in_es', address('es', '?'));
+    bill('in_fr', address('FR'));
+    bill('in_unknown', { customer_address: null });
+    const period = { start: '2026-12-01', end: '2026-12-31' } as const;
+    const { entries, issues } = await account.load({ euConsumerSales: { taxedIn: 'france' } });
+    expect(issues).toEqual([]);
+    expect(entries.map((entry) => entry.customerTerritory)).toEqual(['DE', 'ES', 'FR', 'FR']);
+    expect(euConsumerTurnover(entries, period)).toBe(20_000);
+  });
+
+  it('takes back the VAT of the line that was credited', async () => {
+    const account = new Account();
+    const low = own('taxable', 'FR', 5.5);
+    const lines = [
+      { amount: 10_000, rate: FR },
+      { amount: 10_000, rate: low },
+    ];
+    account.bill('in_1', '2026-11-05', lines, {}, [['2026-11-05']]);
+    account.credit('in_1', '2026-12-05', [{ amount: 10_000, rate: low }], {
+      refunds: [{ amount_refunded: 10_550, refund: 're_in_1' }],
+    });
+    // A part of it that no credit note explains.
+    account.refund('in_1', '2026-12-05', 10_550 + 1_200);
+    const { entries, issues } = await account.load();
+    expect(issues).toEqual([]);
+    expect(entries.map(({ rate, taxAmount }) => [rate, taxAmount])).toEqual([
+      ['20', -200],
+      ['5.5', -550],
+    ]);
+  });
+
+  it('splits a payment over what was left to pay', async () => {
+    const account = new Account();
+    const low = own('taxable', 'FR', 5.5);
+    const lines = [
+      { amount: 10_000, rate: FR },
+      { amount: 10_000, rate: low },
+    ];
+    const change = { pre_payment_credit_notes_amount: 10_550 };
+    account.bill('in_1', '2026-12-05', lines, change, [['2026-12-20', 12_000]]);
+    account.credit('in_1', '2026-12-10', [{ amount: 10_000, rate: low }], {
+      pre_payment_amount: 10_550,
+    });
+    const vat = await account.load();
+    expect(vat.issues).toEqual([]);
+    expect(vat.frenchReturn).toMatchObject([
+      { line: 'A1', taxableEuros: 100 },
+      { line: '08', taxEuros: 20 },
+    ]);
+  });
+
+  it.each([
+    ['the One Stop Shop', { rate: DE }, german, 'receipt'],
+    ['a reverse charge', { rate: REVERSE }, address('BE'), 'receipt'],
+    ['a seller who pays on invoicing', { rate: FR }, {}, 'debit'],
+  ] as const)(
+    'asks for a credit note when a refund has none: %s',
+    async (_, rate, change, vatDueOn) => {
+      const account = new Account();
+      const line = { ...rate, amount: 10_000, period: ['2027-01-05', '2027-02-05'] } as const;
+      const total = account.bill('in_1', '2027-01-05', [line], change, [['2027-01-05']]);
+      account.refund('in_1', '2027-05-10', total);
+      const period = { start: '2027-04-01', end: '2027-06-30', vatDueOn } as const;
+      const vat = await account.load(period);
+      expect(codesOf(vat)).toEqual(['REFUND_WITHOUT_CREDIT_NOTE re_in_1']);
+      expect(vat.entries).toEqual([]);
+      account.credit('in_1', '2027-05-10', [{ ...rate, amount: 10_000 }], {
+        refunds: [{ amount_refunded: total, refund: { id: 're_in_1' } }],
+      });
+      const explained = await account.load(period);
+      expect(explained.issues).toEqual([]);
+      expect(explained.entries).toMatchObject([{ taxableAmount: -10_000 }]);
+    },
+  );
+
+  it('knows when an invoice was settled with the credit of the customer', async () => {
+    const account = new Account();
+    const line = { amount: 10_000, rate: DE, period: ['2027-03-15', '2027-04-15'] } as const;
+    const settled = (starting_balance: number) => ({
+      ...german,
+      status: 'paid',
+      starting_balance,
+      status_transitions: {
+        finalized_at: at('2027-03-15'),
+        paid_at: at('2027-03-15'),
+        voided_at: null,
+      },
+    });
+    account.bill('in_half', '2027-03-15', [line], settled(-5_950), [['2027-03-15', 5_950]]);
+    account.bill('in_all', '2027-03-15', [line], settled(-11_900));
+    const vat = await account.load({ start: '2027-01-01', end: '2027-03-31' });
+    expect(vat.issues).toEqual([]);
+    expect(vat.oneStopShop.sales).toMatchObject([{ taxableAmount: 20_000, taxAmount: 3_800 }]);
+  });
+
+  it('follows a refund that is not over', async () => {
+    const account = new Account();
+    const bill = (id: string) =>
+      account.bill(id, '2026-11-05', [{ amount: 10_000, rate: FR }], {}, [['2026-11-05']]);
+    for (const id of ['in_pending', 'in_failed', 'in_never']) bill(id);
+    account.refund('in_pending', '2026-12-31', 1_200, 'pending');
+    account.refund('in_failed', '2026-12-31', 1_200, 'failed', '2027-01-08');
+    account.refund('in_never', '2026-12-30', 1_200, 'failed', '2026-12-31');
+    const december = await account.load();
+    expect(codesOf(december)).toEqual(['REFUND_PENDING re_in_pending']);
+    // It had not failed yet when the period ended.
+    expect(december.entries).toMatchObject([{ saleId: 'in_failed', taxAmount: -200 }]);
+    const january = await account.load({ start: '2027-01-01', end: '2027-01-31' });
+    expect(codesOf(january)).toEqual(['REFUND_FAILED re_in_failed']);
+    expect(january.entries).toEqual([]);
+    // Refunds do not count for a seller who pays on invoicing.
+    expect((await account.load({ vatDueOn: 'debit' })).issues).toMatchObject([
+      { code: 'REFUND_WITHOUT_CREDIT_NOTE', documentId: 're_in_failed' },
+    ]);
+  });
+
+  it('says when the refund of an old charge belongs to no invoice it has read', async () => {
+    const account = new Account();
+    account.refunds.push({
+      id: 're_1',
+      amount: 1_200,
+      created: at('2026-12-07'),
+      status: 'succeeded',
+      payment_intent: null,
+      charge: 'ch_1',
+    });
+    expect(codesOf(await account.load())).toEqual(['PAYMENT_WITHOUT_INVOICE re_1']);
+  });
+
+  it('reads the refunds of an old invoice paid with a charge', async () => {
+    const account = new Account();
+    account.bill('in_old', '2024-05-01', [{ amount: 10_000, rate: FR }], { status: 'paid' });
+    account.payments.push({
+      id: 'inpay_1',
+      invoice: 'in_old',
+      created: at('2024-05-01'),
+      amount_paid: 12_000,
+      status_transitions: { paid_at: at('2024-05-01') },
+      payment: { charge: { id: 'ch_1' } },
+    });
+    const refund = { status: 'succeeded', payment_intent: null, charge: 'ch_1' };
+    account.refunds.push({ ...refund, id: 're_1', amount: 6_000, created: at('2024-06-01') });
+    account.credit('in_old', '2026-12-05', [{ amount: 1_000, rate: FR }], {
+      out_of_band_amount: 1_200,
+    });
+    const vat = await account.load();
+    expect(vat.issues).toEqual([]);
+    expect(vat.totals).toMatchObject([{ taxAmount: 0, correctedTaxAmount: 200 }]);
+  });
+
+  it('knows a credit note without a tax rate from its invoice', async () => {
+    const account = new Account();
+    const line = { amount: 100_000, rate: null, period: ['2026-11-05', '2026-12-05'] } as const;
+    const belgian = { ...address('BE'), customer_tax_exempt: 'reverse' };
+    account.bill('in_1', '2026-11-05', [line], belgian);
+    account.credit('in_1', '2026-12-20', [{ amount: 20_000, rate: null }]);
+    const vat = await account.load();
+    expect(vat.issues).toEqual([]);
+    expect(vat.frenchReturn).toMatchObject([
+      { line: 'E2', taxableEuros: 1_000 },
+      { line: 'F8', taxableEuros: 200 },
+    ]);
   });
 });
