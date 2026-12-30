@@ -278,9 +278,8 @@ export class BillingFRInvoices {
   ): Promise<PaymentReportResult | { readonly status: 'reported' | 'not_required' }> {
     const { route, invoice } = prepared;
     if (route.payments === 'none') return { status: 'not_required' };
-    const reported = toReportedPayment(invoice, payment);
     if (route.payments === 'daily_totals') {
-      await this.#reporting().reportPayments([reported]);
+      await this.#reporting().reportPayments([toReportedPayment(invoice, payment)]);
       return { status: 'reported' };
     }
     if (!providerReference) {
@@ -290,7 +289,14 @@ export class BillingFRInvoices {
         { remediation: 'Submit the invoice first, and pass the reference it returns.' },
       );
     }
-    return this.#submitter.reportPayment(invoice, providerReference, reported);
+    const report = (input: PaymentInput) =>
+      this.#submitter.reportPayment(invoice, providerReference, toReportedPayment(invoice, input));
+    const result = await report(payment);
+    // It can have been reported before with its cents rounded alone: by version 0.2, or when another
+    // payment of the same second was not listed yet. Then it is known, and nothing is sent.
+    return result.status === 'conflict' && payment.previousAmount
+      ? report({ ...payment, previousAmount: 0 })
+      : result;
   }
 
   #reporting(): Pick<ReportingProvider, 'reportTransactions' | 'reportPayments'> {

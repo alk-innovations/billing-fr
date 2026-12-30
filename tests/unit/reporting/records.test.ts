@@ -143,6 +143,53 @@ describe('toReportedPayment', () => {
       }),
     );
   });
+
+  it('adds up to the invoice at each rate, whatever the payments', async () => {
+    await fc.assert(
+      fc.property(
+        fc.array(fc.integer({ min: 1, max: 200_000 }), { minLength: 1, maxLength: 4 }),
+        fc.array(fc.integer({ min: 1, max: 100 }), { maxLength: 11 }),
+        (taxable, percentages) => {
+          const vatBreakdown = taxable.map((taxableAmount, index) => ({
+            ...(mixed.vatBreakdown[0] as (typeof mixed.vatBreakdown)[number]),
+            rate: ['20', '10', '5.5', '2.1'][index] ?? '20',
+            taxableAmount,
+            taxAmount: Math.round(taxableAmount / 5),
+          }));
+          const billed = vatBreakdown.map((line) => line.taxableAmount + line.taxAmount);
+          const total = billed.reduce((sum, amount) => sum + amount, 0);
+          const received = new Map<string, number>();
+          let previousAmount = 0;
+          const pay = (amount: number) => {
+            if (amount === 0) return;
+            const input = { id: 'inpay_1', date: '2026-12-30', amount, previousAmount } as const;
+            const payment = toReportedPayment({ ...mixed, vatBreakdown }, input);
+            expect(payment.breakdown.reduce((sum, line) => sum + line.amount, 0)).toBe(amount);
+            const isNegative = payment.breakdown.some((line) => line.amount < 0);
+            expect(payment.reason).toBe(isNegative ? 'Arrondi' : null);
+            for (const { rate, amount: share } of payment.breakdown) {
+              received.set(rate, (received.get(rate) ?? 0) + share);
+            }
+            previousAmount += amount;
+          };
+          for (const percentage of percentages) {
+            pay(Math.floor(((total - previousAmount) * percentage) / 100));
+          }
+          pay(total - previousAmount);
+          expect(vatBreakdown.map(({ rate }) => received.get(rate))).toEqual(billed);
+        },
+      ),
+    );
+  });
+
+  it('cancels a payment to the cent, from what was received until then', () => {
+    const payment = { id: 'inpay_2', date: '2026-12-30', amount: 3333, previousAmount: 3334 };
+    const cancellation = { id: 'x', date: '2026-12-30', amount: -3333, previousAmount: 6667 };
+    const [paid, back] = [payment, cancellation].map((item) => toReportedPayment(mixed, item));
+    expect(back?.breakdown).toEqual(
+      paid?.breakdown.map(({ rate, amount }) => ({ rate, amount: -amount })),
+    );
+  });
 });
 
 describe('daily totals', () => {
@@ -270,16 +317,17 @@ describe('loadStripePayments', () => {
       },
     };
     const payments = await loadStripePayments(stripe, 'in_1', { stripeAccount: 'acct_1' });
-    expect(payments.map(({ type, id, date, amount }) => [type, id, date, amount])).toEqual([
-      ['payment', 'inpay_1', '2027-09-01', 1000],
-      ['refund', 're_1', '2027-09-03', -300],
-      ['payment', 'inpay_2', '2027-09-05', 1400],
-      ['payment', 'inpay_3', '2027-09-06', 100],
+    expect(
+      payments.map((item) => [item.type, item.id, item.date, item.previousAmount, item.amount]),
+    ).toEqual([
+      ['payment', 'inpay_1', '2027-09-01', 0, 1000],
+      ['refund', 're_1', '2027-09-03', 0, -300],
+      ['payment', 'inpay_2', '2027-09-05', 1000, 1400],
+      ['payment', 'inpay_3', '2027-09-06', 2400, 100],
     ]);
     const account = { stripeAccount: 'acct_1' };
     expect(requests).toEqual([
       [{ invoice: 'in_1', status: 'paid', limit: 100 }, account],
-      [{ charge: 'ch_1', limit: 100 }, account],
       [{ payment_intent: 'pi_1', limit: 100 }, account],
       [
         {
@@ -289,7 +337,25 @@ describe('loadStripePayments', () => {
         },
         account,
       ],
+      [{ charge: 'ch_1', limit: 100 }, account],
     ]);
+  });
+
+  it('gives back the same cents at each rate when a whole payment is refunded', async () => {
+    const payments = [
+      paid('inpay_1', '2027-09-01', 4351, { payment_intent: 'pi_1' }),
+      paid('inpay_2', '2027-09-02', 4351, { payment_intent: 'pi_2' }),
+    ];
+    const refund = { id: 're_2', amount: 4351, created: at('2027-09-03'), status: 'succeeded' };
+    const stripe: StripePaymentsClient = {
+      invoicePayments: { list: ({ payment }) => iterate(payment ? payments.slice(1) : payments) },
+      refunds: { list: (params) => iterate(params.payment_intent === 'pi_2' ? [refund] : []) },
+    };
+    const [, second, back] = (await loadStripePayments(stripe, 'in_1')).map(
+      (item) => toReportedPayment(mixed, item).breakdown,
+    );
+    expect(second).toHaveLength(2);
+    expect(back).toEqual(second?.map(({ rate, amount }) => ({ rate, amount: -amount })));
   });
 
   it('counts the refund of a payment of several invoices once', async () => {
