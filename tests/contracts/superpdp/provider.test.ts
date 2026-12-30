@@ -531,6 +531,44 @@ describe('sales to businesses abroad', () => {
     });
   });
 
+  it.each([
+    ['amount', { total: { tax_exclusive_amount: '30.00', tax_amount: '0.00' } }],
+    ['customer', { buyer: { country: 'BE', company_id: 'BE0000000097' } }],
+    ['date', { issue_date: '2026-12-28' }],
+  ])('does not pass an earlier declaration with another %s for this one', async (_name, other) => {
+    const api = new FakeSuperPdp()
+      .always(DECLARE, none)
+      .always(DECLARED, () => list([declaration(9, externalId, other)]));
+    await expect(connect(api).submitInvoice(foreign(), { externalId })).rejects.toMatchObject({
+      code: 'PROVIDER_REQUEST_REJECTED',
+    });
+  });
+
+  it.each([
+    ['without a report', {}],
+    ['with a report that says nothing', { ppf_ereporting_id: 5 }],
+  ])('lets a rejected sale be corrected, from end to end, %s', async (_name, state) => {
+    const api = new FakeSuperPdp()
+      .sequence(DECLARE, () => ({ data: [declaration(9, externalId)] }), none, replaced)
+      .always(DECLARED, () => list([declaration(9, externalId, { status: 'error', ...state })]))
+      .always(REPORTS, () => list([report('ppf:ereporting', 'ppf:ereporting-response-ok')]))
+      .always(REMOVE, () => new Response(null, { status: 204 }));
+    const provider = connect(api);
+    const submitter = new InvoiceSubmitter({ provider, store: new InMemorySubmissionStore() });
+    expect(await submitter.submit(foreign())).toMatchObject({ providerReference: 'b2bint:9' });
+
+    const events = await provider.getInvoiceEvents('b2bint:9');
+    expect(events.at(-1)).toMatchObject({ id: 'b2bint:9:error', status: 'invalid' });
+    const corrected = foreign(undefined, {}, [{ amount: 3000 }]);
+    expect(await submitter.submit(corrected)).toEqual({ status: 'conflict' });
+    expect(await submitter.reopen(corrected, 'b2bint:9')).toBe(true);
+    expect(await submitter.submit(corrected)).toEqual({
+      status: 'submitted',
+      providerReference: 'b2bint:10',
+      sentNow: true,
+    });
+  });
+
   it('finds one that version 0.1 sent as an invoice', async () => {
     const api = new FakeSuperPdp()
       .always(DECLARED, () => list([]))

@@ -185,11 +185,12 @@ export class SuperPdpProvider implements ElectronicInvoicingProvider, ReportingP
     options: { readonly externalId: string; readonly beforeSending?: () => Promise<void> },
   ): Promise<{ readonly providerReference: string }> {
     const { externalId, beforeSending } = options;
+    const sale = toForeignSale(invoice, externalId);
     const send = async () => {
       const body = await this.#client.request({
         method: 'POST',
         path: DECLARATIONS,
-        body: json({ data: [toForeignSale(invoice, externalId)] }),
+        body: json({ data: [sale] }),
         repeat: 'once',
         beforeSending,
       });
@@ -205,13 +206,23 @@ export class SuperPdpProvider implements ElectronicInvoicingProvider, ReportingP
       throw missingReference(cause);
     });
     if (!existing) throw missingReference();
-    if (!existing.isRejected) return existing.reference;
+    if (!existing.isRejected) {
+      if (isSameSale(existing.declaration, sale)) return existing.reference;
+      throw new BillingFRError(
+        'PROVIDER_REQUEST_REJECTED',
+        'SUPER PDP already has another declaration for this document, and ignored this one.',
+        {
+          remediation:
+            'Compare the two. Once declared, a sale is corrected with a credit note and a new invoice.',
+        },
+      );
+    }
     // The administration rejected it. SUPER PDP asks to delete it, then to create it again.
     let refusal: unknown;
     try {
       await this.#client.request({
         method: 'DELETE',
-        path: `${DECLARATIONS}/${existing.id}`,
+        path: `${DECLARATIONS}/${String(existing.declaration['id'])}`,
         repeat: 'safe',
         beforeSending,
       });
@@ -227,7 +238,7 @@ export class SuperPdpProvider implements ElectronicInvoicingProvider, ReportingP
 
   /** Reads declarations from the newest one: there is no search, and no creation date to stop at. */
   async #findDeclaration(externalId: string): Promise<{
-    readonly id: number;
+    readonly declaration: ApiRecord;
     readonly reference: { readonly providerReference: string };
     /** The administration did not take it, so it has to be replaced. */
     readonly isRejected: boolean;
@@ -246,11 +257,8 @@ export class SuperPdpProvider implements ElectronicInvoicingProvider, ReportingP
       const found = declarations.find((declaration) => declaration['external_id'] === externalId);
       if (found) {
         const reference = referenceOf(found);
-        // Rejections were never seen. Either sign of one is enough, so that a correction is not lost.
-        const isRejected =
-          found['status'] === 'error' ||
-          wasDiscarded(await this.#reportEvents(found, reference.providerReference));
-        return { id: Number(found['id']), reference, isRejected };
+        const events = await this.#eventsOf(found, reference.providerReference);
+        return { declaration: found, reference, isRejected: wasDiscarded(events) };
       }
       const oldest = declarations.at(-1);
       if (!oldest || page['has_more'] !== true) return null;
@@ -263,7 +271,32 @@ export class SuperPdpProvider implements ElectronicInvoicingProvider, ReportingP
     await this.#assertEnvironment();
     const id = Number(providerReference.slice(DECLARATION_PREFIX.length));
     const declaration = await this.#readOne(DECLARATIONS, id);
-    return declaration ? this.#reportEvents(declaration, providerReference) : [];
+    return declaration ? this.#eventsOf(declaration, providerReference) : [];
+  }
+
+  /**
+   * Rejections were never seen. Either sign of one counts, the status of the declaration or an event
+   * of its report, so that the seller hears of it and can correct the sale.
+   */
+  async #eventsOf(
+    declaration: ApiRecord,
+    providerReference: string,
+  ): Promise<readonly InvoiceEvent[]> {
+    const events = await this.#reportEvents(declaration, providerReference);
+    if (declaration['status'] !== 'error' || wasDiscarded(events)) return events;
+    return [
+      ...events.filter(({ status }) => status !== 'deposited'),
+      {
+        id: `${providerReference}:error`,
+        providerReference,
+        status: 'invalid',
+        providerCode: 'error',
+        // SUPER PDP does not say when: the last thing it said, or the first time this is read.
+        occurredAt: events.at(-1)?.occurredAt ?? new Date().toISOString(),
+        reasonCodes: [],
+        message: null,
+      },
+    ];
   }
 
   /** The first record after the previous number is this one, unless it was deleted. */
@@ -554,6 +587,21 @@ const missingReference = (cause?: unknown) =>
     'SUPER PDP accepted the document without giving its identifier.',
     { cause, remediation: 'Look for the document before sending it again.' },
   );
+
+/** Whether a declaration says the same as the one that was ignored in its favor. */
+function isSameSale(declaration: ApiRecord, sale: ReturnType<typeof toForeignSale>): boolean {
+  const buyer = asRecord(declaration['buyer']);
+  const total = asRecord(declaration['total']);
+  return (
+    declaration['number'] === sale.number &&
+    declaration['issue_date'] === sale.issue_date &&
+    declaration['type_code'] === sale.type_code &&
+    buyer['country'] === sale.buyer.country &&
+    buyer['company_id'] === sale.buyer.company_id &&
+    Number(total['tax_exclusive_amount']) === Number(sale.total.tax_exclusive_amount) &&
+    Number(total['tax_amount']) === Number(sale.total.tax_amount)
+  );
+}
 
 function referenceOf(declaration: ApiRecord): { readonly providerReference: string } {
   if (typeof declaration['id'] !== 'number') throw missingReference();

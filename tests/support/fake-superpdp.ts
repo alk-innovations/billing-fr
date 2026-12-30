@@ -203,7 +203,7 @@ export const page = (data: object[], more: { before?: boolean; after?: boolean }
   has_after: more.after ?? false,
 });
 
-/** A sale abroad, as it was declared. Only what is read back matters. */
+/** A sale abroad of 20 EUR to a Belgian business, as it was declared. */
 export const declaration = (id: number, externalId: string, extra: object = {}) => ({
   id,
   external_id: externalId,
@@ -214,8 +214,8 @@ export const declaration = (id: number, externalId: string, extra: object = {}) 
   type_code: '380',
   business_process: { id: 'S1', type_id: 'urn.cpro.gouv.fr:1p0:ereporting' },
   seller: { country: 'FR' },
-  buyer: { country: 'BE' },
-  total: { tax_amount: '0.00' },
+  buyer: { country: 'BE', company_id: 'BE0123456749', company_id_scheme_id: '0223' },
+  total: { tax_exclusive_amount: '20.00', tax_amount: '0.00' },
   tax_subtotals: [],
   ...extra,
 });

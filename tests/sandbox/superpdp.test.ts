@@ -186,6 +186,10 @@ describe.skipIf(!clientId || !clientSecret || !buyerAddress)('SUPER PDP sandbox,
     expect(again).toEqual({ providerReference: reference });
     expect(await provider.findInvoice(externalId, { sentAfter, scope: 'B2BINT' })).toEqual(again);
     expect(await provider.getInvoiceEvents(reference)).toEqual([]);
+    const changed = { ...document, issueDate: '2026-09-01' };
+    await expect(provider.submitInvoice(changed, { externalId })).rejects.toMatchObject({
+      code: 'PROVIDER_REQUEST_REJECTED',
+    });
   });
 
   it('takes daily totals and payments of consumers, twice without harm', async () => {
