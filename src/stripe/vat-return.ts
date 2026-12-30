@@ -145,6 +145,8 @@ interface Amounts {
   readonly tax: StripeTaxAmountLike | undefined;
   readonly taxableAmount: number;
   readonly suppliedOn: CalendarDate;
+  /** For a credit note without VAT, the largest tax of its invoice at the same rate. */
+  readonly billed?: StripeTaxAmountLike | undefined;
 }
 
 interface PartContext {
@@ -158,7 +160,9 @@ function partOf(amounts: Amounts, context: PartContext): VatSalePart | VatReturn
   const { tax, taxableAmount, suppliedOn } = amounts;
   const taxRate = context.rates.get(tax?.tax_rate_details?.tax_rate ?? '');
   const territory = territoryOf(context.address);
-  const rate = chargedRate(tax, taxRate);
+  // The VAT of small lines can round to nothing on each one, but not on their sum.
+  // The invoice then says if the rate was applied.
+  const rate = chargedRate(tax?.amount ? tax : (amounts.billed ?? tax), taxRate);
   if (rate === null || !taxRate) {
     const treatment = treatmentWithoutVat(tax, taxRate, context.customerTaxExempt);
     if (!treatment) return 'VAT_NOT_EXPLAINED';
@@ -353,6 +357,11 @@ function creditOf(
   const date = dayOfNote(note);
   const lastDays = new Map(invoiceLines.map((line) => [line.id, lastDayOf(line)]));
   const suppliedOn = [...lastDays.values()].reduce(laterOf, issueDayOf(invoice));
+  const billedAt = (rate: string | undefined) =>
+    invoiceLines
+      .flatMap((line) => line.taxes ?? [])
+      .filter((tax) => tax.tax_rate_details?.tax_rate === rate)
+      .sort((a, b) => Math.abs(b.taxable_amount ?? 0) - Math.abs(a.taxable_amount ?? 0))[0];
   const placed = (credit: VatSalePart, rate?: string) =>
     creditedServices(note, credit, rate, lastDays) ??
     (typeof sale === 'string' ? [credit] : sharedServices(sale, credit, context.options));
@@ -368,6 +377,7 @@ function creditOf(
   if (taxes.length > 0) {
     const amounts = taxes.map((tax) => ({
       tax: { ...tax, amount: -tax.amount },
+      billed: billedAt(tax.tax_rate_details?.tax_rate),
       taxableAmount: -(tax.taxable_amount ?? 0),
       suppliedOn,
     }));
