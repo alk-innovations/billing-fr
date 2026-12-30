@@ -9,6 +9,7 @@
 
 ### Fixes
 
+* **stripe:** change the VAT of a paused subscription with `subscriptions.apply`. Stripe refused the change, because the request always had a `proration_behavior` ([#24](https://github.com/alk-innovations/billing-fr/issues/24)) ([99bc4af](https://github.com/alk-innovations/billing-fr/commit/99bc4af))
 * **tax:** ask the validator again when the validation given to `TaxResolver` is `unavailable` ([#22](https://github.com/alk-innovations/billing-fr/issues/22)) ([2c49784](https://github.com/alk-innovations/billing-fr/commit/2c49784))
 
 ### Tax rules
