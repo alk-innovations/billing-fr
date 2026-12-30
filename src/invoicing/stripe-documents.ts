@@ -157,14 +157,16 @@ export interface LoadStripeDocumentOptions {
   readonly stripeAccount?: string | null;
 }
 
-async function collect<Item>(items: AsyncIterable<Item>): Promise<Item[]> {
+/** @internal */
+export async function collect<Item>(items: AsyncIterable<Item>): Promise<Item[]> {
   const all: Item[] = [];
   for await (const item of items) all.push(item);
   return all;
 }
 
-async function loadTaxRates(
-  stripe: StripeInvoiceClient,
+/** @internal */
+export async function loadTaxRates(
+  stripe: Pick<StripeInvoiceClient, 'taxRates'>,
   lines: readonly { readonly taxes: readonly StripeTaxAmountLike[] | null }[],
   options: StripeRequestOptionsLike,
 ): Promise<StripeTaxRateLike[]> {

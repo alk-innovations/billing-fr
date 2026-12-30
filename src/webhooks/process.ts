@@ -38,6 +38,7 @@ export type WebhookHandler = (event: StripeEventReference) => Promise<void>;
 
 /** Event types the workflows of this library rely on. Any other Stripe event type is accepted. */
 export type StripeEventType =
+  | 'invoice.created'
   | 'invoice.finalized'
   | 'invoice.paid'
   | 'invoice.payment_failed'

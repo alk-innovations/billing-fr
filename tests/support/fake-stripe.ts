@@ -1,4 +1,7 @@
 import type {
+  DraftInvoiceTaxClient,
+  StripeDraftInvoiceLike,
+  StripeDraftInvoiceLineLike,
   StripeRequestOptionsLike,
   StripeSubscriptionItemLike,
   StripeSubscriptionLike,
@@ -12,6 +15,20 @@ export interface FakeSubscription extends StripeSubscriptionLike {
   readonly id: string;
 }
 
+export interface FakeInvoice extends StripeDraftInvoiceLike {
+  readonly id: string;
+  /** `rates` are the rates of the line itself: without them, it follows the invoice. */
+  readonly lines: readonly FakeInvoiceLine[];
+}
+
+export interface FakeInvoiceLine {
+  readonly id: string;
+  readonly amount: number;
+  readonly rates?: readonly StripeTaxRateLike[];
+  /** What Stripe Tax answers. */
+  readonly automatic?: StripeTaxRateLike;
+}
+
 type Mutable<T> = { -readonly [Key in keyof T]: T[Key] };
 
 async function* iterate<T>(values: Iterable<T>): AsyncGenerator<T> {
@@ -23,7 +40,7 @@ async function* iterate<T>(values: Iterable<T>): AsyncGenerator<T> {
  * keys that replay the first answer. It is a test double, not proof that Stripe agrees: see
  * tests/stripe-mock for the shape of the requests.
  */
-export class FakeStripe implements SubscriptionTaxClient<FakeSubscription> {
+export class FakeStripe implements SubscriptionTaxClient<FakeSubscription>, DraftInvoiceTaxClient {
   readonly rates = new Map<string, Mutable<StripeTaxRateLike> & { params: TaxRateParams }>();
   readonly store = new Map<string, FakeSubscription>();
   readonly writes: string[] = [];
@@ -40,6 +57,7 @@ export class FakeStripe implements SubscriptionTaxClient<FakeSubscription> {
       this.requestOptions.push(options);
       return iterate<StripeTaxRateLike>([...this.rates.values()]);
     },
+    retrieve: async (id: string) => this.#rate(id),
     create: async (params: TaxRateParams, options?: StripeRequestOptionsLike) => {
       this.requestOptions.push(options);
       const key = options?.idempotencyKey ?? '';
@@ -105,6 +123,95 @@ export class FakeStripe implements SubscriptionTaxClient<FakeSubscription> {
       return iterate([...this.store.values()]);
     },
   };
+
+  readonly invoiceStore = new Map<string, FakeInvoice>();
+  readonly knownRates = new Map<string, StripeTaxRateLike>();
+
+  readonly invoices = {
+    retrieve: async (id: string, _params?: object, options?: StripeRequestOptionsLike) => {
+      this.requestOptions.push(options);
+      return this.#invoice(id);
+    },
+    listLineItems: (id: string, _params?: object, options?: StripeRequestOptionsLike) => {
+      this.requestOptions.push(options);
+      const invoice = this.#invoice(id);
+      return iterate(
+        invoice.lines.map((line): StripeDraftInvoiceLineLike => {
+          const own = line.rates?.length ? line.rates : invoice.default_tax_rates;
+          const applied = invoice.automatic_tax.enabled ? [line.automatic ?? []].flat() : own;
+          return {
+            id: line.id,
+            amount: line.amount,
+            taxes: applied.map((rate) => ({
+              amount: Math.round((line.amount * rate.percentage) / 100),
+              tax_behavior: rate.inclusive ? 'inclusive' : 'exclusive',
+              tax_rate_details: { tax_rate: rate.id },
+              taxability_reason: 'not_available',
+              taxable_amount: line.amount,
+            })),
+          };
+        }),
+      );
+    },
+    update: async (
+      id: string,
+      params: { default_tax_rates: string[]; automatic_tax?: { enabled: false } },
+      options?: StripeRequestOptionsLike,
+    ) => {
+      this.requestOptions.push(options);
+      this.writes.push('invoices.update');
+      const before = this.#invoice(id);
+      this.invoiceStore.set(id, {
+        ...before,
+        automatic_tax: params.automatic_tax ?? before.automatic_tax,
+        default_tax_rates: params.default_tax_rates.map((rateId) => this.#rate(rateId)),
+      });
+    },
+    updateLines: async (
+      id: string,
+      params: { lines: { id: string; tax_rates: '' }[] },
+      options?: StripeRequestOptionsLike,
+    ) => {
+      this.requestOptions.push(options);
+      this.writes.push(`invoices.updateLines ${params.lines.length}`);
+      const before = this.#invoice(id);
+      const cleared = new Set(params.lines.map((line) => line.id));
+      this.invoiceStore.set(id, {
+        ...before,
+        lines: before.lines.map((line) => (cleared.has(line.id) ? { ...line, rates: [] } : line)),
+      });
+    },
+  };
+
+  #invoice(id: string): FakeInvoice {
+    const invoice = this.invoiceStore.get(id);
+    if (!invoice) throw new Error(`No such invoice: ${id}`);
+    return invoice;
+  }
+
+  #rate(id: string): StripeTaxRateLike {
+    const rate = this.rates.get(id) ?? this.knownRates.get(id);
+    if (!rate) throw new Error(`No such tax rate: ${id}`);
+    return rate;
+  }
+
+  addInvoice(overrides: Partial<FakeInvoice> = {}): FakeInvoice {
+    const invoice: FakeInvoice = {
+      id: `in_${this.invoiceStore.size + 1}`,
+      status: 'draft',
+      automatic_tax: { enabled: false },
+      customer_tax_exempt: 'none',
+      default_tax_rates: [],
+      lines: [{ id: 'il_1', amount: 1000 }],
+      ...overrides,
+    };
+    this.invoiceStore.set(invoice.id, invoice);
+    const rates = invoice.lines.flatMap((line) => [...(line.rates ?? []), line.automatic ?? []]);
+    for (const rate of [...invoice.default_tax_rates, ...rates.flat()]) {
+      this.knownRates.set(rate.id, rate);
+    }
+    return invoice;
+  }
 
   readonly subscriptionItems = {
     list: ({ subscription }: { subscription: string }) =>
