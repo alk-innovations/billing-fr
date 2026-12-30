@@ -139,7 +139,7 @@ flowchart LR
 
 | Customer in | Business | Consumer |
 |---|---|---|
-| Metropolitan France, Corsica, Monaco | 20% | 20% |
+| Mainland France, Corsica, Monaco | 20% | 20% |
 | Guadeloupe, Martinique, Réunion | 8.5% | 8.5% |
 | French Guiana, Mayotte | No VAT | No VAT |
 | Saint-Barthélemy, Saint-Martin, Saint-Pierre-et-Miquelon, French Polynesia, Wallis and Futuna, New Caledonia, Southern Lands | No French VAT | No French VAT |
@@ -176,7 +176,7 @@ businesses in Monaco, public bodies, and consumers taxed in another member state
 
 ## Limits
 
-- **Sellers in metropolitan France** who charge VAT, for software and services. Others get an explicit
+- **Sellers in mainland France or Corsica** who charge VAT, for software and services. Others get an explicit
   refusal.
 - **Version 0.x**: the API may change between minor versions.
 - **Not an approved platform** (*plateforme agréée*). You need a contract with one to send invoices.

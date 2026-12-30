@@ -54,10 +54,10 @@ describe('sales within the French Republic and Monaco', () => {
     liableParty: 'seller',
   });
 
-  // Regression scenarios of the project brief: a metropolitan SaaS seller and a taxable business.
+  // Regression scenarios of the project brief: a mainland SaaS seller and a taxable business.
   describe.each([
-    ['metropolitan France', 'FR', '75001', taxed(20, 'FR'), 'fr-metropolitan'],
-    ['Corsica', 'FR', '20000', taxed(20, 'FR'), 'fr-metropolitan'],
+    ['mainland France', 'FR', '75001', taxed(20, 'FR'), 'fr-mainland'],
+    ['Corsica', 'FR', '20000', taxed(20, 'FR'), 'fr-mainland'],
     ['Monaco', 'MC', '98000', taxed(20, 'FR'), 'monaco'],
     ['Guadeloupe', 'GP', '97110', taxed(8.5, 'GP'), 'overseas-business'],
     ['Martinique', 'MQ', '97200', taxed(8.5, 'MQ'), 'overseas-business'],
@@ -93,7 +93,7 @@ describe('sales within the French Republic and Monaco', () => {
 
   describe('consumers', () => {
     it.each([
-      ['FR', '75001', 20, 'FR', 'fr-metropolitan'],
+      ['FR', '75001', 20, 'FR', 'fr-mainland'],
       ['MC', '98000', 20, 'FR', 'monaco'],
       ['GP', '97110', 8.5, 'GP', 'overseas-consumer-local-rate'],
       ['MQ', '97200', 8.5, 'MQ', 'overseas-consumer-local-rate'],
@@ -112,11 +112,11 @@ describe('sales within the French Republic and Monaco', () => {
 
     it('get the rate the seller chose overseas until the end of 2026, then the local rate', () => {
       const customer: TaxCustomer = { type: 'individual', ...at('RE') };
-      const options = { seller: { ...seller, overseasConsumerRate: 'metropolitan' as const } };
+      const options = { seller: { ...seller, overseasConsumerRate: 'mainland' as const } };
       expect(resolve(customer, options)).toMatchObject({
         rate: 20,
         jurisdiction: 'FR',
-        ruleId: 'overseas-consumer-metropolitan-rate',
+        ruleId: 'overseas-consumer-mainland-rate',
         notices: [expect.objectContaining({ code: 'RATE_CHOSEN_BY_SELLER' })],
       });
       expect(resolve(customer, { ...options, transactionDate: nextYear })).toMatchObject({
@@ -208,9 +208,22 @@ describe('customer status', () => {
     expect(resolve({ type: null, ...at('NC') })).toMatchObject({ customerStatus: 'unknown' });
   });
 
+  it('refuses a choice of overseas rate it does not know, instead of blaming the date', () => {
+    const resolveWith = (overseasConsumerRate: unknown) =>
+      resolve(
+        { type: 'individual', ...at('RE') },
+        { seller: { ...seller, overseasConsumerRate } as unknown as typeof seller },
+      );
+    expect(() => resolveWith('continental')).toThrow(
+      expect.objectContaining({ code: 'INVALID_CONFIGURATION' }),
+    );
+    // A column that was never filled in.
+    expect(resolveWith(null)).toMatchObject({ status: 'determined', rate: 8.5 });
+  });
+
   it('asks for the status when it changes the rate', () => {
     const decision = resolve(association(), {
-      seller: { ...seller, overseasConsumerRate: 'metropolitan' },
+      seller: { ...seller, overseasConsumerRate: 'mainland' },
     });
     expect(decision).toMatchObject({
       status: 'missing_information',
@@ -543,7 +556,7 @@ describe('location of consumers', () => {
     ['another country', consumer('FR', '75001', ['ip_address', 'US'])],
     ['another special territory', consumer('ES', '35001', ['ip_address', 'AX'])],
     [
-      'a connection from metropolitan France, with an address where no VAT is due',
+      'a connection from mainland France, with an address where no VAT is due',
       consumer('NC', '98800', ['ip_address', 'FR'], ['bank_details', 'FR']),
     ],
     [
@@ -710,7 +723,7 @@ describe('rules', () => {
       'eu-business',
       'eu-consumer-destination',
       'eu-consumer-small-seller',
-      'fr-metropolitan',
+      'fr-mainland',
       'monaco',
       'outside-eu-business',
       'outside-eu-consumer',
@@ -719,7 +732,7 @@ describe('rules', () => {
       'overseas-business',
       'overseas-consumer',
       'overseas-consumer-local-rate',
-      'overseas-consumer-metropolitan-rate',
+      'overseas-consumer-mainland-rate',
       'overseas-without-vat-business',
       'overseas-without-vat-consumer',
     ]);

@@ -62,7 +62,7 @@ if (decision.status === 'determined') {
 
 - **Version 0.x.** Les règles de TVA sont testées d’après les textes officiels. La connexion à la
   plateforme SUPER PDP suit l’API publiée, et n’a jamais été essayée avec un compte.
-- **Pour les vendeurs de France métropolitaine** qui facturent la TVA et vendent des logiciels ou des
+- **Pour les vendeurs de France hexagonale et de Corse** qui facturent la TVA et vendent des logiciels ou des
   services. Les autres reçoivent un refus explicite.
 - **Ce n’est pas une plateforme agréée.** Il vous faut un contrat avec l’une d’elles pour envoyer des
   factures électroniques.

@@ -45,7 +45,7 @@ console.log(resolveTerritory({ country: 'RE', postalCode: '75001' }).status);
 
 Pour les particuliers de Guadeloupe, de Martinique et de La Réunion, l’administration fiscale admet le taux
 local (8,5 %), et pose comme principe le taux du vendeur (20 %). La bibliothèque applique le taux local.
-Indiquez `overseasConsumerRate: 'metropolitan'` pour appliquer l’autre.
+Indiquez `overseasConsumerRate: 'mainland'` pour appliquer l’autre.
 
 À partir du 1er janvier 2027, la loi ne prévoit plus que le taux local, et l’option est ignorée.
 

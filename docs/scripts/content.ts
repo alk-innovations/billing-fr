@@ -118,8 +118,8 @@ export const DECISIONS: {
 } = {
   determined: {
     DOMESTIC_SALE: {
-      en: 'Sale in metropolitan France.',
-      fr: 'Vente en France métropolitaine.',
+      en: 'Sale in mainland France or Corsica.',
+      fr: 'Vente en France hexagonale ou en Corse.',
     },
     MONACO_TREATED_AS_FRANCE: {
       en: 'Monaco follows the VAT rules of France.',
@@ -208,16 +208,16 @@ export const DECISIONS: {
   },
   unsupported: {
     SELLER_NOT_SUPPORTED: {
-      en: 'The seller is not established in metropolitan France, or charges no VAT.',
-      fr: 'Le vendeur n’est pas établi en France métropolitaine, ou ne facture pas de TVA.',
+      en: 'The seller is not established in mainland France or Corsica, or charges no VAT.',
+      fr: 'Le vendeur n’est établi ni en France hexagonale ni en Corse, ou ne facture pas de TVA.',
     },
     SERVICE_NOT_SUPPORTED: {
       en: 'This kind of sale has rules of its own.',
       fr: 'Ce type de vente a ses propres règles.',
     },
     SERVICE_NOT_SUPPORTED_FOR_CUSTOMER: {
-      en: 'Professional service to a consumer outside metropolitan France and Monaco.',
-      fr: 'Prestation à un particulier hors de France métropolitaine et de Monaco.',
+      en: 'Professional service to a consumer outside mainland France, Corsica and Monaco.',
+      fr: 'Prestation à un particulier hors de France hexagonale, de Corse et de Monaco.',
     },
     DATE_NOT_SUPPORTED: {
       en: 'The rules of the library do not go back that far.',

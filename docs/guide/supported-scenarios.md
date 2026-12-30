@@ -19,7 +19,7 @@ nor a Stripe test account in its tests.
 
 | Seller | Status |
 |---|---|
-| Established in metropolitan France, charging VAT | ✅ |
+| Established in mainland France or Corsica, charging VAT | ✅ |
 | Under the small business exemption (*franchise en base*) | ⛔ |
 | Established in an overseas territory, in Monaco or abroad | ⛔ |
 
@@ -27,7 +27,7 @@ nor a Stripe test account in its tests.
 
 | Customer | Business | Consumer or non-taxable body |
 |---|---|---|
-| Metropolitan France and Corsica | ✅ 20% | ✅ 20% |
+| Mainland France and Corsica | ✅ 20% | ✅ 20% |
 | Monaco | ✅ 20%, no reverse charge | ✅ 20% |
 | Guadeloupe, Martinique, Réunion | ✅ 8.5% | ✅ 8.5%, or 20% if you choose so until the end of 2026 |
 | French Guiana, Mayotte | ✅ No VAT | ✅ No VAT |
@@ -45,7 +45,7 @@ Also covered: sole traders, associations, public bodies, businesses that do not 
 disagrees, territories of the Union with a regional rate.
 
 ⛔ Unsupported: goods, training events, e-books, sales with a reduced rate, and work done by people for
-consumers outside metropolitan France and Monaco.
+consumers outside mainland France, Corsica and Monaco.
 
 ## Stripe
 

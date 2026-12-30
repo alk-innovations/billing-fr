@@ -14,7 +14,7 @@ import type { VatNumberValidation } from './validation/vat-number-validator.ts';
  * - `saas`: an electronically supplied service, automated and with minimal human intervention:
  *   subscriptions, hosting, downloads.
  * - `professional_service`: work done by people, such as consulting, onboarding or development. Only
- *   covered when the customer is a taxable person, or is in metropolitan France or Monaco.
+ *   covered when the customer is a taxable person, or is in mainland France, Corsica or Monaco.
  *
  * Both are taxed at the standard rate. Goods, training events, e-books and other services with their
  * own place or rate are not covered.
@@ -38,7 +38,7 @@ export type EuConsumerSales =
 
 /** What the decision needs to know about the seller. */
 export interface SellerTaxProfile {
-  /** Only sellers established in metropolitan France are supported. */
+  /** Only sellers established in mainland France, Corsica included, are supported. */
   readonly country: 'FR';
   /** Only sellers that charge VAT are supported, not those under the small business exemption. */
   readonly vatStatus: 'taxable';
@@ -59,7 +59,7 @@ export interface SellerTaxProfile {
    * principle. Defaults to `local`. Ignored from 1 January 2027, when the law only gives the local
    * rate.
    */
-  readonly overseasConsumerRate?: 'local' | 'metropolitan';
+  readonly overseasConsumerRate?: 'local' | 'mainland';
 }
 
 /** An element that shows where a consumer is. */
@@ -73,7 +73,7 @@ export interface LocationEvidence {
     | 'other';
   /**
    * ISO 3166-1 alpha-2 country or territory the element points to. Services that locate an IP
-   * address return `RE` or `NC` for the overseas territories, so `FR` means metropolitan France
+   * address return `RE` or `NC` for the overseas territories, so `FR` means mainland France
    * there. In bank details it says nothing: every French territory has IBANs that start with `FR`.
    */
   readonly country: string;

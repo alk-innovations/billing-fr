@@ -36,7 +36,7 @@ description: What the library does not do, and the assumptions you should check.
 ## Not covered
 
 - Goods, and services with their own place of supply or rate.
-- Sellers outside metropolitan France, or that do not charge VAT.
+- Sellers outside mainland France and Corsica, or that do not charge VAT.
 - Purchases, self-billing, factoring, invoices issued by a third party.
 - Payments that Stripe does not record: bank transfers received elsewhere, customer balance, disputes.
   You can [report them yourself](../reporting/payments.md#money-stripe-does-not-know-about).

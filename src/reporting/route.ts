@@ -133,7 +133,7 @@ export function routeSale({ decision, seller, directory }: ReportingInput): Repo
     );
   }
   const territory = territoryGroup(decision.customerTerritory);
-  const isDomestic = territory === 'metropolitan_france' || territory === 'overseas_with_vat';
+  const isDomestic = territory === 'mainland_france' || territory === 'overseas_with_vat';
   if (isDomestic && decision.customerType === 'public_body') {
     return review(
       'PUBLIC_BODY',

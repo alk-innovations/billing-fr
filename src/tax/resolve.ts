@@ -1,4 +1,5 @@
 import { type CalendarDate, toCalendarDate } from '../core/dates.ts';
+import { BillingFRError } from '../core/errors.ts';
 import { type CustomerClassification, classifyCustomer } from './classifications/customer.ts';
 import type {
   DeterminedTaxDecision,
@@ -130,7 +131,7 @@ function decide(
     return unsupported(
       context,
       'SERVICE_NOT_SUPPORTED_FOR_CUSTOMER',
-      'Professional services to a non-taxable customer are only covered in metropolitan France and Monaco: elsewhere their place depends on the exact service.',
+      'Professional services to a non-taxable customer are only covered in mainland France, Corsica and Monaco: elsewhere their place depends on the exact service.',
     );
   }
   const rule = candidates.find(
@@ -334,12 +335,12 @@ function readEvidence(
   const code = country.trim().toUpperCase();
   const group = territoryGroup(territory);
   const agrees =
-    group === 'metropolitan_france' || group === 'monaco'
+    group === 'mainland_france' || group === 'monaco'
       ? code === 'FR' || code === 'MC'
       : code === territory.code;
   // A billing address that agrees is the address itself: it cannot confirm it.
   if (agrees) return type === 'billing_address' ? 'inconclusive' : 'agrees';
-  // `FR` means metropolitan France for a network, but any French territory elsewhere.
+  // `FR` means mainland France for a network, but any French territory elsewhere.
   const isNetwork = type === 'ip_address' || type === 'sim_card' || type === 'fixed_line';
   if (territory.kind === 'french' && code === 'FR' && !isNetwork) return 'inconclusive';
   // The Canary Islands or Åland are reported as Spain or Finland by most services.
@@ -355,7 +356,7 @@ function isLocationContradicted(customer: TaxCustomer, territory: Territory): bo
 }
 
 /**
- * Decides how a sale made by a seller of metropolitan France is taxed.
+ * Decides how a sale made by a seller of mainland France or Corsica is taxed.
  *
  * Pure and synchronous: no network call, no clock, no configuration read from elsewhere. The same
  * input always gives the same decision.
@@ -400,7 +401,15 @@ export function resolveVat(input: TaxInput): TaxDecision {
     return unsupported(
       context,
       'SELLER_NOT_SUPPORTED',
-      'Only sellers established in metropolitan France that charge VAT are supported.',
+      'Only sellers established in mainland France or Corsica that charge VAT are supported.',
+    );
+  }
+  if (!['local', 'mainland'].includes(seller.overseasConsumerRate ?? 'local')) {
+    // Falling through would blame the date of the sale, and leave the VAT undecided.
+    throw new BillingFRError(
+      'INVALID_CONFIGURATION',
+      "seller.overseasConsumerRate must be 'local' or 'mainland'.",
+      { remediation: 'Since version 0.2.0, the 20% rate is chosen with the value `mainland`.' },
     );
   }
   if (input.serviceType !== 'saas' && input.serviceType !== 'professional_service') {
