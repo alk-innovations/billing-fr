@@ -1,6 +1,8 @@
 /**
- * Opens every official source the rules cite, and fails when one is gone. It reads no content and
- * changes nothing: a person reads the new text and decides.
+ * Opens every official source the rules cite. It reads no content and changes nothing: a person
+ * reads the new text and decides.
+ *
+ * Exits with 1 when a source is gone, and with 2 when none could be opened.
  */
 import { REPORTING_REFERENCES } from '../src/reporting/index.ts';
 import { LEGAL_REFERENCES } from '../src/tax/index.ts';
@@ -13,6 +15,7 @@ const urls = new Set(
 
 const gone: string[] = [];
 const unreadable: string[] = [];
+let answers = 0;
 for (const url of urls) {
   try {
     const response = await fetch(url, {
@@ -20,6 +23,7 @@ for (const url of urls) {
       headers: { 'user-agent': 'Mozilla/5.0 (compatible; link-checker)' },
     });
     await response.body?.cancel();
+    answers += 1;
     if (response.status === 404 || response.status === 410) gone.push(`${response.status} ${url}`);
     else if (!response.ok) unreadable.push(`${response.status} ${url}`);
   } catch (error) {
@@ -31,14 +35,14 @@ for (const url of urls) {
   }
 }
 
+if (answers === 0) {
+  console.error('No source answers: this machine has no working network.');
+  process.exit(2);
+}
 // Légifrance refuses robots: that says nothing about the page.
 if (unreadable.length > 0) console.warn(`Not checked:\n${unreadable.join('\n')}\n`);
 if (gone.length > 0) {
   console.error(`Gone:\n${gone.join('\n')}`);
-  process.exit(1);
-}
-if (unreadable.length === urls.size) {
-  console.error('No source answers: this machine has no working network.');
   process.exit(1);
 }
 console.log(`${urls.size - unreadable.length} of ${urls.size} sources answer.`);

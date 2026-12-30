@@ -9,7 +9,7 @@
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
 
 const [tarball = '', option] = process.argv.slice(2);
@@ -77,4 +77,7 @@ if (existing) {
   }
   assertSame(found);
   console.log(`${id} is on npm, with the content that was tested.`);
+  // Running an old release again must not bring its site back.
+  const output = process.env['GITHUB_OUTPUT'];
+  if (output) appendFileSync(output, 'published=true\n');
 }

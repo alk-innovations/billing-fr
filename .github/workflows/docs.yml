@@ -1,25 +1,22 @@
 name: Documentation
 
 on:
-  push:
-    branches: [main]
+  # The site describes the version on npm: the release workflow deploys it after publishing.
+  workflow_call:
+  # For a correction of the documentation between two versions.
   workflow_dispatch:
-  schedule:
-    # Official sources move: look at them every week.
-    - cron: "41 6 * * 1"
 
 permissions:
   contents: read
 
 concurrency:
-  # One deployment at a time, and the last one wins. The weekly check waits for nobody.
-  group: ${{ github.event_name == 'schedule' && 'sources' || 'pages' }}
+  # One deployment at a time, and the last one wins.
+  group: pages
   cancel-in-progress: false
 
 jobs:
   build:
     name: Build the site
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -48,15 +45,3 @@ jobs:
     steps:
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         id: deployment
-
-  sources:
-    name: Official sources
-    if: github.event_name != 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-      - run: node scripts/check-sources.ts

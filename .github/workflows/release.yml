@@ -104,6 +104,8 @@ jobs:
     environment:
       name: npm
       url: https://www.npmjs.com/package/@alk-innovations/billing-fr
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
     permissions:
       contents: read
       # Proves to npm that this workflow is the publisher. There is no token.
@@ -122,6 +124,7 @@ jobs:
         with:
           name: package
       - run: node scripts/publish-package.ts package.tgz
+        id: publish
 
   verify:
     name: Install from npm
@@ -144,3 +147,14 @@ jobs:
             sleep 30
           done
           node scripts/test-package.ts "$RUNNER_TEMP/alk-innovations-billing-fr-$version.tgz"
+
+  site:
+    name: Site
+    needs: publish
+    # Not when an old release is run again.
+    if: needs.publish.outputs.published == 'true'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/docs.yml

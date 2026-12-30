@@ -113,6 +113,9 @@ own. Once, by an owner of the organization:
 
 - **Variable `RELEASE_APP_CLIENT_ID`**: the release app, when it exists.
 - **Environment `npm`**: only the branch `main`, which only changes through pull requests.
-- **Pages**: deployed from GitHub Actions.
+- **Pages**: deployed from GitHub Actions, after each publication, so that the site describes the version on
+  npm. To correct the documentation between two versions, or if a publication was interrupted, run
+  **Documentation** by hand. Not when `main` holds a feature that is not published.
+- **Label `watch`**: issues opened by the monthly [watch](scripts/watch.sh) of the official rates and sources.
 - **Rulesets**: `main` accepts squashed pull requests with `All checks`, `PR title` and `Dependency review`.
   Tags `v*` cannot be moved or deleted.
