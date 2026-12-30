@@ -1,5 +1,11 @@
-import { type CalendarDate, calendarDateFromUnixSeconds, toCalendarDate } from '../core/dates.ts';
+import {
+  type CalendarDate,
+  calendarDateFromUnixSeconds,
+  laterOf,
+  toCalendarDate,
+} from '../core/dates.ts';
 import { divideRoundHalfUp } from '../core/decimal.ts';
+import { BillingFRError } from '../core/errors.ts';
 import { allocateAmount, normalizeCurrency, sumAmounts } from '../core/money.ts';
 import { chargedRate, treatmentWithoutVat } from '../invoicing/from-stripe.ts';
 import type {
@@ -8,7 +14,11 @@ import type {
   StripeTaxAmountLike,
 } from '../invoicing/stripe-documents.ts';
 import {
+  correctableEntries,
+  creditEntriesOf,
   dueOn,
+  isSameVat,
+  splitPart,
   totalVatReturn,
   type VatDueOptions,
   type VatEntry,
@@ -245,6 +255,29 @@ function saleOf(
   return { id, livemode, currency: 'EUR', issuedOn, parts, ...(corrects && { corrects }) };
 }
 
+/**
+ * Gives a credited amount the end of the service it is for, which decides when its VAT is due. When
+ * several services have the same VAT, Stripe does not say which one: each gets its share.
+ */
+function onServicesOf(sale: VatSale, credit: VatSalePart): VatSalePart[] {
+  const services = new Map<CalendarDate, number>();
+  for (const part of sale.parts.filter((item) => isSameVat(item, credit))) {
+    const known = services.get(part.suppliedOn) ?? 0;
+    services.set(part.suppliedOn, sumAmounts([known, part.taxableAmount, part.taxAmount]));
+  }
+  const billed = [...services].filter(([, amount]) => amount > 0);
+  const gross = sumAmounts([credit.taxableAmount, credit.taxAmount]);
+  if (billed.length === 0 || gross === 0) return [credit];
+  const shares = allocateAmount(
+    gross,
+    billed.map(([, amount]) => amount),
+  );
+  return splitPart(credit, shares).map((part, index) => ({
+    ...part,
+    suppliedOn: billed[index]?.[0] ?? credit.suppliedOn,
+  }));
+}
+
 /** What a credit note takes back, with negative amounts. */
 function creditOf(
   note: StripeListedCreditNoteLike,
@@ -269,7 +302,9 @@ function creditOf(
       taxableAmount: -(tax.taxable_amount ?? 0),
       suppliedOn,
     }));
-    return saleOf(document, amounts, context);
+    const credit = saleOf(document, amounts, context);
+    if (typeof credit === 'string' || typeof sale === 'string') return credit;
+    return { ...credit, parts: credit.parts.flatMap((part) => onServicesOf(sale, part)) };
   }
   // Without any VAT, a note is like its invoice, when that one has a single reason for it.
   const [first, ...others] = typeof sale === 'string' ? [] : sale.parts;
@@ -342,6 +377,11 @@ export async function loadStripeVatReturn(
   const start = toCalendarDate(options.start);
   const end = toCalendarDate(options.end);
   const request: StripeRequestOptionsLike = stripeAccount ? { stripeAccount } : {};
+  if (start > end || !Number.isSafeInteger(lookbackDays) || lookbackDays < 0) {
+    throw new BillingFRError('INVALID_ARGUMENT', 'The period or lookbackDays is not valid.', {
+      remediation: 'Pass a start that is not after the end, and a whole number of days.',
+    });
+  }
   const isInPeriod = (date: CalendarDate | null) => date !== null && date >= start && date <= end;
   const records = await readRecords(stripe, { start, end }, lookbackDays, request);
 
@@ -357,8 +397,13 @@ export async function loadStripeVatReturn(
       if (voidedOn === null || voidedOn > end) {
         if (isInPeriod(entry.date)) entries.push(entry);
         else if (entry.date < start && isInPeriod(madeOn)) dueEarlier.push(entry);
-      } else if (voidedOn >= start && entry.date < start && entry.date <= voidedOn) {
-        // Voided in the same period, it was never declared.
+      } else if (
+        voidedOn >= start &&
+        madeOn < start &&
+        entry.date < start &&
+        entry.date <= voidedOn
+      ) {
+        // Made or due in the period it was voided in, it was never declared.
         const { taxableAmount, taxAmount, date: corrects } = entry;
         entries.push({
           ...entry,
@@ -386,7 +431,7 @@ export async function loadStripeVatReturn(
     const madeOn = calendarDateFromUnixSeconds(finalizedAt);
     const voidedOn = dayOrNull(voidedAt);
     const amounts = matchTotals(amountsOf(records.lines.get(id) ?? []), invoice.total_taxes ?? []);
-    const suppliedOn = amounts.map((item) => item.suppliedOn).reduce(latest, issuedOn);
+    const suppliedOn = amounts.map((item) => item.suppliedOn).reduce(laterOf, issuedOn);
     const { livemode, currency, total } = invoice;
     // A negative invoice credits the balance of the customer. It corrects itself, on its own date.
     const corrects = total < 0 ? { corrects: issuedOn } : {};
@@ -436,7 +481,10 @@ export async function loadStripeVatReturn(
     let due: readonly VatEntry[] = [];
     if (typeof sale === 'string') {
       if (isConcerned) issues.push({ code: sale, documentId: id });
-    } else if (unexplainedPayment(invoice, received)) {
+    } else if (
+      (rules.has('receipt') || rules.has('supply')) &&
+      unexplainedPayment(invoice, received)
+    ) {
       if (isConcerned) issues.push({ code: 'PAYMENT_NOT_FOUND', documentId: id });
     } else {
       // What was credited before the payment was never paid.
@@ -457,7 +505,9 @@ export async function loadStripeVatReturn(
       add(due, madeOn, voidedOn);
     }
 
-    for (const { note, credit } of notes) {
+    const correctable = correctableEntries(due);
+    const byDate = [...notes].sort((a, b) => a.note.created - b.note.created);
+    for (const { note, credit } of byDate) {
       if (typeof credit === 'string') {
         // Where VAT is due on receipt, only the money given back counts.
         const matters = rules.size === 0 || rules.has('debit') || rules.has('supply');
@@ -466,27 +516,15 @@ export async function loadStripeVatReturn(
         }
         continue;
       }
-      // Corrects the day the VAT was due, and counts no earlier than that.
-      const isSame = (part: VatSalePart) => (entry: VatEntry) =>
-        entry.rate === part.rate &&
-        entry.treatment === part.treatment &&
-        entry.jurisdiction === part.jurisdiction;
-      const dates = due
-        .filter((entry) => entry.corrects === null && credit.parts.some((p) => isSame(p)(entry)))
-        .map(({ date }) => date);
-      const corrected =
-        dates.length > 0
-          ? dates.reduce(latest)
-          : options.vatDueOn === 'debit'
-            ? issuedOn
-            : suppliedOn;
-      const counted = {
-        ...credit,
-        issuedOn: latest(credit.issuedOn, corrected),
-        corrects: corrected,
-      };
+      const isVoid = note.status === 'void';
       add(
-        vatEntriesOf(counted, [], options),
+        creditEntriesOf(
+          credit,
+          // A note that was voided leaves the invoice as it was.
+          isVoid ? correctable.map((item) => ({ ...item })) : correctable,
+          options.vatDueOn === 'debit' ? issuedOn : suppliedOn,
+          options,
+        ),
         calendarDateFromUnixSeconds(note.created),
         dayOrNull(note.voided_at),
       );
@@ -494,8 +532,6 @@ export async function loadStripeVatReturn(
   }
   return { ...totalVatReturn(entries, { start, end }), entries, issues, dueEarlier };
 }
-
-const latest = (a: CalendarDate, b: CalendarDate): CalendarDate => (a > b ? a : b);
 
 const creditsOf = (credit: VatSale | VatReturnIssueCode) =>
   typeof credit === 'string' ? {} : { credits: credit.parts };

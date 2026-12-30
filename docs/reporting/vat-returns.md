@@ -122,7 +122,7 @@ when this returns `true`, change it before you invoice that sale.
 | `UNKNOWN_TERRITORY` | No VAT, and the address does not say in which country the customer is | Find it, and add the sale |
 | `AMOUNTS_DIFFER` | The lines do not add up to the total, for example because of shipping costs | Add it by hand |
 | `PAYMENT_NOT_FOUND` | Marked as paid, without a payment that explains it | Find how it was paid |
-| `PAYMENT_WITHOUT_INVOICE` | A payment or a refund without an invoice, or whose invoice is older than `lookbackDays` | Add its VAT by hand, or raise `lookbackDays` |
+| `PAYMENT_WITHOUT_INVOICE` | A payment or a refund without an invoice, or whose invoice is older than `lookbackDays`. Also a direct debit that has not succeeded yet | Add its VAT by hand, or raise `lookbackDays` |
 | `REFUND_WITHOUT_CREDIT_NOTE` | VAT is due on invoicing or at the end of the service: only a credit note takes it back | Make the credit note |
 | `REFUND_PENDING` | The refund has not succeeded yet | Run this return again later, or take it back in the next one |
 | `REFUND_FAILED` | A refund of an earlier period failed in this one | Add back the VAT that you had taken back |

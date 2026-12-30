@@ -203,9 +203,85 @@ describe('vatEntriesOf', () => {
       ),
     );
   });
+
+  it('corrects each payment that was given back, the latest first', () => {
+    const money = [
+      { date: '2026-03-20', amount: 11_900 },
+      { date: '2026-04-10', amount: 11_900 },
+      { date: '2026-10-05', amount: -14_280 },
+      { date: '2026-10-06', amount: -9_520 },
+    ];
+    const double = german({ taxableAmount: 20_000, taxAmount: 3_800 });
+    const entries = vatEntriesOf(sale([double]), money, receipt);
+    expect(
+      entries.slice(2).map(({ date, corrects, taxAmount }) => [date, corrects, taxAmount]),
+    ).toEqual([
+      ['2026-10-05', '2026-04-10', -1_900],
+      ['2026-10-05', '2026-03-20', -380],
+      ['2026-10-06', '2026-03-20', -1_520],
+    ]);
+  });
+
+  it('adds up to what is left, for any payments and refunds', async () => {
+    const amount = fc.integer({ min: 1, max: 100_000 });
+    const rates = ['20', '10', '5.5', '2.1'];
+    await fc.assert(
+      fc.property(
+        fc.array(amount, { minLength: 1, maxLength: 4 }),
+        fc.array(fc.tuple(fc.integer({ min: 1, max: 100 }), fc.boolean(), fc.nat(3)), {
+          maxLength: 8,
+        }),
+        (nets, steps) => {
+          const parts = nets.map((taxableAmount, index) => {
+            const rate = rates[index] ?? '20';
+            return part({
+              rate,
+              taxableAmount,
+              taxAmount: Math.round((taxableAmount * Number(rate)) / 100),
+            });
+          });
+          const total = parts.reduce((sum, p) => sum + p.taxableAmount + p.taxAmount, 0);
+          let held = 0;
+          let paid = 0;
+          const money = steps.flatMap(([share, isRefund, index], day) => {
+            const date = `2026-0${day + 1}-15` as const;
+            if (!isRefund) {
+              const more = Math.floor(((total - paid) * share) / 100);
+              paid += more;
+              held += more;
+              return { date, amount: more };
+            }
+            const back = Math.floor((held * share) / 100);
+            held -= back;
+            const credit = parts[index];
+            return { date, amount: -back, ...(credit && { credits: [credit] }) };
+          });
+          // Everything that is left goes back at the end.
+          const entries = vatEntriesOf(sale(parts), money, receipt);
+          const sumOf = (items: typeof entries) =>
+            items.reduce((sum, e) => sum + e.taxableAmount + e.taxAmount, 0);
+          expect(sumOf(entries)).toBe(held);
+          const last = { date: '2026-12-31', amount: -held } as const;
+          const empty = vatEntriesOf(sale(parts), [...money, last], receipt);
+          expect(sumOf(empty)).toBe(0);
+          if (steps.every(([, isRefund]) => !isRefund) && paid === total) {
+            expect(entries.reduce((sum, e) => sum + e.taxAmount, 0)).toBe(
+              parts.reduce((sum, p) => sum + p.taxAmount, 0),
+            );
+          }
+        },
+      ),
+    );
+  });
 });
 
 describe('totalVatReturn', () => {
+  it('refuses a period that ends before it starts', () => {
+    expect(() => totalVatReturn([], { start: '2026-12-31', end: '2026-01-01' })).toThrow(
+      expect.objectContaining({ code: 'INVALID_ARGUMENT' }),
+    );
+  });
+
   const entriesOf = (parts: VatSalePart[], change: Partial<VatSale> = {}) =>
     vatEntriesOf(sale(parts, change), [], debit);
 

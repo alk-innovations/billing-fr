@@ -125,7 +125,7 @@ seule : quand cette fonction renvoie `true`, changez ce réglage avant de factu
 | `UNKNOWN_TERRITORY` | Pas de TVA, et l’adresse ne dit pas dans quel pays se trouve le client | Trouvez-le, et ajoutez la vente |
 | `AMOUNTS_DIFFER` | La somme des lignes ne donne pas le total, par exemple à cause de frais de port | Ajoutez le document à la main |
 | `PAYMENT_NOT_FOUND` | Marquée comme payée, sans paiement qui l’explique | Cherchez comment elle a été payée |
-| `PAYMENT_WITHOUT_INVOICE` | Paiement ou remboursement sans facture, ou dont la facture est plus ancienne que `lookbackDays` | Ajoutez sa TVA à la main, ou augmentez `lookbackDays` |
+| `PAYMENT_WITHOUT_INVOICE` | Paiement ou remboursement sans facture, ou dont la facture est plus ancienne que `lookbackDays`. Aussi un prélèvement qui n’a pas encore abouti | Ajoutez sa TVA à la main, ou augmentez `lookbackDays` |
 | `REFUND_WITHOUT_CREDIT_NOTE` | La TVA est due à la facturation ou à la fin du service : seul un avoir la reprend | Faites l’avoir |
 | `REFUND_PENDING` | Le remboursement n’a pas encore réussi | Relancez cette déclaration plus tard, ou reprenez sa TVA dans la suivante |
 | `REFUND_FAILED` | Un remboursement d’une période précédente a échoué dans celle-ci | Rajoutez la TVA que vous aviez reprise |

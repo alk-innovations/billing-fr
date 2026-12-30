@@ -81,7 +81,6 @@ export interface StripeVatReturnClient {
         created?: { gte: number };
         invoice?: string;
         payment?: { type: 'payment_intent'; payment_intent: string };
-        status: 'paid';
         limit: number;
       },
       options?: StripeRequestOptionsLike,
@@ -183,7 +182,7 @@ export async function readRecords(
   const [listed, listedNotes, listedPayments, listedRefunds, charges] = await Promise.all([
     collect(stripe.invoices.list({ created, limit: 100 }, request)),
     collect(stripe.creditNotes.list({ created, limit: 100 }, request)),
-    collect(stripe.invoicePayments.list({ created, status: 'paid', limit: 100 }, request)),
+    collect(stripe.invoicePayments.list({ created, limit: 100 }, request)),
     collect(stripe.refunds.list({ created, expand: REFUND_DETAILS, limit: 100 }, request)),
     collect(stripe.charges.list({ created: during, limit: 100 }, request)),
   ]);
@@ -201,8 +200,29 @@ export async function readRecords(
   const invoiceOfSource = () => {
     const orderOf = ({ id, status_transitions: { paid_at: at } }: StripeListedPaymentLike) =>
       `${String(at ?? 0).padStart(12, '0')} ${id}`;
-    const latestFirst = [...payments.values()].sort((a, b) => (orderOf(a) < orderOf(b) ? 1 : -1));
+    const latestFirst = [...payments.values()]
+      // Money received outside Stripe has no source.
+      .filter((item) => item.status_transitions.paid_at !== null && sourceOf(item.payment) !== '')
+      .sort((a, b) => (orderOf(a) < orderOf(b) ? 1 : -1));
     return new Map(latestFirst.map((item) => [sourceOf(item.payment), idOf(item.invoice)]));
+  };
+  /** Invoices a refund is for. A credit note says it better than the order of the payments. */
+  const invoicesOfRefund = (refund: StripeListedRefundLike, first: ReadonlyMap<string, string>) => {
+    const amounts = new Map<string, number>();
+    let left = refund.amount;
+    for (const note of notes.values()) {
+      for (const link of note.status === 'void' ? [] : note.refunds) {
+        if (refundOf(link) !== refund.id) continue;
+        const invoice = idOf(note.invoice);
+        amounts.set(invoice, (amounts.get(invoice) ?? 0) + link.amount_refunded);
+        left -= link.amount_refunded;
+      }
+    }
+    if (left > 0) {
+      const invoice = first.get(sourceOf(refund)) ?? '';
+      amounts.set(invoice, (amounts.get(invoice) ?? 0) + left);
+    }
+    return [...amounts].map(([invoice, amount]) => ({ invoice, amount }));
   };
   const refundsOfPeriod = [...refunds.values()].filter(
     (refund) => isDuring(refund.created) || isInPeriod(failureOf(refund)),
@@ -213,7 +233,7 @@ export async function readRecords(
   );
   await inBatches([...new Set(unknown)], async (intent) => {
     const payment = { type: 'payment_intent', payment_intent: intent } as const;
-    const params = { payment, status: 'paid', limit: 100 } as const;
+    const params = { payment, limit: 100 } as const;
     addPayments(await collect(stripe.invoicePayments.list(params, request)));
   });
 
@@ -223,7 +243,9 @@ export async function readRecords(
     ...[...payments.values()].flatMap((item) =>
       isDuring(item.status_transitions.paid_at) ? idOf(item.invoice) : [],
     ),
-    ...refundsOfPeriod.map((refund) => refunded.get(sourceOf(refund)) ?? ''),
+    ...refundsOfPeriod.flatMap((refund) =>
+      invoicesOfRefund(refund, refunded).map(({ invoice }) => invoice),
+    ),
     ...listedNotes.flatMap((note) =>
       isInPeriod(dayOfNote(note)) || isDuring(note.voided_at) ? idOf(note.invoice) : [],
     ),
@@ -234,7 +256,7 @@ export async function readRecords(
     for (const note of await collect(stripe.creditNotes.list({ invoice, limit: 100 }, request))) {
       notes.set(note.id, note);
     }
-    const params = { invoice, status: 'paid', limit: 100 } as const;
+    const params = { invoice, limit: 100 } as const;
     const own = await collect(stripe.invoicePayments.list(params, request));
     addPayments(own);
     for (const { payment } of own) {
@@ -266,14 +288,18 @@ export async function readRecords(
     const date = calendarDateFromUnixSeconds(paidAt);
     return { invoice: idOf(item.invoice), date, amount: item.amount_paid };
   });
-  const given = [...refunds.values()].map((refund) => ({
-    invoice: invoiceOf.get(sourceOf(refund)) ?? '',
-    id: refund.id,
-    date: calendarDateFromUnixSeconds(refund.created),
-    amount: refund.amount,
-    status: refund.status,
-    failedOn: failureOf(refund),
-  }));
+  const given = [...refunds.values()].flatMap((refund) =>
+    invoicesOfRefund(refund, invoiceOf).map(({ invoice, amount }) => ({
+      invoice,
+      id: refund.id,
+      date: calendarDateFromUnixSeconds(refund.created),
+      amount,
+      status: refund.status,
+      failedOn: failureOf(refund),
+    })),
+  );
+  // Also what is not paid yet: a direct debit takes days, and has an invoice from the start.
+  const invoiced = new Set([...payments.values()].map(({ payment }) => sourceOf(payment)));
   return {
     invoices,
     lines,
@@ -284,11 +310,10 @@ export async function readRecords(
     withoutInvoice: [
       ...charges.filter(
         (charge) =>
-          charge.status === 'succeeded' &&
-          charge.captured &&
+          // A direct debit can succeed after the return is filed. It has the same day in the next one.
+          (charge.status === 'pending' || (charge.status === 'succeeded' && charge.captured)) &&
           isDuring(charge.created) &&
-          !invoiceOf.has(idOf(charge.payment_intent)) &&
-          !invoiceOf.has(charge.id),
+          !invoiced.has(idOf(charge.payment_intent) || charge.id),
       ),
       ...given.filter(
         ({ invoice, status, date }) => invoice === '' && status === 'succeeded' && isInPeriod(date),

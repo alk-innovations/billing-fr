@@ -782,4 +782,164 @@ describe('loadStripeVatReturn', () => {
       { line: 'F8', taxableEuros: 200 },
     ]);
   });
+
+  it('takes VAT back once when a service of 2026 is invoiced in 2027', async () => {
+    const account = new Account();
+    const usage = { amount: 10_000, rate: DE, period: ['2026-11-20', '2026-12-20'] } as const;
+    const plan = { amount: 10_000, rate: DE, period: ['2027-01-05', '2027-02-05'] } as const;
+    const quarter = { start: '2027-01-01', end: '2027-03-31' } as const;
+    account.bill('in_1', '2027-01-05', [usage], german, [['2027-01-06']]);
+    account.credit('in_1', '2027-02-10', [{ amount: 10_000, rate: DE }], {
+      refunds: [{ amount_refunded: 11_900, refund: 're_in_1' }],
+    });
+    account.refund('in_1', '2027-02-10', 11_900);
+    const one = await account.load(quarter);
+    expect(one.issues).toEqual([]);
+    expect(one.entries.map(({ taxAmount }) => taxAmount)).toEqual([1_900, -1_900]);
+
+    // Each service follows its own rule, and gets its share of the credit note.
+    account.bill('in_2', '2027-01-05', [usage, plan], german, [['2027-01-06']]);
+    account.credit('in_2', '2027-02-10', [{ amount: 10_000, rate: DE }], {
+      id: 'cn_2',
+      refunds: [{ amount_refunded: 11_900, refund: 're_in_2' }],
+    });
+    account.refund('in_2', '2027-02-10', 11_900);
+    const both = await account.load(quarter);
+    expect(both.issues).toEqual([]);
+    expect(both.oneStopShop.sales).toMatchObject([{ taxableAmount: 10_000, taxAmount: 1_900 }]);
+  });
+
+  it('forgets an invoice made and voided in the same period', async () => {
+    const account = new Account();
+    const line = { amount: 10_000, rate: DE, period: ['2027-02-20', '2027-03-21'] } as const;
+    account.bill('in_1', '2027-04-05', [line], {
+      ...german,
+      status: 'void',
+      status_transitions: {
+        finalized_at: at('2027-04-05'),
+        paid_at: null,
+        voided_at: at('2027-04-06'),
+      },
+    });
+    const vat = await account.load({ start: '2027-04-01', end: '2027-06-30' });
+    expect([vat.entries, vat.dueEarlier, vat.issues]).toEqual([[], [], []]);
+  });
+
+  it('does not take a payment outside Stripe for the source of every other one', async () => {
+    const account = new Account();
+    const total = account.bill('in_1', '2026-12-05', [{ amount: 10_000, rate: FR }], {
+      status: 'paid',
+    });
+    account.payments.push({
+      id: 'inpay_1',
+      invoice: 'in_1',
+      created: at('2026-12-08'),
+      amount_paid: total,
+      status_transitions: { paid_at: at('2026-12-08') },
+      payment: {},
+    });
+    account.charge('ch_1', '2026-12-10', null);
+    account.refunds.push({
+      id: 're_1',
+      amount: 1_200,
+      created: at('2026-12-11'),
+      status: 'succeeded',
+      payment_intent: null,
+      charge: null,
+    });
+    const vat = await account.load();
+    expect(vat.totals).toMatchObject([{ taxAmount: 2_000, correctedTaxAmount: 0 }]);
+    expect(codesOf(vat)).toEqual(['PAYMENT_WITHOUT_INVOICE ch_1', 'PAYMENT_WITHOUT_INVOICE re_1']);
+  });
+
+  it('finds an old invoice marked as paid outside Stripe', async () => {
+    const account = new Account();
+    account.bill('in_old', '2025-01-05', [{ amount: 10_000, rate: FR }], { status: 'paid' });
+    // Stripe makes this payment on the day the invoice is marked.
+    account.payments.push({
+      id: 'inpay_1',
+      invoice: 'in_old',
+      created: at('2026-12-08'),
+      amount_paid: 12_000,
+      status_transitions: { paid_at: at('2026-12-08') },
+      payment: {},
+    });
+    const vat = await account.load();
+    expect(vat.issues).toEqual([]);
+    expect(vat.totals).toMatchObject([{ taxAmount: 2_000 }]);
+  });
+
+  it('lists a direct debit that has no invoice before it succeeds', async () => {
+    const account = new Account();
+    account.charge('ch_alone', '2026-12-30', 'pi_alone', { status: 'pending' });
+    account.bill('in_1', '2026-12-30', [{ amount: 10_000, rate: FR }], { status: 'open' });
+    account.payments.push({
+      id: 'inpay_1',
+      invoice: 'in_1',
+      created: at('2026-12-30'),
+      amount_paid: null,
+      status_transitions: { paid_at: null },
+      payment: { payment_intent: 'pi_in_1' },
+    });
+    account.charge('ch_1', '2026-12-30', 'pi_in_1', { status: 'pending' });
+    expect(codesOf(await account.load())).toEqual(['PAYMENT_WITHOUT_INVOICE ch_alone']);
+  });
+
+  it.each(['receipt', 'debit'] as const)(
+    'gives a refund to the invoice of its credit note, not to the first one paid: %s',
+    async (vatDueOn) => {
+      const account = new Account();
+      const low = own('taxable', 'FR', 5.5);
+      const together = { payment: { payment_intent: 'pi_both' } };
+      account.bill('in_a', '2026-11-05', [{ amount: 10_000, rate: FR }], {}, [['2026-11-05']]);
+      account.bill('in_b', '2026-11-05', [{ amount: 10_000, rate: low }], {}, [['2026-11-06']]);
+      account.payments.forEach((payment, index) => {
+        account.payments[index] = { ...payment, ...together };
+      });
+      account.credit('in_b', '2026-12-10', [{ amount: 10_000, rate: low }], {
+        refunds: [{ amount_refunded: 10_550, refund: 're_both' }],
+      });
+      account.refund('both', '2026-12-10', 10_550);
+      const vat = await account.load({ vatDueOn });
+      expect(vat.issues).toEqual([]);
+      expect(vat.totals).toMatchObject([{ rate: '5.5', correctedTaxAmount: 550 }]);
+    },
+  );
+
+  it('does not need the payments of an invoice whose VAT is due when it is made', async () => {
+    const account = new Account();
+    account.bill('in_1', '2026-12-05', [{ amount: 10_000, rate: FR }], { status: 'paid' });
+    expect(codesOf(await account.load())).toEqual(['PAYMENT_NOT_FOUND in_1']);
+    const vat = await account.load({ vatDueOn: 'debit' });
+    expect(vat.issues).toEqual([]);
+    expect(vat.totals).toMatchObject([{ taxAmount: 2_000 }]);
+  });
+
+  it.each([
+    { start: '2027-01-31', end: '2027-01-01' },
+    { lookbackDays: -1 },
+    { lookbackDays: NaN },
+  ])('refuses %o, which would look like nothing to declare', async (options) => {
+    const account = new Account();
+    await expect(account.load(options as Partial<StripeVatReturnOptions>)).rejects.toMatchObject({
+      code: 'INVALID_ARGUMENT',
+    });
+    expect(account.requests).toEqual([]);
+  });
+
+  it('corrects each quarter in which the VAT was due, the latest first', async () => {
+    const account = new Account();
+    const line = { amount: 20_000, rate: DE, period: ['2027-03-01', '2027-06-01'] } as const;
+    account.bill('in_1', '2027-03-01', [line], german, [
+      ['2027-03-20', 11_900],
+      ['2027-04-10', 11_900],
+    ]);
+    account.credit('in_1', '2027-10-05', [{ amount: 5_000, rate: DE }], { id: 'cn_1' });
+    account.credit('in_1', '2027-10-06', [{ amount: 15_000, rate: DE }], { id: 'cn_2' });
+    const vat = await account.load({ start: '2027-10-01', end: '2027-12-31' });
+    expect(vat.oneStopShop.corrections).toEqual([
+      { memberState: 'DE', quarter: '2027-Q1', taxAmount: -1_900 },
+      { memberState: 'DE', quarter: '2027-Q2', taxAmount: -1_900 },
+    ]);
+  });
 });

@@ -28,7 +28,8 @@ Observed in a sandbox, with the API version of the tests:
 - A credit note made for an amount has no line and no tax. Its VAT is unknown.
 - An invoice payment is made with its invoice, long before it is paid. Its date of creation says nothing about the
   payment, and Stripe cannot list payments by the day they were paid.
-- An invoice marked as paid outside Stripe has a payment, of the type `payment_record`.
+- An invoice marked as paid outside Stripe has a payment, of the type `payment_record`. That one is made on the day the
+  invoice is marked, so an old invoice is found.
 - An invoice paid with the balance of the customer has a payment for the rest only. The balance counts when it is used,
   not when it is credited.
 
@@ -39,6 +40,7 @@ Observed in a sandbox, with the API version of the tests:
   that were read, so that a payment of an older invoice is an issue and not a silence.
 - VAT that was due before the period, on a document made during it, is apart in `dueEarlier`. Counting it would put it in
   two returns, and leaving it out in silence would put it in none.
+- A credit note corrects the days on which the VAT of its invoice was due, the latest first.
 - A refund follows the lines of its credit note. Where VAT does not depend on money, a refund without a credit note is an
   issue.
 - Running a past period again gives the same totals, except for what changed in Stripe without a date.
