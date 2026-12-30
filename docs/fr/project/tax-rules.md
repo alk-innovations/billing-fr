@@ -59,6 +59,10 @@ Le nouveau taux d’un État membre suit les mêmes étapes, dans `rates.ts`.
 
 ## Dates à surveiller
 
+Une fois par mois, un workflow compare nos taux avec la base européenne, deux mois à l’avance, et ouvre les
+sources que nous citons. Il ne crée un ticket que si quelque chose a changé, et ne modifie jamais une règle.
+Chaque mois de janvier, il demande aussi à une personne de lire la loi de finances.
+
 | Quand | Quoi |
 |---|---|
 | Chaque année en janvier et en juillet | Les taux des États membres, dans la base européenne |

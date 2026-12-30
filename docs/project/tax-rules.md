@@ -59,6 +59,10 @@ A new rate of a member state follows the same steps, in `rates.ts`.
 
 ## Dates to watch
 
+Once a month, a workflow compares our rates with the European database, two months ahead, and opens the
+sources we cite. It only opens an issue when something changed, and never edits a rule. Each January, it also
+asks a person to read the finance act.
+
 | When | What |
 |---|---|
 | Each January and July | Rates of the member states, in the European database |
