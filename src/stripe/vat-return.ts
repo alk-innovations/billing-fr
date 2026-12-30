@@ -145,8 +145,8 @@ interface Amounts {
   readonly tax: StripeTaxAmountLike | undefined;
   readonly taxableAmount: number;
   readonly suppliedOn: CalendarDate;
-  /** Largest of the lines added up in `tax`. */
-  readonly largest?: StripeTaxAmountLike | undefined;
+  /** For a credit note without VAT, the largest tax of its invoice at the same rate. */
+  readonly billed?: StripeTaxAmountLike | undefined;
 }
 
 interface PartContext {
@@ -161,7 +161,8 @@ function partOf(amounts: Amounts, context: PartContext): VatSalePart | VatReturn
   const taxRate = context.rates.get(tax?.tax_rate_details?.tax_rate ?? '');
   const territory = territoryOf(context.address);
   // The VAT of small lines can round to nothing on each one, but not on their sum.
-  const rate = chargedRate(amounts.largest ?? tax, taxRate);
+  // The invoice then says if the rate was applied.
+  const rate = chargedRate(tax?.amount ? tax : (amounts.billed ?? tax), taxRate);
   if (rate === null || !taxRate) {
     const treatment = treatmentWithoutVat(tax, taxRate, context.customerTaxExempt);
     if (!treatment) return 'VAT_NOT_EXPLAINED';
@@ -356,8 +357,8 @@ function creditOf(
   const date = dayOfNote(note);
   const lastDays = new Map(invoiceLines.map((line) => [line.id, lastDayOf(line)]));
   const suppliedOn = [...lastDays.values()].reduce(laterOf, issueDayOf(invoice));
-  const largestAt = (rate: string | undefined) =>
-    note.lines.data
+  const billedAt = (rate: string | undefined) =>
+    invoiceLines
       .flatMap((line) => line.taxes ?? [])
       .filter((tax) => tax.tax_rate_details?.tax_rate === rate)
       .sort((a, b) => Math.abs(b.taxable_amount ?? 0) - Math.abs(a.taxable_amount ?? 0))[0];
@@ -376,7 +377,7 @@ function creditOf(
   if (taxes.length > 0) {
     const amounts = taxes.map((tax) => ({
       tax: { ...tax, amount: -tax.amount },
-      largest: largestAt(tax.tax_rate_details?.tax_rate),
+      billed: billedAt(tax.tax_rate_details?.tax_rate),
       taxableAmount: -(tax.taxable_amount ?? 0),
       suppliedOn,
     }));

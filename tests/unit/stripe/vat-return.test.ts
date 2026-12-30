@@ -1158,6 +1158,62 @@ describe('loadStripeVatReturn', () => {
     ]);
   });
 
+  it('counts the VAT of a credit note that Stripe rounded on the total', async () => {
+    const account = new Account();
+    const low = own('taxable', 'FR', 5.5);
+    account.bill('in_1', '2026-12-05', [{ amount: 1_000, rate: low }]);
+    account.credit(
+      'in_1',
+      '2026-12-10',
+      [10, 10].map((amount) => ({ amount, rate: low })),
+    );
+    const [note] = account.notes;
+    const [line, other] = note?.lines.data ?? [];
+    const [tax] = note?.total_taxes ?? [];
+    if (!note || !line || !other || !tax) throw new Error('No credit note.');
+    // 1.1 cents on the total: none on the first line, and one on the second.
+    const data = [
+      { ...line, taxes: (line.taxes ?? []).map((item) => ({ ...item, amount: 0 })) },
+      other,
+    ];
+    const total_taxes = [{ ...tax, amount: 1 }];
+    account.notes[0] = { ...note, lines: { data, has_more: false }, total: 21, total_taxes };
+    const vat = await account.load({ vatDueOn: 'debit' });
+    expect(vat.issues).toEqual([]);
+    expect(vat.totals).toMatchObject([{ rate: '5.5', taxAmount: 55, correctedTaxAmount: 1 }]);
+  });
+
+  it('knows from the invoice that a rate was not applied, also for a few cents', async () => {
+    const account = new Account();
+    // Stripe keeps the rate on the lines of a customer it does not tax.
+    const kept = taxRate(5.5, { id: 'txr_kept', metadata: {} });
+    const waived = { customer_tax_exempt: 'reverse', customer_address: { country: 'BE' } } as const;
+    account.bill('in_1', '2026-12-05', [{ amount: 1_000, rate: kept }], waived);
+    const [invoice] = account.invoices;
+    if (!invoice) throw new Error('No invoice.');
+    const untaxed = (taxes: (typeof invoice)['total_taxes']) =>
+      (taxes ?? []).map((tax) => ({ ...tax, amount: 0 }));
+    account.invoices[0] = {
+      ...invoice,
+      total: 1_000,
+      total_taxes: untaxed(invoice.total_taxes),
+      lines: {
+        data: invoice.lines.data.map((line) => ({ ...line, taxes: untaxed(line.taxes ?? []) })),
+        has_more: false,
+      },
+    };
+    account.credit(
+      'in_1',
+      '2026-12-31',
+      [5, 5].map((amount) => ({ amount, rate: kept })),
+    );
+    const vat = await account.load({ vatDueOn: 'debit', end: '2027-01-31' });
+    expect(vat.issues).toEqual([]);
+    expect(vat.totals).toMatchObject([
+      { treatment: 'reverse_charge', taxableAmount: 1_000, correctedTaxableAmount: 10 },
+    ]);
+  });
+
   it('subtracts the discount of a credited line without VAT', async () => {
     const account = new Account();
     const belgian = { customer_address: { country: 'BE', postal_code: '1000' } };
