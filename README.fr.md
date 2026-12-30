@@ -116,7 +116,7 @@ celle dont vous avez besoin.
 | Déclarations | `/reporting` | Dit ce qui doit être transmis à l’administration fiscale, et quand |
 | Webhooks | `/webhooks` | Vérifie, enregistre et traite les événements une seule fois, même dans le désordre |
 | Stockage | `/postgres` | Conserve webhooks et envois dans PostgreSQL |
-| Plateforme | `/superpdp` | Se connecte à SUPER PDP. **Expérimental** : jamais essayé avec un compte |
+| Plateforme | `/superpdp` | Se connecte à SUPER PDP. Essayé dans son bac à sable, pas encore en production |
 
 ```mermaid
 flowchart LR
@@ -178,8 +178,8 @@ les entreprises à Monaco, les organismes publics, et les particuliers taxés da
   services. Les autres reçoivent un refus explicite.
 - **Version 0.x** : l’API peut changer entre deux versions mineures.
 - **Pas une plateforme agréée.** Il vous faut un contrat avec l’une d’elles pour envoyer vos factures.
-- **SUPER PDP n’a jamais été essayé avec un compte.** Les requêtes sont testées contre sa spécification publiée.
-  La TVA et les factures sont testées dans un vrai bac à sable Stripe.
+- **Rien n’a encore été envoyé en production.** La TVA, les factures et SUPER PDP sont testés dans les vrais bacs à
+  sable de Stripe et de SUPER PDP, avec des clients inventés.
 - **Pas encore de rapport pour vos déclarations de TVA.**
 - Factures électroniques en euros uniquement.
 

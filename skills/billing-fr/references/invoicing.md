@@ -1,7 +1,7 @@
 # Electronic invoices and e-reporting
 
 The library is not an approved platform. The seller needs a contract with one. SUPER PDP is the only
-adapter, and it is **experimental**: it follows the published API and was never tried with an account.
+adapter. It was tried in the sandbox of SUPER PDP, **never in production**.
 
 ## Ask first
 

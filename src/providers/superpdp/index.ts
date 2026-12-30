@@ -1,5 +1,5 @@
 /**
- * SUPER PDP platform. Experimental.
+ * SUPER PDP platform. Tried in its sandbox, not in production yet.
  *
  * @module superpdp
  */

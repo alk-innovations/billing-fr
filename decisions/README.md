@@ -17,3 +17,4 @@ holds is not rewritten: a new one replaces it and links back.
 | [0010](0010-one-optional-entry-point.md) | One optional entry point over independent parts |
 | [0011](0011-a-name-and-an-api-without-stripe.md) | A name and an API that do not depend on Stripe |
 | [0012](0012-inclusive-vocabulary.md) | European France, in words and in code |
+| [0013](0013-declare-sales-abroad.md) | Declare sales to businesses abroad, do not deliver them |

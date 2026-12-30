@@ -10,7 +10,7 @@ No dates: this is a small project. Tell us what matters to you in the
 
 ## Before 1.0
 
-- Verify the SUPER PDP adapter in its sandbox, for each operation.
+- See how refusals, rejections and the answers of the administration arrive through SUPER PDP.
 - Report the VAT collected by country and by rate, for the French return and the One Stop Shop.
 - Load the rates and the finance act of 2027 as soon as they are published.
 - Have the VAT rules reviewed by a tax professional.

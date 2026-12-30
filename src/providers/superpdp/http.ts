@@ -37,7 +37,7 @@ export interface SuperPdpClientOptions {
 
 /** A request to the API. */
 export interface SuperPdpRequest {
-  readonly method: 'GET' | 'POST';
+  readonly method: 'GET' | 'POST' | 'DELETE';
   readonly path: string;
   readonly query?: Readonly<Record<string, string | number | null | undefined>>;
   readonly body?: { readonly contentType: string; readonly content: string };
@@ -200,7 +200,8 @@ export class SuperPdpClient {
       };
     }
     log(response.status);
-    const body = parseJson(text);
+    // A deletion has nothing to answer.
+    const body = response.status === 204 ? null : parseJson(text);
     if (response.ok) {
       return body === undefined ? { refused: false, error: invalidResponse() } : { body };
     }

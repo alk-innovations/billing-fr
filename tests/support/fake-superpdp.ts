@@ -66,7 +66,7 @@ export class FakeSuperPdp {
       body: String(init?.body ?? ''),
     };
     this.requests.push(request);
-    const operation = `${request.method} ${request.path}`;
+    const operation = `${request.method} ${request.path.replace(/\/\d+$/, '/{id}')}`;
     const handlers = this.#handlers.get(operation);
     const handler = handlers && handlers.length > 1 ? handlers.shift() : handlers?.[0];
     if (request.path === '/oauth2/token') {
@@ -82,6 +82,7 @@ export class FakeSuperPdp {
     if (!handler) throw new Error(`No answer for ${operation}`);
     const answer = handler(request);
     if (!(answer instanceof Response) && !(answer instanceof Error)) {
+      if (!description.response) throw new Error(`${operation} answers nothing`);
       assertSchema(description.response, answer);
     }
     return respond(answer);
@@ -98,7 +99,8 @@ interface Operation {
   readonly required: readonly string[];
   readonly contentTypes: readonly string[];
   readonly body?: object;
-  readonly response: string;
+  /** Left out when the answer is empty. */
+  readonly response?: string;
 }
 
 /** The API ignores unknown fields in silence, so the schemas alone would not catch a wrong name. */
@@ -107,8 +109,18 @@ function closed(schema: unknown): unknown {
   if (typeof schema !== 'object' || schema === null) return schema;
   const reference = '$ref' in schema && String(schema.$ref).replace('#/schemas/', '');
   if (reference) return closed(api.schemas[reference as keyof typeof api.schemas]);
-  const copy = Object.fromEntries(Object.entries(schema).map(([key, item]) => [key, closed(item)]));
-  return 'properties' in schema ? { ...copy, additionalProperties: false } : copy;
+  const copy: Record<string, unknown> = Object.fromEntries(
+    Object.entries(schema).map(([key, item]) => [key, closed(item)]),
+  );
+  if (!('properties' in schema)) return copy;
+  // The API fills in what is read-only, even when its description calls it required.
+  const properties = Object.fromEntries(
+    Object.entries(copy['properties'] as Record<string, { readOnly?: boolean }>).filter(
+      ([, item]) => !item.readOnly,
+    ),
+  );
+  const required = ((copy['required'] ?? []) as string[]).filter((name) => name in properties);
+  return { ...copy, properties, required, additionalProperties: false };
 }
 
 function checkRequest(name: string, request: RecordedRequest): Operation {
@@ -189,6 +201,23 @@ export const page = (data: object[], more: { before?: boolean; after?: boolean }
   data,
   has_before: more.before ?? false,
   has_after: more.after ?? false,
+});
+
+/** A sale abroad of 20 EUR to a Belgian business, as it was declared. */
+export const declaration = (id: number, externalId: string, extra: object = {}) => ({
+  id,
+  external_id: externalId,
+  status: 'pending',
+  direction: 'out',
+  number: 'EXEMPLE-0042',
+  issue_date: '2026-12-29',
+  type_code: '380',
+  business_process: { id: 'S1', type_id: 'urn.cpro.gouv.fr:1p0:ereporting' },
+  seller: { country: 'FR' },
+  buyer: { country: 'BE', company_id: 'BE0123456749', company_id_scheme_id: '0223' },
+  total: { tax_exclusive_amount: '20.00', tax_amount: '0.00' },
+  tax_subtotals: [],
+  ...extra,
 });
 
 /** Entries of the French directory, with whether they are active. */

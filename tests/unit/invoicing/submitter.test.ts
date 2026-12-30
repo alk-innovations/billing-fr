@@ -128,6 +128,7 @@ describe('an unknown outcome', () => {
     expect(await submitter.submit(invoice)).toEqual({ ...sent, sentNow: false });
     expect(provider.findInvoice).toHaveBeenCalledExactlyOnceWith('own:test:in_1', {
       sentAfter: '2026-12-29T09:00:00.000Z',
+      scope: 'B2B',
     });
     expect(await submitter.submit(invoice)).toEqual({ ...sent, sentNow: false });
     expect(provider.submitInvoice).toHaveBeenCalledOnce();
@@ -225,6 +226,14 @@ describe('reportPayment', () => {
       '8',
     ]);
   });
+});
+
+it('reports no payment for a sale to a business abroad', async () => {
+  const payment = toReportedPayment(invoice, { id: 'inpay_1', date: '2026-12-30', amount: 2400 });
+  await expect(
+    submitter.reportPayment({ ...invoice, scope: 'B2BINT' }, 'b2bint:9', payment),
+  ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+  expect(provider.reportInvoicePayment).not.toHaveBeenCalled();
 });
 
 describe('a slow provider', () => {
