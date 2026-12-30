@@ -25,8 +25,10 @@ function stripeValidation(taxId: StripeTaxIdLike): VatNumberValidation {
       return { ...common, status: 'valid' };
     case 'unverified':
       return { ...common, status: 'invalid' };
-    default:
+    case 'unavailable':
       return { ...common, status: 'unavailable', reason: 'service_unavailable' };
+    default:
+      return { ...common, status: 'unavailable', reason: 'not_checked' };
   }
 }
 

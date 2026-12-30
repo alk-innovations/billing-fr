@@ -6,7 +6,10 @@ import type {
 } from './classifications/customer.ts';
 import type { LegalReference } from './rules/legal-references.ts';
 import type { TaxAddress, Territory } from './territories/territories.ts';
-import type { VatNumberValidation } from './validation/vat-number-validator.ts';
+import type {
+  VatNumberUnavailableReason,
+  VatNumberValidation,
+} from './validation/vat-number-validator.ts';
 
 /**
  * Nature of the service.
@@ -53,6 +56,17 @@ export interface SellerTaxProfile {
    *   electronic services.
    */
   readonly euBusinessWithoutVatNumber?: 'ask' | 'charge_vat';
+  /**
+   * What to do with a well-formed VAT number of another member state when the validation service
+   * was asked and could not answer.
+   *
+   * - `ask` (default): the decision is `missing_information`.
+   * - `reverse_charge`: accept the number as if it were confirmed, unless the reason is
+   *   `not_checked`. Art. 18(1) of Regulation 282/2011 only protects a seller who obtained the
+   *   confirmation: if the number turns out to be wrong, you may owe the VAT. The decision has the
+   *   notice `VAT_NUMBER_NOT_CONFIRMED`: check the number again later.
+   */
+  readonly euVatNumberCheckUnavailable?: 'ask' | 'reverse_charge';
   /**
    * Rate for consumers of Guadeloupe, Martinique and Réunion until 31 December 2026. The tax
    * administration accepts the local rate (8.5%) but states the rate of the seller (20%) as the
@@ -142,7 +156,8 @@ export type TaxNoticeCode =
   | 'FOREIGN_TAX_MAY_APPLY'
   | 'RATE_CHOSEN_BY_SELLER'
   | 'CUSTOMER_STATUS_UNKNOWN'
-  | 'BUSINESS_TREATED_AS_CONSUMER';
+  | 'BUSINESS_TREATED_AS_CONSUMER'
+  | 'VAT_NUMBER_NOT_CONFIRMED';
 
 /** A fact the decision rests on. It never holds a name or a full address. */
 export type TaxEvidence =
@@ -159,6 +174,15 @@ export type TaxEvidence =
       /** `null` when the source does not say when it checked, as Stripe. */
       readonly checkedAt: string | null;
       readonly consultationNumber: string | null;
+    }
+  | {
+      /** The number could not be checked, and the seller accepted it. */
+      readonly type: 'vat_number_validation';
+      readonly status: 'unavailable';
+      readonly source: string;
+      readonly checkedAt: string | null;
+      readonly consultationNumber: null;
+      readonly reason: VatNumberUnavailableReason;
     }
   | {
       readonly type: 'location_evidence';

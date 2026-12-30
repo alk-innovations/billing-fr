@@ -1,5 +1,14 @@
-/** Why a validation service could not answer. */
+/**
+ * Why there is no answer.
+ *
+ * - `not_checked`: nobody has asked yet, or the check is still running.
+ * - `request_refused`: the service answers others but refuses your requests, for example because
+ *   your own VAT number is unknown to it or your IP address is blocked. It lasts until you act.
+ * - The others are outages, and end by themselves.
+ */
 export type VatNumberUnavailableReason =
+  | 'not_checked'
+  | 'request_refused'
   | 'service_unavailable'
   | 'member_state_unavailable'
   | 'rate_limited'

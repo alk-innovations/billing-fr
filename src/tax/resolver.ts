@@ -1,6 +1,6 @@
 import type { SellerTaxProfile, TaxDecision, TaxInput } from './decision.ts';
 import { resolveVat } from './resolve.ts';
-import type { VatNumberValidator } from './validation/vat-number-validator.ts';
+import type { VatNumberValidation, VatNumberValidator } from './validation/vat-number-validator.ts';
 
 /** Options of {@link TaxResolver}. */
 export interface TaxResolverOptions {
@@ -27,11 +27,18 @@ export class TaxResolver {
 
   /**
    * Same as `resolveVat`. The validator is only called when the decision depends on it: a customer
-   * in France, overseas or outside the EU never causes a network request.
+   * in France, overseas or outside the EU never causes a network request. It is called again when
+   * the validation you pass is `unavailable`.
    */
   async resolve(input: TaxResolverInput): Promise<TaxDecision> {
-    const decision = resolveVat({ ...input, seller: this.#seller });
-    const { vatNumber } = input.customer;
+    const { vatNumber, vatNumberValidation: known } = input.customer;
+    const decide = (vatNumberValidation: VatNumberValidation | undefined) =>
+      resolveVat({
+        ...input,
+        seller: this.#seller,
+        customer: { ...input.customer, vatNumberValidation },
+      });
+    const decision = decide(this.#validator && known?.status === 'unavailable' ? undefined : known);
     if (
       !this.#validator ||
       !vatNumber ||
@@ -40,13 +47,6 @@ export class TaxResolver {
     ) {
       return decision;
     }
-    return resolveVat({
-      ...input,
-      seller: this.#seller,
-      customer: {
-        ...input.customer,
-        vatNumberValidation: await this.#validator.validate(vatNumber),
-      },
-    });
+    return decide(await this.#validator.validate(vatNumber));
   }
 }

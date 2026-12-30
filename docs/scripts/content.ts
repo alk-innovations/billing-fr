@@ -194,8 +194,8 @@ export const DECISIONS: {
   },
   manual_review: {
     VAT_NUMBER_FROM_ANOTHER_COUNTRY: {
-      en: 'The VAT number is valid, and is not from the member state of the address.',
-      fr: 'Le numéro de TVA est valide, mais ne vient pas de l’État membre de l’adresse.',
+      en: 'The VAT number is not from the member state of the address.',
+      fr: 'Le numéro de TVA ne vient pas de l’État membre de l’adresse.',
     },
     LOCATION_EVIDENCE_CONTRADICTORY: {
       en: 'The evidence of location contradicts the address of the consumer.',

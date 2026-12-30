@@ -41,7 +41,10 @@ declare global {
   function send(stripeId: string, decision: Tax.DeterminedTaxDecision): Promise<unknown>;
 
   /** The reader's own application. */
-  const validations: { find(vatNumber: string): Promise<Tax.VatNumberValidation | null> };
+  const validations: {
+    find(vatNumber: string): Promise<Tax.VatNumberValidation | null>;
+    save(validation: Tax.VatNumberValidation): Promise<void>;
+  };
   const reviews: { add(plan: StripeAdapters.SubscriptionTaxPlan): Promise<void> };
   const facts: { of(customerId: string): Promise<StripeAdapters.CustomerTaxFacts> };
   const invoices: {

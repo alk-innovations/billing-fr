@@ -108,6 +108,7 @@ pourquoi tel taux a été appliqué.
 |---|---|
 | `euConsumerSales` | Vous vendez à des particuliers d’autres États membres. Voir [Union européenne](./european-union.md). |
 | `euBusinessWithoutVatNumber` | Que faire d’un professionnel européen sans numéro valide : `ask` (par défaut) ou `charge_vat`. |
+| `euVatNumberCheckUnavailable` | Que faire quand VIES ne peut pas vérifier un numéro européen : `ask` (par défaut) ou `reverse_charge`. Voir [les numéros de TVA](./vat-numbers.md#accept-unchecked). |
 | `overseasConsumerRate` | Taux pour les particuliers de Guadeloupe, de Martinique et de La Réunion jusqu’à fin 2026. Voir [outre-mer](./overseas.md). |
 
 ## Avec la vérification des numéros de TVA

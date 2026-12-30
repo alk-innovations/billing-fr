@@ -40,20 +40,73 @@ silence for an answer:
 | `invalid` | `missing_information`, with `VAT_NUMBER_INVALID` |
 | `unavailable` | `missing_information`, with `VAT_NUMBER_VALIDATION_UNAVAILABLE` |
 
-What to do is your choice: ask the customer to wait, use a recent validation you stored, or charge the
-VAT and correct it later with a credit note.
+What to do is your choice: ask the customer to wait, use a recent validation you stored, charge the
+VAT and correct it later with a credit note, or accept the number.
+
+### Accept a number that could not be checked {#accept-unchecked}
+
+With `euVatNumberCheckUnavailable: 'reverse_charge'`, an outage no longer stops the sale: a well-formed
+number of the country of the customer is accepted as if it were confirmed. A number that VIES refuses, or
+whose format is wrong, is still refused. So is a number that nobody has checked yet (`not_checked`).
+
+```ts run
+import { resolveVat } from '@alk-innovations/billing-fr/tax';
+
+const decision = resolveVat({
+  seller: { country: 'FR', vatStatus: 'taxable', euVatNumberCheckUnavailable: 'reverse_charge' },
+  customer: {
+    type: 'company',
+    address: { country: 'BE' },
+    vatNumber: 'BE0123456789',
+    vatNumberValidation: {
+      status: 'unavailable',
+      vatNumber: 'BE0123456789',
+      checkedAt: '2026-12-29T10:00:00.000Z',
+      source: 'vies',
+      reason: 'timeout',
+    },
+  },
+  serviceType: 'saas',
+  transactionDate: '2026-12-29',
+});
+
+if (decision.status === 'determined') {
+  console.log(decision.treatment, decision.notices.map(({ code }) => code).at(-1));
+  // reverse_charge VAT_NUMBER_NOT_CONFIRMED
+}
+```
+
+::: warning The risk is yours
+[Regulation 282/2011](https://eur-lex.europa.eu/eli/reg_impl/2011/282/oj), art. 18(1), lets you treat the customer
+as a business when you *obtain confirmation* of its number. Without it, you may owe the VAT if the number turns
+out to be wrong. Check the number again when the decision has the notice `VAT_NUMBER_NOT_CONFIRMED`, at the
+latest [before the next renewal](../stripe/renewals.md).
+:::
+
+Two precautions:
+
+- **Remember the real answers.** The library keeps nothing. If VIES refuses a number today and is down at the
+  renewal, that number would be accepted. [Pass the last answer instead](#use-your-own-service).
+- **Watch the reason**, kept in the `evidence` of the decision. With `request_refused`, VIES refuses your
+  requests: your own VAT number is unknown to it, or your IP address is blocked. No number is checked any more
+  until you act.
 
 ## Use your own service
 
-Any object with a `validate` method works:
+Any object with a `validate` method works. This one asks VIES, and uses its last answer about the same number
+during an outage:
 
 ```ts
-import type { VatNumberValidator } from '@alk-innovations/billing-fr/tax';
+import { type VatNumberValidator, ViesVatNumberValidator } from '@alk-innovations/billing-fr/tax';
 
-export const cached: VatNumberValidator = {
+const vies = new ViesVatNumberValidator({ requesterVatNumber: 'FR88100000009' });
+
+export const remembering: VatNumberValidator = {
   async validate(vatNumber) {
-    const known = await validations.find(vatNumber);
-    return known ?? { status: 'unavailable', vatNumber, checkedAt: new Date().toISOString(), source: 'cache', reason: 'service_unavailable' };
+    const answer = await vies.validate(vatNumber);
+    if (answer.status === 'unavailable') return (await validations.find(vatNumber)) ?? answer;
+    await validations.save(answer);
+    return answer;
   },
 };
 ```
@@ -73,10 +126,12 @@ export const taxCustomer = toTaxCustomer(customer, { useStripeVerification: true
 |---|---|
 | `verified` | `valid` |
 | `unverified` | `invalid` |
-| `pending`, `unavailable` or none | `unavailable` |
+| `unavailable` | `unavailable` |
+| `pending` or none | `unavailable`, with the reason `not_checked` |
 
 Without a validator and without this option, a business of another member state stays at
-`VAT_NUMBER_NOT_VALIDATED`. The library never assumes that a number is valid.
+`VAT_NUMBER_NOT_VALIDATED`. The library never assumes that a number is valid, unless you
+[accept those that could not be checked](#accept-unchecked).
 
 ## French numbers
 

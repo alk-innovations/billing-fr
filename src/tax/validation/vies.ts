@@ -37,6 +37,9 @@ const REASONS: Readonly<Record<string, VatNumberUnavailableReason>> = {
   GLOBAL_MAX_CONCURRENT_REQ_TIME: 'rate_limited',
   MS_MAX_CONCURRENT_REQ: 'rate_limited',
   MS_MAX_CONCURRENT_REQ_TIME: 'rate_limited',
+  INVALID_REQUESTER_INFO: 'request_refused',
+  IP_BLOCKED: 'request_refused',
+  VAT_BLOCKED: 'request_refused',
 };
 
 /**
