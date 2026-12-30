@@ -1,6 +1,7 @@
 import { BillingFRError } from '../core/errors.ts';
 import type { TaxCustomer } from '../tax/decision.ts';
 import { type CustomerTaxFacts, toTaxCustomer } from './customer.ts';
+import { DraftInvoiceTax, type DraftInvoiceTaxClient } from './draft-invoice-tax.ts';
 import { SubscriptionTax, type SubscriptionTaxClient } from './subscription-tax.ts';
 import {
   StripeTaxRates,
@@ -27,7 +28,10 @@ export interface StripeCustomersClient {
 /** The part of the Stripe client used by {@link StripeAdapter}. Pass your `Stripe` instance. */
 export type StripeAdapterClient<
   Subscription extends StripeSubscriptionLike = StripeSubscriptionLike,
-> = SubscriptionTaxClient<Subscription> & StripeTaxRatesClient & StripeCustomersClient;
+> = SubscriptionTaxClient<Subscription> &
+  DraftInvoiceTaxClient &
+  StripeTaxRatesClient &
+  StripeCustomersClient;
 
 /** Options of {@link StripeAdapter}. */
 export interface StripeAdapterOptions<
@@ -62,6 +66,8 @@ export class StripeAdapter<Subscription extends StripeSubscriptionLike = StripeS
   readonly taxRates: StripeTaxRates;
   /** Reviews and changes the VAT of subscriptions. */
   readonly subscriptions: SubscriptionTax<Subscription>;
+  /** Reviews and changes the VAT of invoices before they are issued. */
+  readonly draftInvoices: DraftInvoiceTax;
   readonly #stripe: StripeCustomersClient;
   readonly #requestOptions: StripeRequestOptionsLike | undefined;
 
@@ -80,6 +86,7 @@ export class StripeAdapter<Subscription extends StripeSubscriptionLike = StripeS
       taxRates: this.taxRates,
       ...account,
     });
+    this.draftInvoices = new DraftInvoiceTax({ stripe, taxRates: this.taxRates, ...account });
   }
 
   /**

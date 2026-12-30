@@ -9,8 +9,9 @@ Billing FR aide les développeurs à ajouter la TVA française, la facturation �
 facturation qu’ils ont déjà. La bibliothèque couvre ce dont un éditeur de logiciels français a besoin et que
 Stripe ne couvre pas :
 
-- **La TVA dans tous les territoires français.** Stripe Tax ne calcule pas la TVA des clients situés à
-  Monaco ou outre-mer. Cette bibliothèque le fait, et justifie chaque décision par sa source officielle.
+- **La TVA dans tous les territoires français, et en Europe.** La bibliothèque
+  [remplace Stripe Tax](../stripe/migration.md), qui ne facture aucune TVA aux clients de Monaco et d’outre-mer.
+  Elle justifie chaque décision par sa source officielle.
 - **La facturation électronique française.** Elle convertit les factures et les avoirs Stripe finalisés
   dans le format attendu par les plateformes françaises, les contrôle, et envoie chacun une seule fois.
 - **L’e-reporting.** Elle indique quelles ventes et quels paiements déclarer à l’administration fiscale,

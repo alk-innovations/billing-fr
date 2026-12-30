@@ -35,8 +35,8 @@ export async function correct(subscriptionId: string) {
 ## What apply changes
 
 - The next invoices use the new rate.
-- **Invoices that exist keep theirs**, drafts included. To correct a past invoice, issue a credit note
-  and a new invoice.
+- **Invoices that exist keep theirs**, drafts included. A draft [can still change](./renewals.md). To correct a
+  past invoice, issue a credit note and a new invoice.
 - No proration is created. Price, quantity, discounts, trial and billing date stay the same.
 
 ## What blocks a plan

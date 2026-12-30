@@ -22,9 +22,10 @@ Billing FR adds French rules to the billing you already have. It:
 - **turns Stripe invoices into French electronic invoices**, checks them, and sends each one once;
 - **says what to report** to the tax administration, and when.
 
-Stripe Tax does not calculate VAT for customers in Monaco or in the French overseas territories, and Stripe
-does not send the electronic invoices that France requires. Billing FR does both, next to your existing
-Stripe subscriptions. The VAT engine also works without Stripe.
+It [replaces Stripe Tax](https://alk-innovations.github.io/billing-fr/stripe/migration) for sales in France and in
+the European Union. Stripe Tax charges no VAT to customers in Monaco or in the French overseas territories, even
+where it is due, and Stripe does not send the electronic invoices that France requires. Your Stripe
+subscriptions stay as they are. The VAT engine also works without Stripe.
 
 > [!NOTE]
 > Independent project, maintained by the community. Not affiliated with, endorsed by, or maintained by
@@ -180,8 +181,9 @@ businesses in Monaco, public bodies, and consumers taxed in another member state
   refusal.
 - **Version 0.x**: the API may change between minor versions.
 - **Not an approved platform** (*plateforme agréée*). You need a contract with one to send invoices.
-- **Never tried with a real account**, neither Stripe nor SUPER PDP. Requests are tested against their
-  published specifications.
+- **SUPER PDP was never tried with an account.** Requests are tested against its published specification. VAT
+  and invoices are tested in a real Stripe sandbox.
+- **No report for your VAT returns** yet.
 - Electronic invoices in euros only.
 
 [Read all the limitations](https://alk-innovations.github.io/billing-fr/guide/limitations).

@@ -64,6 +64,7 @@ export {
   type StripeInvoiceDocument,
   type StripeInvoiceLike,
   type StripeInvoiceLineLike,
+  type StripeLineParentLike,
   type StripeTaxAmountLike,
 } from './stripe-documents.ts';
 export type { SubmissionOutcome, SubmissionStart, SubmissionStore } from './submission-store.ts';

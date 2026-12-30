@@ -11,8 +11,7 @@ Pas de dates : c’est un petit projet. Dites-nous ce qui compte pour vous dans
 ## Avant la 1.0
 
 - Vérifier l’adaptateur SUPER PDP dans son bac à sable, pour chaque opération.
-- Essayer les adaptateurs Stripe avec un vrai compte de test Stripe et de vraies factures : remises,
-  prorata, prix TTC et avoirs.
+- Donner la TVA collectée par pays et par taux, pour la déclaration française et le guichet unique (OSS).
 - Ajouter les taux de 2027 et la loi de finances pour 2027 dès leur publication.
 - Faire relire les règles de TVA par un professionnel de la fiscalité.
 - Avoir deux vraies applications en production pendant trois mois, sans changement incompatible.

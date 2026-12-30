@@ -84,6 +84,7 @@ dans Stripe : un vieil événement qui arrive en retard ne fait donc aucun dég
 |---|---|
 | Envoyer les factures et les avoirs | `invoice.finalized`, `credit_note.created` |
 | Déclarer les paiements | `invoice_payment.paid`, `refund.created`, `refund.updated`, `refund.failed` |
+| [Corriger un renouvellement](./renewals.md) avant son émission | `invoice.created` |
 | Surveiller la TVA des clients | `customer.updated`, `customer.tax_id.created`, `customer.tax_id.updated`, `customer.tax_id.deleted` |
 
 `invoice.voided` et `credit_note.voided` demandent l’intervention d’une personne : un document déjà

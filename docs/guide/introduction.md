@@ -8,9 +8,9 @@ description: What Billing FR does, who it is for, and what stays your responsibi
 Billing FR helps developers add French VAT rules, electronic invoicing and e-reporting to the billing they
 already have. It covers what a French software company needs and Stripe does not:
 
-- **VAT for every French territory.** Stripe Tax does not calculate tax for customers in Monaco or in
-  the French overseas territories. This library does, and explains each decision with its official
-  source.
+- **VAT for every French territory, and for Europe.** The library [replaces Stripe Tax](../stripe/migration.md),
+  which charges no VAT to customers in Monaco or in the French overseas territories. It explains each decision
+  with its official source.
 - **French electronic invoicing.** It turns finalized Stripe invoices and credit notes into the format
   French platforms expect, checks them, and sends each one once.
 - **French e-reporting.** It says which sales and payments must be reported to the tax administration,

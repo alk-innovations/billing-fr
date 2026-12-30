@@ -77,6 +77,28 @@ export function explain(decision: DeterminedTaxDecision) {
 - `evidence` liste les faits utilisés, sans nom ni adresse.
 - `notices` contient ce qu’il reste à faire en plus de facturer, comme la déclaration européenne de services.
 
+## Afficher un prix {#show-a-price}
+
+`priceAmounts` donne ce que paie le client, pour une page de prix ou un récapitulatif avant le paiement. Les
+montants sont en centimes : `2000` vaut 20 €.
+
+```ts run
+import { priceAmounts, resolveVat } from '@alk-innovations/billing-fr/tax';
+
+const guadeloupe = resolveVat({
+  seller: { country: 'FR', vatStatus: 'taxable' },
+  customer: { type: 'company', address: { country: 'GP' } },
+  serviceType: 'saas',
+  transactionDate: '2026-12-01',
+});
+if (guadeloupe.status === 'determined') {
+  console.log(priceAmounts(2000, 'exclusive', guadeloupe));
+  // { excludingVat: 2000, vat: 170, includingVat: 2170 }
+}
+```
+
+## Conserver la décision
+
 Conservez la décision entière avec la facture. C’est du JSON simple, et vous pourrez expliquer dans trois ans
 pourquoi tel taux a été appliqué.
 

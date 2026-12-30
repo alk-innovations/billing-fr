@@ -84,6 +84,7 @@ event that arrives late does no harm.
 |---|---|
 | Send invoices and credit notes | `invoice.finalized`, `credit_note.created` |
 | Report payments | `invoice_payment.paid`, `refund.created`, `refund.updated`, `refund.failed` |
+| [Correct a renewal](./renewals.md) before it is issued | `invoice.created` |
 | Watch the VAT of customers | `customer.updated`, `customer.tax_id.created`, `customer.tax_id.updated`, `customer.tax_id.deleted` |
 
 `invoice.voided` and `credit_note.voided` need a person: a document already sent cannot be withdrawn.

@@ -18,8 +18,10 @@ description: Ce que la bibliothèque ne fait pas, et les hypothèses à vérifie
 
 - **SUPER PDP n’a jamais été appelé avec un compte.** L’adaptateur suit la description publiée de l’API.
   Essayez vos propres cas dans le bac à sable avant de passer en production.
-- **Le comportement de Stripe n’a pas été testé dans un vrai mode test.** Les requêtes sont vérifiées avec
-  la spécification de Stripe, et les montants avec des exemples documentés.
+- **Une partie de Stripe n’est testée qu’avec une simulation** : le paiement lui-même dans Checkout, les comptes
+  connectés, les calendriers d’abonnement et les remboursements qui échouent. Les abonnements, les
+  renouvellements, les proratas, les remises, les avoirs et le passage depuis Stripe Tax sont testés dans un vrai
+  bac à sable Stripe, avant chaque version.
 - **Les taux de 2027.** Les taux des autres États membres viennent de la base de données européenne,
   consultée en décembre 2026. Pour la Belgique, Chypre, la Tchéquie, le Danemark, la Grèce, l’Espagne,
   l’Italie, la Lituanie, Malte, le Portugal et la Roumanie, elle n’indiquait pas encore de taux après le
@@ -37,6 +39,11 @@ description: Ce que la bibliothèque ne fait pas, et les hypothèses à vérifie
 ## Non couvert
 
 - Les biens, et les services qui ont leurs propres règles de territorialité ou leur propre taux.
+- Les taxes des pays hors de l’Union européenne, comme la *sales tax* des États-Unis. La bibliothèque dit
+  qu’aucune TVA française n’est due, et rien sur ce que vous pourriez devoir là-bas.
+- Le crédit d’un passage à une offre moins chère, pour une vente faite avec Stripe Tax ou sans aucun taux : Stripe
+  lui donne le nouveau taux. Voir [comment l’éviter](../stripe/migration.md).
+- Les rapports pour vos déclarations de TVA, en France et au guichet unique (OSS).
 - Les vendeurs établis hors de France hexagonale et de Corse, ou qui ne facturent pas la TVA.
 - Les achats, l’autofacturation, l’affacturage, les factures émises par un tiers.
 - Les paiements que Stripe n’enregistre pas : virements bancaires reçus ailleurs, solde du client, litiges.

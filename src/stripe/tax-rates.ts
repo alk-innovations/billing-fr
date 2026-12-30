@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import { BillingFRError } from '../core/errors.ts';
 import type { DeterminedTaxDecision, TaxTreatment } from '../tax/decision.ts';
+import type { TaxBehavior } from '../tax/price-amounts.ts';
 import { FRENCH_TERRITORIES } from '../tax/territories/territories.ts';
 import type { StripeRequestOptionsLike, StripeTaxRateLike } from './types.ts';
 
-/** Whether prices contain the VAT (`inclusive`) or the VAT is added to them (`exclusive`). */
-export type TaxBehavior = 'inclusive' | 'exclusive';
+export type { TaxBehavior };
 
 /** Parameters of a new Stripe tax rate. */
 export interface TaxRateParams {

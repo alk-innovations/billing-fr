@@ -42,6 +42,8 @@ export interface LineInput {
   readonly rate?: StripeTaxRateLike | null;
   readonly reason?: string;
   readonly period?: readonly [string, string];
+  /** Gives back, or charges, a part of a period. */
+  readonly proration?: boolean;
 }
 
 export function taxRate(
@@ -78,6 +80,7 @@ function lineOf(input: LineInput, index: number): StripeInvoiceLineLike {
     ...(input.quantityDecimal && { quantity_decimal: input.quantityDecimal }),
     discount_amounts: discount === 0 ? [] : [{ amount: discount }],
     period: { start: at(start), end: at(end) },
+    parent: { subscription_item_details: { proration: input.proration ?? false } },
     taxes: rate
       ? [
           {

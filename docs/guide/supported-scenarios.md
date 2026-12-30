@@ -8,12 +8,10 @@ description: What is covered, how far it was verified, and what is refused.
 | Status | Meaning |
 |---|---|
 | ✅ Implemented and tested | Covered by automated tests, written from official sources |
+| 🔬 Sandbox verified | Same, and tried in the test environment of the service itself |
 | 🧪 Experimental | Tested against the published description of a service, never against the service itself |
 | ✋ Manual review | The library says so, and leaves the decision to a person |
 | ⛔ Unsupported | The library refuses, with a reason |
-
-No feature is marked "sandbox verified" yet: the project has no account on the sandbox of SUPER PDP,
-nor a Stripe test account in its tests.
 
 ## Seller
 
@@ -51,16 +49,19 @@ consumers outside mainland France, Corsica and Monaco.
 
 | Feature | Status |
 |---|---|
-| Tax rates, found or created once | ✅ |
-| Existing subscriptions, with a dry run | ✅ |
-| Migration from Stripe Tax | ✅ |
-| Prices with or without VAT, discounts, prorations, several rates on an invoice | ✅ |
+| Tax rates, found or created once | 🔬 |
+| New and existing subscriptions, with a dry run | 🔬 |
+| Renewals and one-off invoices, corrected before they are issued | 🔬 |
+| Migration from Stripe Tax | 🔬 |
+| Prices with or without VAT, discounts, prorations, credit notes | 🔬 |
+| Checkout: rate of a session, before the payment | 🔬 |
+| Several rates on an invoice | ✅ |
 | Connected accounts | ✅ |
 | Subscriptions with a schedule | ⛔ The plan is blocked |
 | Shipping costs, billing credits | ⛔ On electronic invoices |
 
-Requests are checked against the specification Stripe publishes, with
-[stripe-mock](https://github.com/stripe/stripe-mock). It does not calculate invoices.
+Requests are also checked against the specification Stripe publishes, with
+[stripe-mock](https://github.com/stripe/stripe-mock).
 
 ## Electronic invoicing and e-reporting
 

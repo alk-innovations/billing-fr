@@ -65,6 +65,7 @@ The library never reads the environment: your code does.
 | `billing.customer` | Reads a Stripe customer for `billing.tax` | |
 | `billing.taxRates` | Finds and creates tax rates | |
 | `billing.subscriptions` | Reviews and changes subscriptions | |
+| `billing.draftInvoices` | Reviews and changes invoices before they are issued | |
 | `billing.invoices` | Electronic invoices and e-reporting | `invoicing` |
 | `billing.webhooks` | Receives and processes events | `webhooks` |
 
@@ -102,11 +103,11 @@ if (plan.status === 'change') await adapter.subscriptions.apply(plan);
 
 | Value | Who decides | Who writes | Use it when |
 |---|---|---|---|
-| `library` | This library | This library, with tax rates | You sell in Monaco or overseas, or want explained decisions |
+| `library` | This library | This library, with tax rates | You want one answer for France, Monaco, the overseas territories and the European Union. The usual choice |
 | `stripe_tax` | Stripe Tax | Stripe | You only add electronic invoicing |
 | `external` | Your `decider` | This library, with tax rates | You use another tax engine |
 
-With `stripe_tax`, access to `billing.taxRates` and `billing.subscriptions` throws
+With `stripe_tax`, access to `billing.taxRates`, `billing.subscriptions` and `billing.draftInvoices` throws
 `INCOMPATIBLE_TAX_CONFIGURATION`. `billing.tax` still works, to route invoices and to compare.
 
 For your own Stripe requests, `assertOneTaxSystem` refuses parameters that mix both:

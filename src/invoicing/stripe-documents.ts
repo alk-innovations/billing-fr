@@ -18,6 +18,26 @@ export interface StripeAmountLike {
   readonly amount: number;
 }
 
+/** Where a line of an invoice comes from. */
+export interface StripeLineParentLike {
+  readonly subscription_item_details?: { readonly proration?: boolean } | null;
+  readonly invoice_item_details?: { readonly proration?: boolean } | null;
+}
+
+/**
+ * Whether a line gives back the unused time of an earlier sale, for example after a downgrade. Stripe
+ * keeps the VAT of that sale, which may differ from the VAT of the other lines.
+ */
+export const isProrationCredit = ({
+  amount,
+  parent,
+}: {
+  readonly amount: number;
+  readonly parent?: StripeLineParentLike | null;
+}) =>
+  amount < 0 &&
+  Boolean(parent?.subscription_item_details?.proration || parent?.invoice_item_details?.proration);
+
 /** A line of an invoice. */
 export interface StripeInvoiceLineLike {
   readonly id: string;
@@ -30,6 +50,7 @@ export interface StripeInvoiceLineLike {
   readonly pretax_credit_amounts?: readonly (StripeAmountLike & { readonly type: string })[] | null;
   readonly taxes: readonly StripeTaxAmountLike[] | null;
   readonly period: { readonly start: number; readonly end: number };
+  readonly parent?: StripeLineParentLike | null;
 }
 
 /** An invoice. */
@@ -157,14 +178,16 @@ export interface LoadStripeDocumentOptions {
   readonly stripeAccount?: string | null;
 }
 
-async function collect<Item>(items: AsyncIterable<Item>): Promise<Item[]> {
+/** @internal */
+export async function collect<Item>(items: AsyncIterable<Item>): Promise<Item[]> {
   const all: Item[] = [];
   for await (const item of items) all.push(item);
   return all;
 }
 
-async function loadTaxRates(
-  stripe: StripeInvoiceClient,
+/** @internal */
+export async function loadTaxRates(
+  stripe: Pick<StripeInvoiceClient, 'taxRates'>,
   lines: readonly { readonly taxes: readonly StripeTaxAmountLike[] | null }[],
   options: StripeRequestOptionsLike,
 ): Promise<StripeTaxRateLike[]> {

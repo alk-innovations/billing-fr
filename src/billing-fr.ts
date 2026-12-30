@@ -29,6 +29,7 @@ import {
   type StripeAdapterOptions,
 } from './stripe/adapter.ts';
 import type { CustomerTaxFacts } from './stripe/customer.ts';
+import type { DraftInvoiceTax } from './stripe/draft-invoice-tax.ts';
 import type { SubscriptionTax } from './stripe/subscription-tax.ts';
 import type { StripeTaxRates } from './stripe/tax-rates.ts';
 import type { StripeSubscriptionLike } from './stripe/types.ts';
@@ -381,6 +382,12 @@ export class BillingFR<Subscription extends StripeSubscriptionLike = StripeSubsc
   get subscriptions(): SubscriptionTax<Subscription> {
     this.#assertCanWriteTax();
     return this.#adapter.subscriptions;
+  }
+
+  /** Reviews and changes the VAT of draft invoices. Throws when Stripe Tax is in charge. */
+  get draftInvoices(): DraftInvoiceTax {
+    this.#assertCanWriteTax();
+    return this.#adapter.draftInvoices;
   }
 
   /** Electronic invoices and e-reporting. Needs the `invoicing` option. */

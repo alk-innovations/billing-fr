@@ -374,6 +374,30 @@ describe('VAT that is not charged', () => {
     }
   });
 
+  it('accepts the credit of an earlier sale, with the VAT of that sale', () => {
+    const taxDecision = decide('GP');
+    const now = { amount: 4000, rate: taxRate(8.5) };
+    const moved = map(invoiceDocument([{ amount: -1000, proration: true }, now]), { taxDecision });
+    expect(moved.invoice?.vatBreakdown).toMatchObject([
+      { category: 'S', rate: '20', taxableAmount: -1000, taxAmount: -200 },
+      { category: 'S', rate: '8.5', taxableAmount: 4000, taxAmount: 340 },
+    ]);
+    expect(moved.status).toBe('valid');
+
+    const metadata = { billing_fr_treatment: 'reverse_charge' };
+    const abroad = { amount: -1000, proration: true, rate: taxRate(0, { metadata }) };
+    expect(
+      map(invoiceDocument([abroad, now]), { taxDecision }).invoice?.vatBreakdown,
+    ).toMatchObject([
+      { category: 'AE', exemptionReason: 'Autoliquidation' },
+      { category: 'S', rate: '8.5' },
+    ]);
+    // Any other negative line, such as a discount, belongs to the sale of today.
+    expect(codes(map(invoiceDocument([{ amount: -500 }, now]), { taxDecision }))).toEqual([
+      'VAT_DIFFERS_FROM_DECISION',
+    ]);
+  });
+
   it('refuses an invoice that contradicts the decision', () => {
     const guadeloupe = decide('GP');
     const wrong = map(invoiceDocument([{ amount: 2000 }]), { taxDecision: guadeloupe });

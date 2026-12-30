@@ -18,7 +18,8 @@ For maintainers. A release needs no command: merging the release pull request pu
    END_COMMIT_OVERRIDE
    ```
 
-3. Merge. [`release.yml`](.github/workflows/release.yml) then creates the tag and the GitHub release, runs
+3. Run `pnpm test:sandbox` with the key of a Stripe sandbox. CI has none, and only Stripe knows what Stripe does.
+4. Merge. [`release.yml`](.github/workflows/release.yml) then creates the tag and the GitHub release, runs
    every check again, builds one tarball, tests it, publishes that same file to npm with its provenance, and
    tests what npm serves.
 

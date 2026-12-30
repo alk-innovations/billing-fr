@@ -95,6 +95,6 @@ sont HT.
 ## Et ensuite
 
 - [Corriger la TVA de vos abonnements existants](../stripe/subscriptions.md).
-- [Quitter Stripe Tax](../stripe/migration.md), ou [le garder](../stripe/configuration.md#who-sets-the-vat)
-  et n’ajouter que la facturation électronique.
+- [Refaire la décision avant chaque renouvellement](../stripe/renewals.md).
+- [Remplacer Stripe Tax](../stripe/migration.md).
 - [Envoyer des factures électroniques](../invoicing/submission.md).

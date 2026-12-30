@@ -36,6 +36,7 @@ export type {
   UnsupportedDecision,
   UnsupportedReasonCode,
 } from './decision.ts';
+export { type PriceAmounts, priceAmounts, type TaxBehavior } from './price-amounts.ts';
 export { resolveVat } from './resolve.ts';
 export { TaxResolver, type TaxResolverInput, type TaxResolverOptions } from './resolver.ts';
 export {
