@@ -62,6 +62,20 @@ describe('vatEntriesOf', () => {
     expect(entries.map(({ taxableAmount }) => taxableAmount)).toEqual([2_500, 7_500]);
   });
 
+  it('gives every cent to the right rate when an invoice is paid in several times', () => {
+    const cent = { taxableAmount: 1, taxAmount: 0 };
+    const parts = [part(cent), part({ ...cent, jurisdiction: 'GP', rate: '8.5' })];
+    const money = [
+      { date: '2026-11-05', amount: 1 },
+      { date: '2026-11-06', amount: 1 },
+    ];
+    const entries = vatEntriesOf(sale(parts), money, receipt);
+    expect(entries.map(({ rate, taxableAmount }) => [rate, taxableAmount])).toEqual([
+      ['20', 1],
+      ['8.5', 1],
+    ]);
+  });
+
   it('counts nothing for an unpaid invoice', () => {
     expect(vatEntriesOf(sale([part()]), [], receipt)).toEqual([]);
   });
@@ -157,8 +171,8 @@ describe('vatEntriesOf', () => {
     });
   });
 
-  it('adds up to the VAT of the invoice, however it is paid', () => {
-    fc.assert(
+  it('adds up to the VAT of the invoice, however it is paid', async () => {
+    await fc.assert(
       fc.property(
         fc.array(fc.integer({ min: 1, max: 1_000_000 }), { minLength: 1, maxLength: 4 }),
         fc.array(fc.integer({ min: 1, max: 99 }), { maxLength: 5 }),

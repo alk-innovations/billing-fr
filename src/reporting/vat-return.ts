@@ -134,8 +134,13 @@ export function vatEntriesOf(
     });
   }
   const movements = [...money].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  const shares =
-    total === 0 ? [] : movements.map(({ amount }) => allocateAmount(amount, parts.map(grossOf)));
+  // Shares of everything received so far, not of each payment: rounding each of them alone could give
+  // a cent to the wrong rate.
+  let received = 0;
+  const shares = movements.map(({ amount }) => {
+    received = sumAmounts([received, amount]);
+    return total === 0 ? [] : allocateAmount(received, parts.map(grossOf));
+  });
 
   return parts.flatMap((part, index) => {
     const gross = grossOf(part);
@@ -180,7 +185,7 @@ export function vatEntriesOf(
       // Once the service is supplied, all of it is due: money no longer changes anything.
       if (rule === 'supply' && date >= suppliedOn) break;
       const latest = entries.findLast(({ corrects }) => corrects === null)?.date ?? null;
-      countUpTo(counted + (shares[position]?.[index] ?? 0), date, amount < 0 ? latest : null);
+      countUpTo(shares[position]?.[index] ?? 0, date, amount < 0 ? latest : null);
     }
     if (rule === 'supply') countUpTo(gross, suppliedOn, null);
     return entries;
