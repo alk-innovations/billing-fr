@@ -64,9 +64,16 @@ Décidez avant la première déclaration. Un paiement déclaré à une date, pui
 
 ## Paiements partiels
 
-Un paiement est réparti entre les taux de TVA de la facture, en proportion de leurs montants. La
-somme des parts redonne toujours le montant exact. La loi demande cette répartition sans donner la méthode :
-celle-ci est une hypothèse.
+Un paiement est réparti entre les taux de TVA de la facture, en proportion de leurs montants. La loi demande cette
+répartition sans donner la méthode : celle-ci est une hypothèse.
+
+Les centimes tombent toujours juste : pour chaque paiement, et à chaque taux pour l’ensemble des paiements d’une facture.
+C’est le rôle de `previousAmount`, que `payments` remplit.
+
+Le remboursement d’un paiement entier rend les mêmes centimes à chaque taux. Si vous le déclarez vous-même, par exemple
+après un litige perdu, passez `previousAmount: payment.previousAmount + payment.amount`. Les remboursements partiels sont
+arrondis un par un, car un remboursement précédent peut encore échouer : ils peuvent différer du paiement d’un centime
+à certains taux.
 
 Une facture peut contenir un crédit à un autre taux, par exemple après un déménagement du client. Sa part
 est alors négative.
@@ -113,6 +120,8 @@ export async function replacePayment(reported: StripePayment, right: StripePayme
     id: `${reported.id}_cancelled`,
     date: reported.date,
     amount: -reported.amount,
+    // Takes back the same cents at each rate.
+    previousAmount: reported.previousAmount + reported.amount,
     reason: 'Annulation',
   };
   await billing.invoices.reportPayment(prepared, cancellation, providerReference);

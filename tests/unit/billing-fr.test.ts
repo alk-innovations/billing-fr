@@ -3,8 +3,10 @@ import { BillingFR, type BillingFROptions, type BillingFRStripeClient } from '..
 import {
   type ElectronicInvoicingProvider,
   InMemorySubmissionStore,
+  type PaymentInput,
   type StripeCreditNoteDocument,
   type StripeInvoiceDocument,
+  toReportedPayment,
 } from '../../src/invoicing/index.ts';
 import type { ReportingProvider } from '../../src/reporting/index.ts';
 import { type DeterminedTaxDecision, resolveVat, type TaxCustomer } from '../../src/tax/index.ts';
@@ -195,6 +197,29 @@ describe('invoices', () => {
     });
     provider.lookupCompany.mockResolvedValue({ status: 'absent' });
     expect(await prepare()).toMatchObject({ status: 'ready', route: { channel: 'daily_totals' } });
+  });
+
+  it('knows a payment that was reported before with its cents rounded alone', async () => {
+    const billing = connect();
+    const single = await ready(billing, 'in_1', business);
+    const [line] = single.invoice.vatBreakdown;
+    if (!line) throw new Error('No VAT.');
+    const vatBreakdown = [
+      { ...line, taxableAmount: 10_000, taxAmount: 2_000 },
+      { ...line, rate: '5.5', taxableAmount: 1_000, taxAmount: 55 },
+    ];
+    const prepared = { ...single, invoice: { ...single.invoice, vatBreakdown } };
+    const alone = { id: 'inpay_2', date: '2026-12-30', amount: 4351 };
+    const report = (payment: PaymentInput) =>
+      billing.invoices.reportPayment(prepared, payment, '7');
+    expect(await report(alone)).toMatchObject({ status: 'submitted', sentNow: true });
+    const again = { ...alone, previousAmount: 4351 };
+    expect(toReportedPayment(prepared.invoice, again).breakdown).not.toEqual(
+      toReportedPayment(prepared.invoice, alone).breakdown,
+    );
+    expect(await report(again)).toMatchObject({ status: 'submitted', sentNow: false });
+    expect(await report({ ...again, date: '2026-12-31' })).toEqual({ status: 'conflict' });
+    expect(provider.reportInvoicePayment).toHaveBeenCalledOnce();
   });
 
   it('only reports the amounts of a sale to a consumer', async () => {
