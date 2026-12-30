@@ -1,4 +1,4 @@
-import type { ElectronicAddress, ElectronicInvoice } from './model.ts';
+import type { ElectronicAddress, ElectronicInvoice, InvoiceScope } from './model.ts';
 import type { ReportedPayment } from './payments.ts';
 
 /**
@@ -85,7 +85,8 @@ export interface ElectronicInvoicingProvider {
   readonly name: string;
   readonly environment: 'sandbox' | 'production';
   /**
-   * Sends an invoice once.
+   * Sends an invoice once. With the scope `B2BINT`, it is declared to the administration instead: the
+   * customer, established abroad, receives nothing from the platform.
    *
    * Must throw `SUBMISSION_OUTCOME_UNKNOWN` when the provider may have received it without
    * confirming, and any other error only when it certainly did not take it.
@@ -112,6 +113,8 @@ export interface ElectronicInvoicingProvider {
     options: {
       /** Instant before which it cannot have been sent, in ISO 8601. */
       readonly sentAfter: string;
+      /** Scope of the invoice, for platforms that keep declarations apart. */
+      readonly scope: InvoiceScope;
     },
   ): Promise<{ readonly providerReference: string } | null>;
   /**

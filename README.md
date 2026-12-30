@@ -120,7 +120,7 @@ you need.
 | Reporting | `/reporting` | Says what must be sent to the tax administration, and when |
 | Webhooks | `/webhooks` | Checks, stores and processes events, in order or not, once |
 | Stores | `/postgres` | Keeps webhooks and submissions in PostgreSQL |
-| Platform | `/superpdp` | Connects to SUPER PDP. **Experimental**: never tried with an account |
+| Platform | `/superpdp` | Connects to SUPER PDP. Tried in its sandbox, not in production yet |
 
 ```mermaid
 flowchart LR
@@ -181,8 +181,8 @@ businesses in Monaco, public bodies, and consumers taxed in another member state
   refusal.
 - **Version 0.x**: the API may change between minor versions.
 - **Not an approved platform** (*plateforme agréée*). You need a contract with one to send invoices.
-- **SUPER PDP was never tried with an account.** Requests are tested against its published specification. VAT
-  and invoices are tested in a real Stripe sandbox.
+- **Nothing was sent in production yet.** VAT, invoices and SUPER PDP are tested in the real sandboxes of Stripe
+  and SUPER PDP, with invented customers.
 - **No report for your VAT returns** yet.
 - Electronic invoices in euros only.
 

@@ -103,6 +103,9 @@ export async function readEvents() {
 
 `message` may come from the customer: do not trust it as HTML.
 
+A sale to a business abroad is declared, not delivered: with SUPER PDP, its events
+[come later, and from elsewhere](./superpdp.md#sales-to-businesses-abroad).
+
 ## Correct an invalid invoice
 
 An invoice that the platform found `invalid` was never transmitted, so it does not exist. Correct the

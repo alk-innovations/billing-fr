@@ -1,7 +1,7 @@
 import { BillingFRError } from '../../core/errors.ts';
 import { formatAmount, type MinorUnits } from '../../core/money.ts';
 import { toCii } from '../../invoicing/cii.ts';
-import type { ElectronicAddress, ElectronicInvoice } from '../../invoicing/model.ts';
+import type { ElectronicAddress, ElectronicInvoice, InvoiceScope } from '../../invoicing/model.ts';
 import type { ReportedPayment } from '../../invoicing/payments.ts';
 import {
   type DirectoryLookup,
@@ -13,6 +13,7 @@ import {
 } from '../../invoicing/provider.ts';
 import type { ReportingProvider } from '../../reporting/provider.ts';
 import type { ReportedTransaction } from '../../reporting/records.ts';
+import { toForeignSale } from './foreign-sale.ts';
 import { asRecord, invalidResponse, SuperPdpClient, type SuperPdpClientOptions } from './http.ts';
 
 /** Options of {@link SuperPdpProvider}. */
@@ -30,18 +31,21 @@ export const SUPER_PDP_CAPABILITIES = {
   apiVersion: '1.45.0.beta',
   documentFormat: 'CII EN 16931',
   /**
-   * `validator`: the generated files pass the public validator of SUPER PDP. `contract`: tested
-   * against the published API description only, never against the sandbox.
+   * `sandbox`: tried with invented invoices in the sandbox of SUPER PDP. `contract`: tested against
+   * the published API description only. Nothing was tried in production.
    */
   verification: {
-    documentFormat: 'validator',
-    invoiceSubmission: 'contract',
-    creditNoteSubmission: 'contract',
-    invoiceEvents: 'contract',
-    directoryLookup: 'contract',
-    invoicePayments: 'contract',
-    transactionReporting: 'contract',
-    paymentReporting: 'contract',
+    documentFormat: 'sandbox',
+    invoiceSubmission: 'sandbox',
+    creditNoteSubmission: 'sandbox',
+    foreignSaleReporting: 'sandbox',
+    invoiceEvents: 'sandbox',
+    /** Refusals, rejections, and what the administration answers. */
+    refusals: 'contract',
+    directoryLookup: 'sandbox',
+    invoicePayments: 'sandbox',
+    transactionReporting: 'sandbox',
+    paymentReporting: 'sandbox',
   },
 } as const;
 
@@ -70,15 +74,23 @@ const STATUSES: Readonly<Record<string, InvoiceStatus>> = {
   'fr:212': 'payment_received',
   'fr:213': 'rejected',
   'fr:501': 'rejected',
+  // Of the report that holds a declaration. The administration may still reject one it received.
+  'ppf:ereporting': 'queued',
+  'ppf:ereporting-ack': 'queued',
+  'ppf:ereporting-response-ok': 'deposited',
+  'ppf:ereporting-rejected': 'invalid',
 };
 
 const PAGE = 1000;
 const RECORDS_PER_REQUEST = 500;
 const PAYMENT_RECEIVED = 'fr:212';
+const DECLARATIONS = '/v1.beta/b2bint_invoices';
+/** Declarations have their own numbers, so their references must differ from those of invoices. */
+const DECLARATION_PREFIX = 'b2bint:';
 
 /**
- * SUPER PDP, an accredited French platform. **Experimental**: written from its public API
- * description, and not tested against its sandbox yet. See {@link SUPER_PDP_CAPABILITIES}.
+ * SUPER PDP, an accredited French platform. Tried in its sandbox, not in production yet. See
+ * {@link SUPER_PDP_CAPABILITIES}.
  *
  * Data goes to `https://api.superpdp.tech`, which only answers from the European Union.
  *
@@ -110,13 +122,11 @@ export class SuperPdpProvider implements ElectronicInvoicingProvider, ReportingP
     options: { readonly externalId: string; readonly beforeSending?: () => Promise<void> },
   ): Promise<{ readonly providerReference: string }> {
     await this.#assertEnvironment();
+    if (invoice.scope === 'B2BINT') return this.#declare(invoice, options);
     const body = await this.#client.request({
       method: 'POST',
       path: '/v1.beta/invoices',
-      query: {
-        external_id: options.externalId,
-        processing_rule: invoice.scope === 'B2BINT' ? 'B2BInt' : 'B2B',
-      },
+      query: { external_id: options.externalId, processing_rule: 'B2B' },
       body: { contentType: 'application/xml', content: toCii(invoice) },
       repeat: 'once',
       beforeSending: options.beforeSending,
@@ -128,9 +138,13 @@ export class SuperPdpProvider implements ElectronicInvoicingProvider, ReportingP
 
   async findInvoice(
     externalId: string,
-    options: { readonly sentAfter: string },
+    options: { readonly sentAfter: string; readonly scope?: InvoiceScope },
   ): Promise<{ readonly providerReference: string } | null> {
     await this.#assertEnvironment();
+    if (options.scope === 'B2BINT') {
+      const declaration = await this.#findDeclaration(externalId);
+      return declaration && declaration['status'] !== 'error' ? referenceOf(declaration) : null;
+    }
     // There is no search by external_id. Invoices are read from the newest one, until they are too
     // old to be this one. The hour allows for clocks that disagree.
     const oldestUseful = Date.parse(options.sentAfter) - 3_600_000;
@@ -158,6 +172,96 @@ export class SuperPdpProvider implements ElectronicInvoicingProvider, ReportingP
       if (typeof oldest['id'] !== 'number') throw invalidResponse();
       before = oldest['id'];
     }
+  }
+
+  /**
+   * Declares a sale to a business abroad. SUPER PDP also takes such invoices, but then delivers them,
+   * and refuses those of customers without an electronic address.
+   */
+  async #declare(
+    invoice: ElectronicInvoice,
+    options: { readonly externalId: string; readonly beforeSending?: () => Promise<void> },
+  ): Promise<{ readonly providerReference: string }> {
+    const { externalId, beforeSending } = options;
+    const send = async () => {
+      const body = await this.#client.request({
+        method: 'POST',
+        path: DECLARATIONS,
+        body: json({ data: [toForeignSale(invoice, externalId)] }),
+        // One that exists already is ignored, and left out of the answer.
+        repeat: 'safe',
+        beforeSending,
+      });
+      return listOf(asRecord(body)['data'])[0];
+    };
+    const created = await send();
+    if (created) return referenceOf(created);
+    const existing = await this.#findDeclaration(externalId);
+    if (!existing) throw missingReference();
+    if (existing['status'] !== 'error') return referenceOf(existing);
+    // The administration rejected it. SUPER PDP asks to delete it, then to create it again.
+    await this.#client.request({
+      method: 'DELETE',
+      path: `${DECLARATIONS}/${String(existing['id'])}`,
+      repeat: 'safe',
+      beforeSending,
+    });
+    const replacement = await send();
+    if (!replacement) throw missingReference();
+    return referenceOf(replacement);
+  }
+
+  /** Reads declarations from the newest one: there is no search, and no creation date to stop at. */
+  async #findDeclaration(externalId: string): Promise<ApiRecord | null> {
+    let before: number | null = null;
+    for (;;) {
+      const page = asRecord(
+        await this.#client.request({
+          method: 'GET',
+          path: DECLARATIONS,
+          query: { order: 'desc', limit: PAGE, ending_before_id: before },
+          repeat: 'safe',
+        }),
+      );
+      const declarations = listOf(page['data']);
+      const found = declarations.find((declaration) => declaration['external_id'] === externalId);
+      if (found) return found;
+      const oldest = declarations.at(-1);
+      if (!oldest || page['has_more'] !== true) return null;
+      if (typeof oldest['id'] !== 'number') throw invalidResponse();
+      before = oldest['id'];
+    }
+  }
+
+  /** A declaration has no event of its own: those of the report that holds it stand for them. */
+  async #declarationEvents(providerReference: string): Promise<readonly InvoiceEvent[]> {
+    await this.#assertEnvironment();
+    const read = async (path: string, id: number) => {
+      const body = await this.#client.request({
+        method: 'GET',
+        path,
+        // The first one after the previous number is this one, unless it was deleted.
+        query: { order: 'asc', limit: 1, starting_after_id: id - 1 },
+        repeat: 'safe',
+      });
+      return listOf(asRecord(body)['data']).find((record) => record['id'] === id);
+    };
+    const id = Number(providerReference.slice(DECLARATION_PREFIX.length));
+    const reportId = (await read(DECLARATIONS, id))?.['ppf_ereporting_id'];
+    if (typeof reportId !== 'number') return [];
+    const report = await read('/v1.beta/ereportings', reportId);
+    return listOf(report?.['events']).map((event) => {
+      const code = String(event['status_code']);
+      return {
+        id: `ereporting:${String(event['id'])}`,
+        providerReference,
+        status: STATUSES[code] ?? 'other',
+        providerCode: code,
+        occurredAt: String(event['created_at']),
+        reasonCodes: [],
+        message: null,
+      };
+    });
   }
 
   async reportInvoicePayment(
@@ -278,7 +382,14 @@ export class SuperPdpProvider implements ElectronicInvoicingProvider, ReportingP
     );
   }
 
+  /**
+   * Events of one invoice, oldest first. A sale declared to the administration has none until SUPER
+   * PDP sends the report of the period, and `listInvoiceEvents` never returns them.
+   */
   async getInvoiceEvents(providerReference: string): Promise<readonly InvoiceEvent[]> {
+    if (providerReference.startsWith(DECLARATION_PREFIX)) {
+      return this.#declarationEvents(providerReference);
+    }
     const events: InvoiceEvent[] = [];
     for await (const event of this.#rawEvents(providerReference)) events.push(toEvent(event));
     return events;
@@ -407,6 +518,11 @@ const missingReference = () =>
     'SUPER PDP accepted the document without giving its identifier.',
     { remediation: 'Look for the document before sending it again.' },
   );
+
+function referenceOf(declaration: ApiRecord): { readonly providerReference: string } {
+  if (typeof declaration['id'] !== 'number') throw missingReference();
+  return { providerReference: `${DECLARATION_PREFIX}${declaration['id']}` };
+}
 
 /** `0225:100000009` */
 function addressOf(identifier: unknown): ElectronicAddress[] {

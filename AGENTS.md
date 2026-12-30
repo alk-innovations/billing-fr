@@ -43,6 +43,7 @@ pnpm docs:build                  # builds the site and checks its links
 DATABASE_URL=… pnpm test:postgres        # disposable database
 STRIPE_MOCK_URL=… pnpm test:stripe-mock  # local stripe-mock
 STRIPE_SECRET_KEY=… pnpm test:sandbox    # bills invented customers in a Stripe sandbox. Test key only
+SUPERPDP_CLIENT_ID=… SUPERPDP_CLIENT_SECRET=… SUPERPDP_BUYER_ADDRESS=… pnpm test:sandbox  # same for SUPER PDP
 ```
 
 ## Rules

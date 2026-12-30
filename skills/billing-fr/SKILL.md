@@ -216,5 +216,5 @@ examples are in [references/testing.md](references/testing.md).
 - [ ] Only test keys were used, and no subscription was changed without agreement.
 
 Report what you changed, the questions the seller still has to answer, the plans to approve, and that
-the configuration must be confirmed by an accountant. SUPER PDP support is experimental: say so if you
+the configuration must be confirmed by an accountant. SUPER PDP was only tried in its sandbox: say so if you
 used it.

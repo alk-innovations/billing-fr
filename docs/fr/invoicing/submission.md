@@ -105,6 +105,9 @@ export async function readEvents() {
 
 `message` peut venir du client : ne l’affichez pas tel quel en HTML.
 
+Une vente à une entreprise à l’étranger est déclarée, pas transmise : avec SUPER PDP, ses événements
+[arrivent plus tard, et d’ailleurs](./superpdp.md#sales-to-businesses-abroad).
+
 ## Corriger une facture invalide {#correct-an-invalid-invoice}
 
 Une facture que la plateforme a jugée `invalid` n’a jamais été transmise : elle n’existe donc pas.

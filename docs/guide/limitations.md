@@ -16,8 +16,8 @@ description: What the library does not do, and the assumptions you should check.
 
 ## Not verified yet
 
-- **SUPER PDP was never called with an account.** The adapter follows the published API description.
-  Try your own cases in the sandbox before production.
+- **SUPER PDP was only tried in its sandbox**, with invented invoices. What a customer answers, rejections and the
+  answers of the administration were never seen: the code follows the published API description.
 - **Some of Stripe is only tested with a simulation**: the payment itself in Checkout, connected accounts,
   subscription schedules and refunds that fail. Subscriptions, renewals, prorations, discounts, credit notes and
   the switch from Stripe Tax are tested in a real Stripe sandbox, before each version.
@@ -43,6 +43,7 @@ description: What the library does not do, and the assumptions you should check.
   See [how to avoid it](../stripe/migration.md).
 - Reports for your VAT returns, in France and for the One Stop Shop.
 - Sellers outside European France, or that do not charge VAT.
+- Payments of sales to businesses abroad. None has to be reported, since you owe no French VAT on them.
 - Purchases, self-billing, factoring, invoices issued by a third party.
 - Payments that Stripe does not record: bank transfers received elsewhere, customer balance, disputes.
   You can [report them yourself](../reporting/payments.md#money-stripe-does-not-know-about).

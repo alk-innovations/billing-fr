@@ -8,17 +8,23 @@ description: Connect SUPER PDP, try the sandbox, and know what is sent.
 [SUPER PDP](https://www.superpdp.tech/) is an approved French platform with a public API. The project
 has no link with it.
 
-::: warning Experimental
-The adapter follows the published API description (version 1.45.0.beta). It was **never used with an
-account**, not even in the sandbox. The only thing checked with SUPER PDP itself is the format of the
-invoices, with its public validator. Try your own cases before production.
+::: warning Tried in the sandbox, not in production
+Every operation was tried with invented invoices in the sandbox of SUPER PDP. No real invoice was ever sent, and
+the API is a beta (version 1.45.0.beta). See [what was checked](#what-is-covered), and try your own cases first.
 :::
 
 ## Connect
 
-1. Create an account on SUPER PDP, and a **sandbox** company.
-2. Create an application for that company. You get a client identifier and a secret.
-3. Pass them to the provider.
+1. Create an account on SUPER PDP. It comes with two made-up **sandbox** companies.
+2. Set the **VAT regime** of the company that sells. Without it, SUPER PDP refuses sales and payments to report,
+   with `PROVIDER_REQUEST_REJECTED`.
+3. Create an application for that company. You get a client identifier and a secret.
+4. Pass them to the provider.
+
+::: tip Do you already receive your invoices through another platform?
+An account and an application change nothing to that. Do not add a directory line to your real company in SUPER
+PDP, unless you want to receive your invoices there.
+:::
 
 ```ts
 import { SuperPdpProvider } from '@alk-innovations/billing-fr/superpdp';
@@ -42,11 +48,31 @@ The API only answers from the European Union: choose the region of your servers 
 ## Try the sandbox
 
 1. Set `environment: 'sandbox'` and use a Stripe test key.
-2. Give your seller and your customers identifiers of sandbox companies. Their SIREN may have a wrong
-   check digit: in test mode it is only a warning, `TEST_IDENTIFIER`.
-3. Finalize an invoice in Stripe, then `prepare` it and `submit` it.
-4. Read its events until `deposited`.
-5. Do the same with a credit note, a business abroad, a consumer and a payment.
+2. Give your seller the identifiers of the sandbox company your application belongs to: SIREN `000000002`, VAT
+   number `FR18000000002`, electronic address `000000002`.
+3. Send to the other one. Its electronic address looks like `315143296_XXX`: copy it from SUPER PDP. The platform
+   takes its first part for the SIREN of the customer.
+4. Finalize an invoice in Stripe, then `prepare` it and `submit` it.
+5. Read its events until `issued`. It takes a few seconds.
+6. Do the same with a credit note, a business abroad, a consumer and a payment.
+
+```ts
+import type { DeterminedTaxDecision } from '@alk-innovations/billing-fr/tax';
+
+export function prepareForSandbox(stripeId: string, decision: DeterminedTaxDecision) {
+  return billing.invoices.prepare(stripeId, {
+    decision,
+    directory: 'reachable', // made-up companies are not in the directory
+    buyer: {
+      siren: '315143296',
+      vatNumber: 'FR15000000001',
+      electronicAddress: { scheme: '0225', value: '315143296_XXX' }, // the address of your company
+    },
+  });
+}
+```
+
+The numbers of made-up companies have a wrong check digit. In test mode, it is only a warning: `TEST_IDENTIFIER`.
 
 Please [tell us](https://github.com/alk-innovations/billing-fr/issues) what you find, without any
 real data.
@@ -55,11 +81,25 @@ real data.
 
 | Operation | Checked with |
 |---|---|
-| Format of invoices and credit notes | The public validator of SUPER PDP |
-| Submission, events, directory | The published API description |
-| Payments, daily sales and payments | The published API description |
+| Invoices and credit notes, at one or several VAT rates | The sandbox, until `issued` |
+| Payments of invoices | The sandbox |
+| Directory | The sandbox |
+| Sales to businesses abroad | The sandbox, until the report was sent. Its content follows the official schema. |
+| Sales and payments of consumers | The sandbox accepted them |
+| What a customer answers, rejections, answers of the administration | The published API description |
 
 `SUPER_PDP_CAPABILITIES` holds the same information for your code.
+
+## Sales to businesses abroad
+
+The law asks you to **declare** these sales, not to deliver them. So `submit` sends the data of the invoice to
+SUPER PDP, for the administration only. Your customer needs no electronic address, and gets the PDF as before.
+
+- The reference starts with `b2bint:`.
+- SUPER PDP sends the report at the end of each period. Until then, `getInvoiceEvents` returns nothing.
+- `listInvoiceEvents` never returns these sales. Ask for the events of each one, once its period is over.
+- `invalid` means that the administration rejected the report. [Correct the sale and send it
+  again](./submission.md#correct-an-invalid-invoice): the library deletes the rejected one first.
 
 ## Failures
 
@@ -80,6 +120,7 @@ Error messages never quote the invoice. To see the explanations of SUPER PDP, se
 | Operation | What is sent |
 |---|---|
 | `submitInvoice` | The whole invoice: names, addresses, identifiers, lines and amounts |
+| `submitInvoice`, to a business abroad | Same, without the name and the address of the customer: its country, and its VAT number, or a code made from its country and its name |
 | `lookupCompany` | A SIREN |
 | `reportInvoicePayment` | Reference of the invoice, date, amounts by VAT rate, and the reason of a refund |
 | `reportTransactions`, `reportPayments` | Stripe identifier, date and amounts by VAT rate. Nothing about the customer. |

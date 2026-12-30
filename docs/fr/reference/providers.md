@@ -63,6 +63,9 @@ Trois règles comptent plus que les autres :
 3. **`beforeSending` s’appelle juste avant la requête.** Cette fonction vérifie que la facture est toujours
    réservée à ce worker. Si elle lève une erreur, n’envoyez rien.
 
+Une facture dont la portée est `B2BINT`, pour une entreprise à l’étranger, doit seulement être déclarée à
+l’administration. Si votre plateforme range les déclarations à part, `findInvoice` reçoit aussi la portée.
+
 Pour proposer une plateforme à ajouter à la bibliothèque, ouvrez une
 [demande de fournisseur](https://github.com/alk-innovations/billing-fr/issues/new/choose).
 

@@ -12,6 +12,7 @@ import {
 } from '../../../src/providers/superpdp/index.ts';
 import { toReportedTransaction } from '../../../src/reporting/index.ts';
 import {
+  declaration,
   directoryEntries,
   FakeSuperPdp,
   failure,
@@ -19,7 +20,13 @@ import {
   page,
   sentInvoice,
 } from '../../support/fake-superpdp.ts';
-import { invoiceDocument, options } from '../../support/stripe-documents.ts';
+import {
+  creditNoteDocument,
+  decide,
+  invoiceDocument,
+  options,
+  taxRate,
+} from '../../support/stripe-documents.ts';
 
 /** Contract tests: the answers are synthetic. They prove nothing about the real sandbox. */
 const POST = 'POST /v1.beta/invoices';
@@ -75,12 +82,6 @@ describe('submission', () => {
     expect(request?.headers.get('content-type')).toBe('application/xml');
     expect(request?.headers.get('authorization')).toBe('Bearer token-1');
     expect(request?.body).toContain('<ram:ID>EXEMPLE-0042</ram:ID>');
-  });
-
-  it('says that the invoice of a business abroad is for the administration only', async () => {
-    const api = new FakeSuperPdp().always(POST, () => sentInvoice(7));
-    await connect(api).submitInvoice({ ...invoice(), scope: 'B2BINT' }, { externalId: 'x' });
-    expect(api.calls[0]?.query).toMatchObject({ processing_rule: 'B2BInt' });
   });
 
   it('sends nothing with credentials of the other environment', async () => {
@@ -246,6 +247,272 @@ describe('submission', () => {
       sentNow: false,
     });
     expect(api.calls.filter(({ method }) => method === 'POST')).toHaveLength(1);
+  });
+});
+
+describe('sales to businesses abroad', () => {
+  const DECLARE = 'POST /v1.beta/b2bint_invoices';
+  const DECLARED = 'GET /v1.beta/b2bint_invoices';
+  const REPORTS = 'GET /v1.beta/ereportings';
+  const externalId = 'own:test:in_1';
+  const BELGIAN = 'BE0123456749';
+  const none = () => ({ data: [] });
+  const list = (data: object[], has_more = false) => ({ data, has_more });
+
+  /** An invoice to a business abroad, without any electronic address. */
+  function foreign(
+    customer: { country: string; postalCode?: string; vatNumber?: string; siren?: string } = {
+      country: 'BE',
+      vatNumber: BELGIAN,
+    },
+    change: Partial<Parameters<typeof mapStripeDocument>[1]> = {},
+    lines: Parameters<typeof invoiceDocument>[0] = [{ amount: 2000 }],
+  ): ElectronicInvoice {
+    const { country, postalCode, vatNumber, siren } = customer;
+    const taxDecision = decide(country, vatNumber);
+    const metadata = { billing_fr_treatment: taxDecision.treatment };
+    const result = mapStripeDocument(
+      invoiceDocument(
+        lines.map((line) => ({ ...line, rate: taxRate(0, { metadata }) })),
+        {
+          customer_address: {
+            line1: 'Rue Exemple 1',
+            line2: null,
+            postal_code: postalCode ?? '1000',
+            city: 'Exemple',
+            country,
+          },
+          customer_tax_ids: vatNumber ? [{ type: 'eu_vat', value: vatNumber }] : [],
+        },
+      ),
+      { ...options, scope: 'B2BINT', taxDecision, buyer: siren ? { siren } : {}, ...change },
+    );
+    if (result.status !== 'valid') throw new Error(JSON.stringify(result.issues));
+    return result.invoice;
+  }
+
+  async function declared(sale: ElectronicInvoice) {
+    const api = new FakeSuperPdp().always(DECLARE, () => list([declaration(9, externalId)]));
+    await connect(api).submitInvoice(sale, { externalId });
+    return JSON.parse(api.calls[0]?.body ?? '').data[0];
+  }
+
+  it('declares them, without delivering anything to the customer', async () => {
+    const api = new FakeSuperPdp().always(DECLARE, () => ({ data: [declaration(9, externalId)] }));
+    const sent = await connect(api).submitInvoice(foreign(), { externalId });
+    expect(sent).toEqual({ providerReference: 'b2bint:9' });
+    expect(api.calls).toHaveLength(1);
+    expect(JSON.parse(api.calls[0]?.body ?? '')).toMatchObject({
+      data: [
+        {
+          external_id: externalId,
+          direction: 'out',
+          number: 'EXEMPLE-0042',
+          issue_date: '2026-12-29',
+          type_code: '380',
+          currency_code: 'EUR',
+          business_process: { id: 'S1', type_id: 'urn.cpro.gouv.fr:1p0:ereporting' },
+          references: [],
+          seller: { country: 'FR', company_id: '100000009', company_id_scheme_id: '0002' },
+          buyer: {
+            country: 'BE',
+            company_id: BELGIAN,
+            company_id_scheme_id: '0223',
+            tax_registration_id: BELGIAN,
+            tax_registration_id_qualifying_id: 'VAT',
+          },
+          total: { tax_exclusive_amount: '20.00', tax_amount: '0.00', currency_code: 'EUR' },
+          tax_subtotals: [
+            {
+              taxable_amount: '20.00',
+              tax_amount: '0.00',
+              tax_category: { code: 'AE', percent: '0', exemption_reason_code: 'VATEX-EU-AE' },
+            },
+          ],
+          lines: [{ billed_quantity: '1', price: { amount: '20.00' } }],
+        },
+      ],
+    });
+  });
+
+  it('never sends the name or the address of the customer when a number identifies it', async () => {
+    const body = JSON.stringify(await declared(foreign()));
+    expect(body).not.toContain('Cliente');
+    expect(body).not.toContain('Rue Exemple');
+  });
+
+  it.each([
+    [
+      'outside the European Union, by its country and its name',
+      { country: 'US' },
+      { company_id: 'USCliente Exemple ', company_id_scheme_id: '0227' },
+    ],
+    // Rule G2.33: a SIREN never goes without a tax number, and there is no VAT number there.
+    [
+      'in French Guiana, by its SIREN, in place of a VAT number too',
+      { country: 'GF', postalCode: '97300', siren: '200000008' },
+      {
+        company_id: '200000008',
+        company_id_scheme_id: '0002',
+        tax_registration_id: '200000008',
+        tax_registration_id_qualifying_id: 'VAT',
+      },
+    ],
+  ])('identifies a business %s', async (_name, customer, expected) => {
+    expect((await declared(foreign(customer))).buyer).toEqual({
+      country: customer.country,
+      ...expected,
+    });
+  });
+
+  it('writes discounts, unit prices that do not divide, and the option for debits', async () => {
+    const sale = foreign(undefined, { seller: { ...options.seller, vatDueOn: 'debit' } }, [
+      { amount: 2400, discount: 400 },
+      { amount: 10_000, quantity: 3 },
+    ]);
+    expect(await declared(sale)).toMatchObject({
+      tax_due_date_type_code: '5',
+      total: { tax_exclusive_amount: '120.00' },
+      lines: [
+        {
+          price: { amount: '24.00' },
+          allowance_or_charges: [{ charge_indicator: false, amount: '4.00' }],
+        },
+        { billed_quantity: '3', price: { amount: '33.333333' } },
+      ],
+    });
+  });
+
+  it('declares a credit note, with the invoice it corrects', async () => {
+    const taxDecision = decide('BE', BELGIAN);
+    const metadata = { billing_fr_treatment: taxDecision.treatment };
+    const document = creditNoteDocument([
+      { amount: 500, description: 'Geste commercial', rate: taxRate(0, { metadata }) },
+    ]);
+    const result = mapStripeDocument(
+      {
+        ...document,
+        invoice: {
+          ...document.invoice,
+          customer_address: {
+            line1: 'Rue Exemple 1',
+            line2: null,
+            postal_code: '1000',
+            city: 'Exemple',
+            country: 'BE',
+          },
+          customer_tax_ids: [{ type: 'eu_vat', value: BELGIAN }],
+        },
+      },
+      { ...options, scope: 'B2BINT', taxDecision, buyer: {} },
+    );
+    if (result.status !== 'valid') throw new Error(JSON.stringify(result.issues));
+    expect(await declared(result.invoice)).toMatchObject({
+      type_code: '381',
+      number: 'EXEMPLE-0042-CN-01',
+      references: [{ ref_id: 'EXEMPLE-0042', issue_date: '2026-12-29' }],
+      total: { tax_exclusive_amount: '5.00' },
+    });
+  });
+
+  it('recognizes one that was already declared', async () => {
+    const api = new FakeSuperPdp()
+      .sequence(DECLARE, () => failure(502), none)
+      .sequence(
+        DECLARED,
+        () => list([declaration(12, 'other')], true),
+        () => list([declaration(9, externalId)]),
+      );
+    const sent = await settle(connect(api).submitInvoice(foreign(), { externalId }));
+    expect(sent).toEqual({ providerReference: 'b2bint:9' });
+    expect(api.calls.at(-1)?.query).toMatchObject({ ending_before_id: '12', order: 'desc' });
+  });
+
+  it('replaces one the administration rejected', async () => {
+    const api = new FakeSuperPdp()
+      .sequence(DECLARE, none, () => ({ data: [declaration(10, externalId)] }))
+      .always(DECLARED, () => list([declaration(9, externalId, { status: 'error' })]))
+      .always('DELETE /v1.beta/b2bint_invoices/{id}', () => new Response(null, { status: 204 }));
+    const sent = await connect(api).submitInvoice(foreign(), { externalId });
+    expect(sent).toEqual({ providerReference: 'b2bint:10' });
+    expect(api.calls.map(({ method, path }) => `${method} ${path}`)).toEqual([
+      DECLARE,
+      DECLARED,
+      'DELETE /v1.beta/b2bint_invoices/9',
+      DECLARE,
+    ]);
+  });
+
+  it('does not pretend that a sale was declared when it cannot be found', async () => {
+    const api = new FakeSuperPdp().always(DECLARE, none).always(DECLARED, () => list([]));
+    await expect(connect(api).submitInvoice(foreign(), { externalId })).rejects.toMatchObject({
+      code: 'SUBMISSION_OUTCOME_UNKNOWN',
+    });
+  });
+
+  it.each([
+    ['pending', { providerReference: 'b2bint:9' }],
+    ['sent', { providerReference: 'b2bint:9' }],
+    ['error', null],
+  ])('looks for one that is %s among declarations', async (status, expected) => {
+    const api = new FakeSuperPdp().always(DECLARED, () =>
+      list([declaration(9, externalId, { status })]),
+    );
+    const search = { sentAfter: '2026-12-29T09:00:00Z', scope: 'B2BINT' } as const;
+    expect(await connect(api).findInvoice(externalId, search)).toEqual(expected);
+    expect(await connect(api).findInvoice('unknown', search)).toBeNull();
+  });
+
+  it('follows the report that holds a declaration', async () => {
+    const event = (id: number, status_code: string) => ({
+      id,
+      status_code,
+      created_at: '2027-01-10T08:00:00Z',
+    });
+    const report = {
+      id: 5,
+      company_id: 1,
+      kind: 'transaction',
+      role_code: 'SE',
+      start_period: '2026-12-21',
+      end_period: '2026-12-31',
+      events: [
+        event(1, 'ppf:ereporting'),
+        event(2, 'ppf:ereporting-ack'),
+        event(3, 'ppf:ereporting-ack-error'),
+        event(4, 'ppf:ereporting-rejected'),
+        event(5, 'ppf:ereporting-response-ok'),
+      ],
+    };
+    const api = new FakeSuperPdp()
+      .always(DECLARED, () => list([declaration(9, externalId, { ppf_ereporting_id: 5 })]))
+      .always(REPORTS, () => list([report]));
+    const events = await connect(api).getInvoiceEvents('b2bint:9');
+    expect(events.map(({ status }) => status)).toEqual([
+      'queued',
+      'queued',
+      'other',
+      'invalid',
+      'deposited',
+    ]);
+    expect(events[0]).toEqual({
+      id: 'ereporting:1',
+      providerReference: 'b2bint:9',
+      status: 'queued',
+      providerCode: 'ppf:ereporting',
+      occurredAt: '2027-01-10T08:00:00Z',
+      reasonCodes: [],
+      message: null,
+    });
+    expect(api.calls.map(({ query }) => query['starting_after_id'])).toEqual(['8', '4']);
+  });
+
+  it.each([
+    ['waits for its report', () => list([declaration(9, externalId)])],
+    ['was deleted', () => list([declaration(12, 'other', { ppf_ereporting_id: 5 })])],
+  ])('has no event for a declaration that %s', async (_name, answer) => {
+    const api = new FakeSuperPdp().always(DECLARED, answer);
+    expect(await connect(api).getInvoiceEvents('b2bint:9')).toEqual([]);
   });
 });
 

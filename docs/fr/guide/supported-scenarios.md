@@ -71,7 +71,8 @@ Les requêtes sont aussi vérifiées avec la spécification que Stripe publie, g
 | Conversion et contrôle des factures et des avoirs | ✅ |
 | Format CII, contrôlé avec le schéma, la norme EN 16931 et les règles françaises | ✅ |
 | Aiguillage des ventes et des paiements, périodes et échéances | ✅ |
-| Tout ce qui est envoyé à SUPER PDP | 🧪 |
+| SUPER PDP : factures, avoirs, paiements, ventes à des particuliers et à des entreprises à l’étranger | 🔬 |
+| SUPER PDP : refus, rejets, réponses de l’administration | 🧪 |
 | Professionnels à Monaco | ✋ Aucun texte officiel ne dit comment les déclarer |
 | Particuliers d’un autre État membre, taxés dans leur pays | ✋ Aucun texte officiel ne tranche |
 | Organismes publics (Chorus Pro) | ✋ |

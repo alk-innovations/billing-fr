@@ -33,8 +33,8 @@ person must look at.
 - Submissions need durable storage. `PostgresSubmissionStore` is provided. The in-memory one is for
   tests.
 - `findInvoice` is a required method of a provider. One that cannot search cannot be used safely.
-- The guarantee depends on the provider showing within five minutes what it received. This is
-  documented as an assumption, since it could not be tested without a sandbox account.
+- The guarantee depends on the provider showing within five minutes what it received. SUPER PDP
+  shows an invoice at once in its sandbox.
 - An invoice the provider found invalid was never transmitted, so `reopen` allows it to be sent again
   under the same number. `findInvoice` ignores it, since the corrected invoice has the same
   identifier. A refused or rejected one is final.

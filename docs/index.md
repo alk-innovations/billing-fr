@@ -61,7 +61,7 @@ if (decision.status === 'determined') {
 ## What to know before you choose it
 
 - **Version 0.x.** The VAT rules are tested against official texts. The connection to the SUPER PDP
-  platform follows its published API, and was never tried with an account.
+  platform was tried in its sandbox, never with a real invoice.
 - **For sellers in European France** who charge VAT and sell software or services. Others get an
   explicit refusal.
 - **Not an approved platform.** You need a contract with one to send electronic invoices.

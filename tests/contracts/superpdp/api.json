@@ -198,9 +198,416 @@
         "type": "object"
       },
       "response": "b2c_payment_list"
+    },
+    "GET /v1.beta/b2bint_invoices": {
+      "query": {
+        "ending_before_id": {
+          "type": "integer"
+        },
+        "starting_after_id": {
+          "type": "integer"
+        },
+        "order": {
+          "default": "asc",
+          "enum": ["asc", "desc"],
+          "type": "string"
+        },
+        "limit": {
+          "default": 100,
+          "maximum": 1000,
+          "type": "integer"
+        },
+        "ppf_ereporting_id": {
+          "type": "integer"
+        },
+        "invoice_id": {
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "contentTypes": [],
+      "response": "list_b2bint_invoices"
+    },
+    "POST /v1.beta/b2bint_invoices": {
+      "query": {},
+      "required": [],
+      "contentTypes": ["application/json"],
+      "body": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/schemas/b2bint_invoice"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["data"],
+        "type": "object"
+      },
+      "response": "created_b2bint_invoices"
+    },
+    "DELETE /v1.beta/b2bint_invoices/{id}": {
+      "query": {},
+      "required": [],
+      "contentTypes": []
+    },
+    "GET /v1.beta/ereportings": {
+      "query": {
+        "role_code": {
+          "enum": ["SE", "BY"],
+          "type": "string"
+        },
+        "order": {
+          "default": "asc",
+          "enum": ["asc", "desc"],
+          "type": "string"
+        },
+        "starting_after_id": {
+          "type": "integer"
+        },
+        "ending_before_id": {
+          "type": "integer"
+        },
+        "limit": {
+          "default": 100,
+          "maximum": 1000,
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "contentTypes": [],
+      "response": "list_ppf_ereportings"
     }
   },
   "schemas": {
+    "b2bint_allowance_or_charge": {
+      "properties": {
+        "amount": {
+          "format": "decimal",
+          "type": "string"
+        },
+        "charge_indicator": {
+          "type": "boolean"
+        },
+        "tax_category_code": {
+          "type": "string"
+        },
+        "tax_percent": {
+          "format": "decimal",
+          "type": "string"
+        }
+      },
+      "required": ["charge_indicator"],
+      "type": "object"
+    },
+    "b2bint_contact": {
+      "properties": {
+        "company_id": {
+          "type": "string"
+        },
+        "company_id_scheme_id": {
+          "type": "string"
+        },
+        "country": {
+          "type": "string"
+        },
+        "tax_registration_id": {
+          "type": "string"
+        },
+        "tax_registration_id_qualifying_id": {
+          "type": "string"
+        }
+      },
+      "required": ["country"],
+      "type": "object"
+    },
+    "b2bint_delivery": {
+      "properties": {
+        "date": {
+          "format": "date",
+          "type": "string"
+        },
+        "location": {
+          "$ref": "#/schemas/location"
+        }
+      },
+      "type": "object"
+    },
+    "b2bint_invoice": {
+      "properties": {
+        "allowance_or_charges": {
+          "items": {
+            "$ref": "#/schemas/b2bint_allowance_or_charge"
+          },
+          "type": "array"
+        },
+        "business_process": {
+          "$ref": "#/schemas/business_process"
+        },
+        "buyer": {
+          "$ref": "#/schemas/b2bint_contact"
+        },
+        "currency_code": {
+          "type": "string"
+        },
+        "deliveries": {
+          "items": {
+            "$ref": "#/schemas/b2bint_delivery"
+          },
+          "type": "array"
+        },
+        "direction": {
+          "$ref": "#/schemas/direction"
+        },
+        "due_date": {
+          "format": "date",
+          "type": "string"
+        },
+        "external_id": {
+          "maxLength": 64,
+          "type": "string"
+        },
+        "id": {
+          "readOnly": true,
+          "type": "integer"
+        },
+        "invoice_id": {
+          "readOnly": true,
+          "type": "integer"
+        },
+        "invoice_period": {
+          "$ref": "#/schemas/invoice_period"
+        },
+        "issue_date": {
+          "format": "date",
+          "type": "string"
+        },
+        "lines": {
+          "items": {
+            "$ref": "#/schemas/b2bint_invoice_line"
+          },
+          "type": "array"
+        },
+        "notes": {
+          "items": {
+            "$ref": "#/schemas/b2bint_note"
+          },
+          "type": "array"
+        },
+        "number": {
+          "type": "string"
+        },
+        "ppf_ereporting_id": {
+          "readOnly": true,
+          "type": "integer"
+        },
+        "references": {
+          "items": {
+            "$ref": "#/schemas/b2bint_referenced_document"
+          },
+          "type": "array"
+        },
+        "seller": {
+          "$ref": "#/schemas/b2bint_contact"
+        },
+        "seller_tax_representative_id": {
+          "type": "string"
+        },
+        "seller_tax_representative_id_scheme_id": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/schemas/ereporting_data_status"
+        },
+        "tax_due_date_type_code": {
+          "type": "string"
+        },
+        "tax_subtotals": {
+          "items": {
+            "$ref": "#/schemas/b2bint_tax_subtotal"
+          },
+          "type": "array"
+        },
+        "total": {
+          "$ref": "#/schemas/total"
+        },
+        "type_code": {
+          "type": "string"
+        },
+        "user_ereporting_id": {
+          "readOnly": true,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "status",
+        "direction",
+        "number",
+        "issue_date",
+        "type_code",
+        "business_process",
+        "seller",
+        "buyer",
+        "total",
+        "tax_subtotals"
+      ],
+      "type": "object"
+    },
+    "b2bint_invoice_line": {
+      "properties": {
+        "allowance_or_charges": {
+          "items": {
+            "$ref": "#/schemas/b2bint_allowance_or_charge"
+          },
+          "type": "array"
+        },
+        "billed_quantity": {
+          "format": "decimal",
+          "type": "string"
+        },
+        "billed_quantity_unit_code": {
+          "type": "string"
+        },
+        "delivery": {
+          "$ref": "#/schemas/b2bint_line_delivery"
+        },
+        "invoice_period": {
+          "$ref": "#/schemas/invoice_period"
+        },
+        "notes": {
+          "items": {
+            "$ref": "#/schemas/b2bint_line_note"
+          },
+          "type": "array"
+        },
+        "price": {
+          "$ref": "#/schemas/price"
+        },
+        "product_name": {
+          "type": "string"
+        },
+        "referenced_document": {
+          "$ref": "#/schemas/line_referenced_document"
+        }
+      },
+      "type": "object"
+    },
+    "b2bint_invoice_list": {
+      "properties": {
+        "data": {
+          "items": {
+            "$ref": "#/schemas/b2bint_invoice"
+          },
+          "type": "array"
+        },
+        "has_more": {
+          "type": "boolean"
+        }
+      },
+      "required": ["has_more", "data"],
+      "type": "object"
+    },
+    "b2bint_line_delivery": {
+      "properties": {
+        "location": {
+          "$ref": "#/schemas/b2bint_line_location"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "b2bint_line_location": {
+      "properties": {
+        "city_name": {
+          "type": "string"
+        },
+        "country_id": {
+          "type": "string"
+        },
+        "country_subentity": {
+          "type": "string"
+        },
+        "line_one": {
+          "type": "string"
+        },
+        "postal_zone": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "b2bint_line_note": {
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "comment": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "b2bint_note": {
+      "properties": {
+        "content": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "b2bint_referenced_document": {
+      "properties": {
+        "issue_date": {
+          "format": "date",
+          "type": "string"
+        },
+        "ref_id": {
+          "type": "string"
+        }
+      },
+      "required": ["ref_id"],
+      "type": "object"
+    },
+    "b2bint_tax_category": {
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "exemption_reason": {
+          "type": "string"
+        },
+        "exemption_reason_code": {
+          "type": "string"
+        },
+        "percent": {
+          "format": "decimal",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "b2bint_tax_subtotal": {
+      "properties": {
+        "tax_amount": {
+          "format": "decimal",
+          "type": "string"
+        },
+        "tax_category": {
+          "$ref": "#/schemas/b2bint_tax_category"
+        },
+        "taxable_amount": {
+          "format": "decimal",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "b2c_payment": {
       "properties": {
         "date": {
@@ -345,6 +752,18 @@
         }
       },
       "required": ["tax_percent", "taxable_amount", "tax_total"],
+      "type": "object"
+    },
+    "business_process": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type_id": {
+          "type": "string"
+        }
+      },
+      "required": ["id", "type_id"],
       "type": "object"
     },
     "company": {
@@ -540,6 +959,18 @@
       ],
       "type": "object"
     },
+    "created_b2bint_invoices": {
+      "properties": {
+        "data": {
+          "items": {
+            "$ref": "#/schemas/b2bint_invoice"
+          },
+          "type": "array"
+        }
+      },
+      "required": ["data"],
+      "type": "object"
+    },
     "direction": {
       "enum": ["in", "out"],
       "type": "string"
@@ -552,7 +983,8 @@
     },
     "ereporting_data_status": {
       "enum": ["pending", "to_send", "sent", "error"],
-      "type": "string"
+      "type": "string",
+      "readOnly": true
     },
     "event": {
       "properties": {
@@ -880,6 +1312,34 @@
       "required": ["id", "company_id", "created_at", "direction"],
       "type": "object"
     },
+    "invoice_period": {
+      "properties": {
+        "end": {
+          "format": "date",
+          "type": "string"
+        },
+        "start": {
+          "format": "date",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "line_referenced_document": {
+      "properties": {
+        "issue_date": {
+          "format": "date",
+          "type": "string"
+        },
+        "ref_id": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "list_b2bint_invoices": {
+      "$ref": "#/schemas/b2bint_invoice_list"
+    },
     "list_b2c_transactions": {
       "properties": {
         "data": {
@@ -953,6 +1413,121 @@
         }
       },
       "required": ["data", "count", "has_after", "has_before"],
+      "type": "object"
+    },
+    "list_ppf_ereportings": {
+      "properties": {
+        "data": {
+          "items": {
+            "$ref": "#/schemas/ppf_ereporting"
+          },
+          "type": "array"
+        },
+        "has_more": {
+          "type": "boolean"
+        }
+      },
+      "required": ["data", "has_more"],
+      "type": "object"
+    },
+    "location": {
+      "properties": {
+        "city_name": {
+          "type": "string"
+        },
+        "country_id": {
+          "type": "string"
+        },
+        "country_subentity": {
+          "type": "string"
+        },
+        "line_one": {
+          "type": "string"
+        },
+        "line_three": {
+          "type": "string"
+        },
+        "line_two": {
+          "type": "string"
+        },
+        "postal_zone": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "ppf_ereporting": {
+      "properties": {
+        "company_id": {
+          "type": "integer"
+        },
+        "end_period": {
+          "format": "date",
+          "type": "string"
+        },
+        "events": {
+          "items": {
+            "$ref": "#/schemas/ppf_ereporting_event"
+          },
+          "type": "array"
+        },
+        "id": {
+          "type": "integer"
+        },
+        "kind": {
+          "enum": ["transaction", "payment"],
+          "type": "string"
+        },
+        "role_code": {
+          "enum": ["BY", "SE"],
+          "type": "string"
+        },
+        "start_period": {
+          "format": "date",
+          "type": "string"
+        }
+      },
+      "required": ["id", "company_id", "kind", "start_period", "end_period", "events", "role_code"],
+      "type": "object"
+    },
+    "ppf_ereporting_event": {
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "id": {
+          "type": "integer"
+        },
+        "status_code": {
+          "enum": [
+            "ppf:ereporting",
+            "ppf:ereporting-ack",
+            "ppf:ereporting-ack-error",
+            "ppf:ereporting-rejected",
+            "ppf:ereporting-response-ok"
+          ],
+          "type": "string"
+        }
+      },
+      "required": ["id", "status_code", "created_at"],
+      "type": "object"
+    },
+    "price": {
+      "properties": {
+        "allowance_charge_amount": {
+          "format": "decimal",
+          "type": "string"
+        },
+        "allowance_charge_base_amount": {
+          "format": "decimal",
+          "type": "string"
+        },
+        "amount": {
+          "format": "decimal",
+          "type": "string"
+        }
+      },
       "type": "object"
     },
     "processing_rule": {
@@ -1031,6 +1606,23 @@
         "fr:220"
       ],
       "type": "string"
+    },
+    "total": {
+      "properties": {
+        "currency_code": {
+          "type": "string"
+        },
+        "tax_amount": {
+          "format": "decimal",
+          "type": "string"
+        },
+        "tax_exclusive_amount": {
+          "format": "decimal",
+          "type": "string"
+        }
+      },
+      "required": ["tax_amount"],
+      "type": "object"
     },
     "vat_regime": {
       "enum": ["monthly", "quarterly", "simplified", "vat_exemption"],

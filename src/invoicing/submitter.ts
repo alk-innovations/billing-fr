@@ -133,7 +133,11 @@ export class InvoiceSubmitter {
       key: this.#key(invoice),
       contentHash: contentHash(invoice),
       foundBy: 'identifier',
-      find: () => this.#provider.findInvoice(externalId, { sentAfter: invoice.source.finalizedAt }),
+      find: () =>
+        this.#provider.findInvoice(externalId, {
+          sentAfter: invoice.source.finalizedAt,
+          scope: invoice.scope,
+        }),
       send: (beforeSending) => this.#provider.submitInvoice(invoice, { externalId, beforeSending }),
     });
   }
@@ -157,6 +161,13 @@ export class InvoiceSubmitter {
     payment: ReportedPayment,
   ): Promise<PaymentReportResult> {
     this.#assertCanSend(invoice);
+    if (invoice.scope === 'B2BINT') {
+      throw new BillingFRError(
+        'INVALID_ARGUMENT',
+        'Payments of sales to businesses abroad are not reported: you owe no French VAT on them.',
+        { remediation: 'Call reportPayment only when routeSale answers `invoice_status`.' },
+      );
+    }
     return this.#once({
       // An invoice that was reopened has another reference, and none of its payments yet.
       key: `${this.#key(invoice)}:${providerReference}:${payment.id}`,

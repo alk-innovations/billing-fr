@@ -64,6 +64,9 @@ Three rules matter more than the others:
 3. **`beforeSending` comes right before the request.** It checks that this worker still owns the
    invoice. If it throws, send nothing.
 
+An invoice with the scope `B2BINT`, for a business abroad, must only be declared to the administration. If your
+platform keeps declarations apart, `findInvoice` receives the scope too.
+
 To propose a platform for the library, open a
 [provider request](https://github.com/alk-innovations/billing-fr/issues/new/choose).
 

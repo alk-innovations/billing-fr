@@ -16,8 +16,8 @@ description: Ce que la bibliothèque ne fait pas, et les hypothèses à vérifie
 
 ## Pas encore vérifié
 
-- **SUPER PDP n’a jamais été appelé avec un compte.** L’adaptateur suit la description publiée de l’API.
-  Essayez vos propres cas dans le bac à sable avant de passer en production.
+- **SUPER PDP n’a été essayé que dans son bac à sable**, avec des factures inventées. Les réponses d’un client, les
+  rejets et les réponses de l’administration n’ont jamais été observés : le code suit la description publiée de l’API.
 - **Une partie de Stripe n’est testée qu’avec une simulation** : le paiement lui-même dans Checkout, les comptes
   connectés, les calendriers d’abonnement et les remboursements qui échouent. Les abonnements, les
   renouvellements, les proratas, les remises, les avoirs et le passage depuis Stripe Tax sont testés dans un vrai
@@ -45,6 +45,8 @@ description: Ce que la bibliothèque ne fait pas, et les hypothèses à vérifie
   lui donne le nouveau taux. Voir [comment l’éviter](../stripe/migration.md).
 - Les rapports pour vos déclarations de TVA, en France et au guichet unique (OSS).
 - Les vendeurs établis hors de France européenne, ou qui ne facturent pas la TVA.
+- Les paiements des ventes à des entreprises à l’étranger. Aucun n’est à déclarer, car vous ne devez pas de TVA
+  française dessus.
 - Les achats, l’autofacturation, l’affacturage, les factures émises par un tiers.
 - Les paiements que Stripe n’enregistre pas : virements bancaires reçus ailleurs, solde du client, litiges.
   Vous pouvez [les déclarer vous-même](../reporting/payments.md#money-stripe-does-not-know-about).

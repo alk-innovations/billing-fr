@@ -70,7 +70,8 @@ Requests are also checked against the specification Stripe publishes, with
 | Mapping and checks of invoices and credit notes | ✅ |
 | CII format, checked against the schema, EN 16931 and the French rules | ✅ |
 | Routing of sales and payments, periods and deadlines | ✅ |
-| Everything sent to SUPER PDP | 🧪 |
+| SUPER PDP: invoices, credit notes, payments, sales to consumers and to businesses abroad | 🔬 |
+| SUPER PDP: refusals, rejections, answers of the administration | 🧪 |
 | Businesses in Monaco | ✋ No official text says how to report them |
 | Consumers of another member state, taxed in their country | ✋ No official text settles it |
 | Public bodies (Chorus Pro) | ✋ |
