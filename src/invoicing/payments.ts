@@ -44,6 +44,11 @@ export interface PaymentInput {
   readonly date: DateInput;
   /** VAT included, in cents. Negative when money was given back. */
   readonly amount: MinorUnits;
+  /**
+   * Sum of the earlier payments of the invoice, in cents. With it, all the payments of an invoice add
+   * up to its amount at each VAT rate. Without it, each one is rounded alone. Defaults to 0.
+   */
+  readonly previousAmount?: MinorUnits;
   /** Why money was given back. Defaults to "Remboursement". */
   readonly reason?: string;
 }
@@ -57,16 +62,20 @@ export function toReportedPayment(
   payment: PaymentInput,
 ): ReportedPayment {
   const { vatBreakdown, source } = invoice;
-  const shares = allocateAmount(
-    payment.amount,
-    vatBreakdown.map(({ taxableAmount, taxAmount }) => sumAmounts([taxableAmount, taxAmount])),
-  );
+  const billed = vatBreakdown.map((line) => sumAmounts([line.taxableAmount, line.taxAmount]));
+  const { previousAmount = 0 } = payment;
+  // Splits everything received so far: rounding each payment alone can move a cent to another rate.
+  const before = allocateAmount(previousAmount, billed);
+  const after = allocateAmount(sumAmounts([previousAmount, payment.amount]), billed);
+  const shares = after.map((share, index) => sumAmounts([share, -(before[index] ?? 0)]));
   const defaultReason =
     payment.amount < 0
       ? 'Remboursement'
-      : shares.some((share) => share < 0)
-        ? 'Crédit déduit sur la facture'
-        : null;
+      : shares.every((share) => share >= 0)
+        ? null
+        : billed.some((amount) => amount < 0)
+          ? 'Crédit déduit sur la facture'
+          : 'Arrondi';
   return {
     id: documentId({ ...source, stripeId: payment.id }),
     livemode: source.livemode,
@@ -126,9 +135,13 @@ export interface StripePayment extends PaymentInput {
   readonly type: 'payment' | 'refund';
   /** Day Stripe marked it as paid. Replace it if you count another day, such as the payout. */
   readonly date: CalendarDate;
+  /** Always 0 for a refund, which is rounded alone: an earlier refund can still fail. */
+  readonly previousAmount: MinorUnits;
 }
 
 const idOf = (value: Expandable) => (typeof value === 'string' ? value : value.id);
+const orderOf = ({ id, status_transitions: { paid_at: paidAt } }: StripeInvoicePaymentLike) =>
+  `${String(paidAt ?? 0).padStart(12, '0')} ${id}`;
 
 /**
  * Reads the payments of an invoice and their refunds from Stripe, oldest first. Refunds are
@@ -151,7 +164,10 @@ export async function loadStripePayments(
   const request = options.stripeAccount ? { stripeAccount: options.stripeAccount } : {};
   const found: StripePayment[] = [];
   const params = { invoice: invoiceId, status: 'paid', limit: 100 } as const;
-  for (const item of await collect(stripe.invoicePayments.list(params, request))) {
+  const listed = await collect(stripe.invoicePayments.list(params, request));
+  let previousAmount = 0;
+  // Always in the same order, so that a payment is split in the same way each time.
+  for (const item of [...listed].sort((a, b) => (orderOf(a) < orderOf(b) ? -1 : 1))) {
     const { paid_at: paidAt } = item.status_transitions;
     if (!item.amount_paid || paidAt === null) continue;
     found.push({
@@ -159,7 +175,9 @@ export async function loadStripePayments(
       id: item.id,
       date: calendarDateFromUnixSeconds(paidAt),
       amount: item.amount_paid,
+      previousAmount,
     });
+    previousAmount = sumAmounts([previousAmount, item.amount_paid]);
     const { payment_intent: intent, charge } = item.payment;
     const source = intent
       ? { payment_intent: idOf(intent) }
@@ -175,6 +193,7 @@ export async function loadStripePayments(
         id: refund.id,
         date: calendarDateFromUnixSeconds(refund.created),
         amount: -refund.amount,
+        previousAmount: 0,
       });
     }
     if (refunds.length === 0) continue;
@@ -196,8 +215,6 @@ async function isFirstPaymentOf(
     status: 'paid',
     limit: 100,
   } as const;
-  const orderOf = ({ id, status_transitions: { paid_at: paidAt } }: StripeInvoicePaymentLike) =>
-    `${String(paidAt ?? 0).padStart(12, '0')} ${id}`;
   for await (const other of stripe.invoicePayments.list(params, request)) {
     if (orderOf(other) < orderOf(payment)) return false;
   }
