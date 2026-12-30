@@ -1,4 +1,4 @@
-import { BillingFRError } from '../../core/errors.ts';
+import { BillingFRError, isBillingFRError } from '../../core/errors.ts';
 import { formatAmount, type MinorUnits } from '../../core/money.ts';
 import { toCii } from '../../invoicing/cii.ts';
 import type { ElectronicAddress, ElectronicInvoice, InvoiceScope } from '../../invoicing/model.ts';
@@ -78,6 +78,7 @@ const STATUSES: Readonly<Record<string, InvoiceStatus>> = {
   'ppf:ereporting': 'queued',
   'ppf:ereporting-ack': 'queued',
   'ppf:ereporting-response-ok': 'deposited',
+  'ppf:ereporting-ack-error': 'invalid',
   'ppf:ereporting-rejected': 'invalid',
 };
 
@@ -143,7 +144,8 @@ export class SuperPdpProvider implements ElectronicInvoicingProvider, ReportingP
     await this.#assertEnvironment();
     if (options.scope === 'B2BINT') {
       const declaration = await this.#findDeclaration(externalId);
-      return declaration && declaration['status'] !== 'error' ? referenceOf(declaration) : null;
+      if (declaration) return declaration.isRejected ? null : declaration.reference;
+      // Version 0.1 sent these sales as invoices: one of them may have arrived.
     }
     // There is no search by external_id. Invoices are read from the newest one, until they are too
     // old to be this one. The hour allows for clocks that disagree.
@@ -191,31 +193,45 @@ export class SuperPdpProvider implements ElectronicInvoicingProvider, ReportingP
         repeat: 'once',
         beforeSending,
       });
-      return listOf(asRecord(body)['data'])[0];
+      const { data } = asRecord(body);
+      if (!Array.isArray(data)) throw missingReference();
+      return data.length > 0 ? referenceOf(asRecord(data[0])) : null;
     };
     const created = await send();
-    if (created) return referenceOf(created);
+    if (created) return created;
     // One that exists already is ignored, and left out of the answer. SUPER PDP has it: until it is
     // found, no error may say that nothing was sent.
     const existing = await this.#findDeclaration(externalId).catch((cause: unknown) => {
       throw missingReference(cause);
     });
     if (!existing) throw missingReference();
-    if (existing['status'] !== 'error') return referenceOf(existing);
+    if (!existing.isRejected) return existing.reference;
     // The administration rejected it. SUPER PDP asks to delete it, then to create it again.
-    await this.#client.request({
-      method: 'DELETE',
-      path: `${DECLARATIONS}/${String(existing['id'])}`,
-      repeat: 'safe',
-      beforeSending,
-    });
+    let refusal: unknown;
+    try {
+      await this.#client.request({
+        method: 'DELETE',
+        path: `${DECLARATIONS}/${existing.id}`,
+        repeat: 'safe',
+        beforeSending,
+      });
+    } catch (error) {
+      if (!isBillingFRError(error) || error.code !== 'PROVIDER_REQUEST_REJECTED') throw error;
+      // The same answer for one that is already deleted, and for one that may not be.
+      refusal = error;
+    }
     const replacement = await send();
-    if (!replacement) throw missingReference();
-    return referenceOf(replacement);
+    if (!replacement) throw refusal ?? missingReference();
+    return replacement;
   }
 
   /** Reads declarations from the newest one: there is no search, and no creation date to stop at. */
-  async #findDeclaration(externalId: string): Promise<ApiRecord | null> {
+  async #findDeclaration(externalId: string): Promise<{
+    readonly id: number;
+    readonly reference: { readonly providerReference: string };
+    /** The administration did not take it, so it has to be replaced. */
+    readonly isRejected: boolean;
+  } | null> {
     let before: number | null = null;
     for (;;) {
       const page = asRecord(
@@ -228,7 +244,14 @@ export class SuperPdpProvider implements ElectronicInvoicingProvider, ReportingP
       );
       const declarations = listOf(page['data']);
       const found = declarations.find((declaration) => declaration['external_id'] === externalId);
-      if (found) return found;
+      if (found) {
+        const reference = referenceOf(found);
+        // Rejections were never seen. Either sign of one is enough, so that a correction is not lost.
+        const isRejected =
+          found['status'] === 'error' ||
+          wasDiscarded(await this.#reportEvents(found, reference.providerReference));
+        return { id: Number(found['id']), reference, isRejected };
+      }
       const oldest = declarations.at(-1);
       if (!oldest || page['has_more'] !== true) return null;
       if (typeof oldest['id'] !== 'number') throw invalidResponse();
@@ -236,27 +259,37 @@ export class SuperPdpProvider implements ElectronicInvoicingProvider, ReportingP
     }
   }
 
-  /** A declaration has no event of its own: those of the report that holds it stand for them. */
   async #declarationEvents(providerReference: string): Promise<readonly InvoiceEvent[]> {
     await this.#assertEnvironment();
-    const read = async (path: string, id: number) => {
-      const body = await this.#client.request({
-        method: 'GET',
-        path,
-        // The first one after the previous number is this one, unless it was deleted.
-        query: { order: 'asc', limit: 1, starting_after_id: id - 1 },
-        repeat: 'safe',
-      });
-      return listOf(asRecord(body)['data']).find((record) => record['id'] === id);
-    };
     const id = Number(providerReference.slice(DECLARATION_PREFIX.length));
-    const reportId = (await read(DECLARATIONS, id))?.['ppf_ereporting_id'];
+    const declaration = await this.#readOne(DECLARATIONS, id);
+    return declaration ? this.#reportEvents(declaration, providerReference) : [];
+  }
+
+  /** The first record after the previous number is this one, unless it was deleted. */
+  async #readOne(path: string, id: number): Promise<ApiRecord | undefined> {
+    const body = await this.#client.request({
+      method: 'GET',
+      path,
+      query: { order: 'asc', limit: 1, starting_after_id: id - 1 },
+      repeat: 'safe',
+    });
+    return listOf(asRecord(body)['data']).find((record) => record['id'] === id);
+  }
+
+  /** A declaration has no event of its own: those of the report that holds it stand for them. */
+  async #reportEvents(
+    declaration: ApiRecord,
+    providerReference: string,
+  ): Promise<readonly InvoiceEvent[]> {
+    const reportId = declaration['ppf_ereporting_id'];
     if (typeof reportId !== 'number') return [];
-    const report = await read('/v1.beta/ereportings', reportId);
-    return listOf(report?.['events']).map((event) => {
+    const report = await this.#readOne('/v1.beta/ereportings', reportId);
+    return recordsOf(report?.['events']).map((event) => {
       const code = String(event['status_code']);
       return {
-        id: `ereporting:${String(event['id'])}`,
+        // One report holds many declarations, and each of them needs events of its own.
+        id: `${providerReference}:${String(event['id'])}`,
         providerReference,
         status: STATUSES[code] ?? 'other',
         providerCode: code,

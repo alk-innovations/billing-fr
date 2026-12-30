@@ -269,7 +269,7 @@ describe('sales to businesses abroad', () => {
     lines: Parameters<typeof invoiceDocument>[0] = [{ amount: 2000 }],
   ): ElectronicInvoice {
     const { country, postalCode, vatNumber, siren } = customer;
-    const taxDecision = decide(country, vatNumber);
+    const { taxDecision = decide(country, vatNumber) } = change;
     const metadata = { billing_fr_treatment: taxDecision.treatment };
     const result = mapStripeDocument(
       invoiceDocument(
@@ -365,6 +365,40 @@ describe('sales to businesses abroad', () => {
     });
   });
 
+  it.each([
+    ['97300', 'GF'],
+    ['97600', 'YT'],
+    ['98600', 'WF'],
+  ])('never takes the postal code %s for European France', async (postalCode, country) => {
+    const body = await declared(
+      foreign({ country: 'FR', postalCode, siren: '200000008' }, { taxDecision: decide(country) }),
+    );
+    expect(body).toMatchObject({
+      seller: { country: 'FR' },
+      buyer: { country },
+      deliveries: [{ location: { country_id: country } }],
+    });
+  });
+
+  it.each([
+    [10_000_000, 100, '1.00'],
+    [7_000_000, 1000, '10.00'],
+  ])(
+    'declares %i units for %i cents without changing the amount',
+    async (quantity, amount, price) => {
+      const { lines } = await declared(foreign(undefined, {}, [{ amount, quantity }]));
+      expect(lines).toMatchObject([{ billed_quantity: '1', price: { amount: price } }]);
+    },
+  );
+
+  it('keeps the sign of a credited line', async () => {
+    const lines = [{ amount: 5000 }, { amount: -100, quantity: 7_000_000, proration: true }];
+    expect((await declared(foreign(undefined, {}, lines))).lines[1]).toMatchObject({
+      billed_quantity: '-1',
+      price: { amount: '1.00' },
+    });
+  });
+
   it('writes discounts, unit prices that do not divide, and the option for debits', async () => {
     const sale = foreign(undefined, { seller: { ...options.seller, vatDueOn: 'debit' } }, [
       { amount: 2400, discount: 400 },
@@ -426,23 +460,89 @@ describe('sales to businesses abroad', () => {
     expect(api.calls.at(-1)?.query).toMatchObject({ ending_before_id: '12', order: 'desc' });
   });
 
-  it('replaces one the administration rejected', async () => {
+  const event = (id: number, status_code: string) => ({
+    id,
+    status_code,
+    created_at: '2027-01-10T08:00:00Z',
+  });
+  const report = (...codes: string[]) => ({
+    id: 5,
+    company_id: 1,
+    kind: 'transaction',
+    role_code: 'SE',
+    start_period: '2026-12-21',
+    end_period: '2026-12-31',
+    events: codes.map((code, index) => event(index + 1, code)),
+  });
+  const REMOVE = 'DELETE /v1.beta/b2bint_invoices/{id}';
+  const replaced = () => ({ data: [declaration(10, externalId)] });
+
+  it.each([
+    ['its status says so', { status: 'error' }, 'ppf:ereporting'],
+    [
+      'only its report says so',
+      { status: 'sent', ppf_ereporting_id: 5 },
+      'ppf:ereporting-rejected',
+    ],
+    [
+      'its report was unreadable',
+      { status: 'sent', ppf_ereporting_id: 5 },
+      'ppf:ereporting-ack-error',
+    ],
+  ])('replaces one the administration rejected, when %s', async (_name, state, code) => {
     const api = new FakeSuperPdp()
-      .sequence(DECLARE, none, () => ({ data: [declaration(10, externalId)] }))
-      .always(DECLARED, () => list([declaration(9, externalId, { status: 'error' })]))
-      .always('DELETE /v1.beta/b2bint_invoices/{id}', () => new Response(null, { status: 204 }));
-    const sent = await connect(api).submitInvoice(foreign(), { externalId });
+      .sequence(DECLARE, none, replaced)
+      .always(DECLARED, () => list([declaration(9, externalId, state)]))
+      .always(REPORTS, () => list([report(code)]))
+      .always(REMOVE, () => new Response(null, { status: 204 }));
+    const provider = connect(api);
+    const search = { sentAfter: '2026-12-29T09:00:00Z', scope: 'B2BINT' } as const;
+    expect(await provider.findInvoice(externalId, search)).toBeNull();
+    const sent = await provider.submitInvoice(foreign(), { externalId });
     expect(sent).toEqual({ providerReference: 'b2bint:10' });
-    expect(api.calls.map(({ method, path }) => `${method} ${path}`)).toEqual([
+    const writes = api.calls.filter(({ method }) => method !== 'GET');
+    expect(writes.map(({ method, path }) => `${method} ${path}`)).toEqual([
       DECLARE,
-      DECLARED,
       'DELETE /v1.beta/b2bint_invoices/9',
       DECLARE,
     ]);
   });
 
+  it('goes on when the rejected one was already deleted', async () => {
+    const api = new FakeSuperPdp()
+      .sequence(DECLARE, none, replaced)
+      .always(DECLARED, () => list([declaration(9, externalId, { status: 'error' })]))
+      .sequence(
+        REMOVE,
+        () => failure(502),
+        () => failure(400),
+      );
+    const sent = await settle(connect(api).submitInvoice(foreign(), { externalId }));
+    expect(sent).toEqual({ providerReference: 'b2bint:10' });
+  });
+
+  it('says so when the rejected one may not be deleted', async () => {
+    const api = new FakeSuperPdp()
+      .always(DECLARE, none)
+      .always(DECLARED, () => list([declaration(9, externalId, { status: 'error' })]))
+      .always(REMOVE, () => failure(400));
+    await expect(connect(api).submitInvoice(foreign(), { externalId })).rejects.toMatchObject({
+      code: 'PROVIDER_REQUEST_REJECTED',
+    });
+  });
+
+  it('finds one that version 0.1 sent as an invoice', async () => {
+    const api = new FakeSuperPdp()
+      .always(DECLARED, () => list([]))
+      .always(LIST, () => page([sentInvoice(7, externalId)]))
+      .always(EVENTS, queued);
+    const search = { sentAfter: '2026-12-29T09:00:00Z', scope: 'B2BINT' } as const;
+    expect(await connect(api).findInvoice(externalId, search)).toEqual({ providerReference: '7' });
+  });
+
   it.each([
     ['the connection fails', () => new TypeError('fetch failed'), () => list([])],
+    ['the answer makes no sense', () => new Response('{}'), () => list([])],
     ['an earlier one cannot be found', none, () => list([])],
     ['an earlier one cannot be looked for', none, () => failure(502)],
   ])('does not say that nothing was sent when %s', async (_name, declare, search) => {
@@ -458,48 +558,32 @@ describe('sales to businesses abroad', () => {
     ['sent', { providerReference: 'b2bint:9' }],
     ['error', null],
   ])('looks for one that is %s among declarations', async (status, expected) => {
-    const api = new FakeSuperPdp().always(DECLARED, () =>
-      list([declaration(9, externalId, { status })]),
-    );
+    const api = new FakeSuperPdp()
+      .always(DECLARED, () => list([declaration(9, externalId, { status })]))
+      .always(LIST, () => page([]));
     const search = { sentAfter: '2026-12-29T09:00:00Z', scope: 'B2BINT' } as const;
     expect(await connect(api).findInvoice(externalId, search)).toEqual(expected);
     expect(await connect(api).findInvoice('unknown', search)).toBeNull();
   });
 
   it('follows the report that holds a declaration', async () => {
-    const event = (id: number, status_code: string) => ({
-      id,
-      status_code,
-      created_at: '2027-01-10T08:00:00Z',
-    });
-    const report = {
-      id: 5,
-      company_id: 1,
-      kind: 'transaction',
-      role_code: 'SE',
-      start_period: '2026-12-21',
-      end_period: '2026-12-31',
-      events: [
-        event(1, 'ppf:ereporting'),
-        event(2, 'ppf:ereporting-ack'),
-        event(3, 'ppf:ereporting-ack-error'),
-        event(4, 'ppf:ereporting-rejected'),
-        event(5, 'ppf:ereporting-response-ok'),
-      ],
-    };
+    const codes = ['', '-ack', '-ack-error', '-rejected', '-response-ok', '-new'];
     const api = new FakeSuperPdp()
       .always(DECLARED, () => list([declaration(9, externalId, { ppf_ereporting_id: 5 })]))
-      .always(REPORTS, () => list([report]));
+      .always(REPORTS, () =>
+        Response.json(list([report(...codes.map((c) => `ppf:ereporting${c}`))])),
+      );
     const events = await connect(api).getInvoiceEvents('b2bint:9');
     expect(events.map(({ status }) => status)).toEqual([
       'queued',
       'queued',
-      'other',
+      'invalid',
       'invalid',
       'deposited',
+      'other',
     ]);
     expect(events[0]).toEqual({
-      id: 'ereporting:1',
+      id: 'b2bint:9:1',
       providerReference: 'b2bint:9',
       status: 'queued',
       providerCode: 'ppf:ereporting',

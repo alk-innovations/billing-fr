@@ -20,7 +20,8 @@ The library used the first way. The sandbox showed that it cannot work for ordin
   store, same guarantee that each sale is sent once.
 - The reference starts with `b2bint:`, since declarations have their own numbers.
 - The events of the report that holds the declaration stand for its own. Only a rejection by the administration is
-  `invalid`, which allows a correction.
+  `invalid`, which allows a correction. No rejection was ever seen, so either sign of one counts: the status of the
+  declaration, or an event of its report.
 - A declaration the administration rejected is deleted before it is created again, as SUPER PDP asks.
 - A SIREN takes the place of the VAT number of a business that has none, as in French Guiana: rule G2.33 of the
   official specification asks for another identifier.
@@ -29,5 +30,6 @@ The library used the first way. The sandbox showed that it cannot work for ordin
 
 - The customer receives nothing from the platform. It gets the PDF, as before.
 - `listInvoiceEvents` does not return declarations: SUPER PDP has no list of events that includes them.
-- A unit price that does not divide is rounded to six decimals, since a declaration has no price for several units.
-  Amounts and totals stay exact.
+- A declaration has no price for several units. A unit price that does not divide is rounded to six decimals. When
+  that changes the amount of the line, the line is declared as one unit at its full price.
+- `findInvoice` also looks among invoices, since version 0.1 sent these sales there.
