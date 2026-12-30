@@ -546,7 +546,8 @@ describe.skipIf(!key)('Stripe sandbox', () => {
         issues: vat.issues.filter(({ documentId }) => own.includes(documentId)),
       };
     };
-    const [receipt, debit] = await Promise.all([read('receipt'), read('debit')]);
+    const receipt = await read('receipt');
+    const debit = await read('debit');
     expect(receipt).toEqual({
       amounts: [
         ['FR', -1_000, -200],

@@ -199,6 +199,24 @@ export async function collect<Item extends { readonly id?: string | undefined }>
   return all;
 }
 
+const AT_ONCE = 4;
+
+/**
+ * Runs few requests at a time: Stripe limits them, and the payments of the application share the limit.
+ *
+ * @internal
+ */
+export async function inBatches<Item, Result>(
+  items: readonly Item[],
+  run: (item: Item) => Promise<Result>,
+): Promise<Result[]> {
+  const results: Result[] = [];
+  for (let index = 0; index < items.length; index += AT_ONCE) {
+    results.push(...(await Promise.all(items.slice(index, index + AT_ONCE).map(run))));
+  }
+  return results;
+}
+
 /** @internal */
 export async function loadTaxRates(
   stripe: Pick<StripeInvoiceClient, 'taxRates'>,
@@ -210,7 +228,7 @@ export async function loadTaxRates(
       (line.taxes ?? []).flatMap(({ tax_rate_details: details }) => details?.tax_rate ?? []),
     ),
   );
-  return Promise.all([...ids].map((id) => stripe.taxRates.retrieve(id, {}, options)));
+  return inBatches([...ids], (id) => stripe.taxRates.retrieve(id, {}, options));
 }
 
 const requestOptions = (options: LoadStripeDocumentOptions): StripeRequestOptionsLike =>

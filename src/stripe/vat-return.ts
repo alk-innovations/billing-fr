@@ -9,6 +9,7 @@ import {
 } from '../invoicing/payments.ts';
 import {
   collect,
+  inBatches,
   loadTaxRates,
   type StripeCreditNoteLike,
   type StripeInvoiceClient,
@@ -152,18 +153,6 @@ export interface StripeVatReturn extends VatReturn {
 }
 
 const DAY = 86_400;
-
-/** Few requests at a time, since Stripe limits them. */
-async function inBatches<Item, Result>(
-  items: readonly Item[],
-  run: (item: Item) => Promise<Result>,
-): Promise<Result[]> {
-  const results: Result[] = [];
-  for (let index = 0; index < items.length; index += 10) {
-    results.push(...(await Promise.all(items.slice(index, index + 10).map(run))));
-  }
-  return results;
-}
 
 const idOf = (value: string | { readonly id: string }) =>
   typeof value === 'string' ? value : value.id;
@@ -442,12 +431,10 @@ export async function loadStripeVatReturn(
 
   // Invoices from before the days looked at, paid or corrected in the period.
   await inBatches([...older], async (id) => {
-    const [invoice, paid] = await Promise.all([
-      stripe.invoices.retrieve(id, {}, request),
-      loadStripePayments(stripe satisfies StripePaymentsClient, id, {
-        stripeAccount: stripeAccount ?? null,
-      }),
-    ]);
+    const invoice = await stripe.invoices.retrieve(id, {}, request);
+    const paid = await loadStripePayments(stripe satisfies StripePaymentsClient, id, {
+      stripeAccount: stripeAccount ?? null,
+    });
     const outside = (notes.get(id) ?? []).flatMap((note) =>
       note.out_of_band_amount && note.status !== 'void'
         ? { date: dayOf(note), amount: -note.out_of_band_amount }

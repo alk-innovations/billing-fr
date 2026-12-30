@@ -34,6 +34,9 @@ class Account {
   readonly refunds: StripeListedRefundLike[] = [];
   readonly rates = new Map<string, StripeTaxRateLike>();
   readonly requests: string[] = [];
+  /** Most requests that were waiting for an answer at the same time. */
+  busiest = 0;
+  #waiting = 0;
   /** Stripe gives the last payment of a page again at the top of the next one. */
   repeatsPayments = false;
   /** Lines that do not fit in the list. */
@@ -99,6 +102,14 @@ class Account {
     });
   }
 
+  async #answer<Item>(item: Item): Promise<Item> {
+    this.#waiting += 1;
+    this.busiest = Math.max(this.busiest, this.#waiting);
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    this.#waiting -= 1;
+    return item;
+  }
+
   get client(): StripeVatReturnClient {
     const log = (name: string) => this.requests.push(name);
     async function* list<Item>(
@@ -128,7 +139,7 @@ class Account {
         },
         retrieve: async (id) => {
           log(`invoices.retrieve ${id}`);
-          return find(id);
+          return this.#answer(find(id));
         },
         listLineItems: (id) => {
           log(`invoices.listLineItems ${id}`);
@@ -164,7 +175,7 @@ class Account {
           log(`taxRates.retrieve ${id}`);
           const rate = this.rates.get(id);
           if (!rate) throw new Error(`No such tax rate: ${id}`);
-          return rate;
+          return this.#answer(rate);
         },
       },
     };
@@ -379,6 +390,17 @@ describe('loadStripeVatReturn', () => {
     ]);
     // Without a payment, nothing was ever due.
     expect(await totals({ vatDueOn: 'receipt' })).toEqual([]);
+  });
+
+  it('leaves room for the other requests of the application', async () => {
+    const account = new Account();
+    for (let index = 0; index < 11; index += 1) {
+      const rate = taxRate(20, { id: `txr_${index}` });
+      const lines = [{ amount: 1_000, rate }];
+      account.bill(`in_${index}`, '2024-05-01', lines, {}, [['2026-12-02']]);
+    }
+    expect((await account.load()).entries).toHaveLength(11);
+    expect(account.busiest).toBe(4);
   });
 
   it('refuses a date that does not exist, before any request', async () => {
