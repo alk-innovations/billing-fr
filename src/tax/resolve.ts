@@ -461,6 +461,7 @@ export function resolveVat(input: TaxInput): TaxDecision {
   const acceptsUnchecked =
     territory.kind === 'eu' &&
     validation?.status === 'unavailable' &&
+    validation.reason !== 'not_checked' &&
     seller.euVatNumberCheckUnavailable === 'reverse_charge';
 
   const classification: CustomerClassification =
@@ -481,14 +482,17 @@ export function resolveVat(input: TaxInput): TaxDecision {
     });
   }
   if (validation && (validation.status !== 'unavailable' || acceptsUnchecked)) {
-    evidence.push({
-      type: 'vat_number_validation',
-      status: validation.status,
-      source: validation.source,
-      checkedAt: validation.checkedAt,
-      consultationNumber:
-        validation.status === 'unavailable' ? null : (validation.consultationNumber ?? null),
-    });
+    const { source, checkedAt } = validation;
+    const common = { type: 'vat_number_validation', source, checkedAt } as const;
+    evidence.push(
+      validation.status === 'unavailable'
+        ? { ...common, status: 'unavailable', consultationNumber: null, reason: validation.reason }
+        : {
+            ...common,
+            status: validation.status,
+            consultationNumber: validation.consultationNumber ?? null,
+          },
+    );
   }
   for (const item of customer.locationEvidence ?? []) {
     evidence.push({ type: 'location_evidence', evidence: item.type, country: item.country });

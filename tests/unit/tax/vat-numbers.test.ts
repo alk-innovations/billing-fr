@@ -114,6 +114,9 @@ describe('ViesVatNumberValidator', () => {
     ['MS_UNAVAILABLE', 'member_state_unavailable'],
     ['TIMEOUT', 'timeout'],
     ['MS_MAX_CONCURRENT_REQ', 'rate_limited'],
+    ['INVALID_REQUESTER_INFO', 'request_refused'],
+    ['IP_BLOCKED', 'request_refused'],
+    ['VAT_BLOCKED', 'request_refused'],
     ['SOMETHING_NEW', 'unexpected_response'],
   ])('never reads the outage %s as an invalid number', async (error, reason) => {
     const validator = new ViesVatNumberValidator({
