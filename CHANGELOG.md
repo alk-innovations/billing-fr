@@ -1,12 +1,26 @@
 # Changelog
 
+## [0.2.0](https://github.com/alk-innovations/billing-fr/compare/v0.1.0...v0.2.0) (2026-12-30)
+
+### ⚠ BREAKING CHANGES
+
+* **tax:** names that said `metropolitan` in 0.1.0 now say `european`: option `overseasConsumerRate: 'metropolitan'` → `'european_france'`, territory group `metropolitan_france` → `european_france`, rules `fr-metropolitan` → `fr-european` and `overseas-consumer-metropolitan-rate` → `overseas-consumer-european-rate`. No treatment and no rate changes. What to do: search your code and your stored settings for `metropolitan`, and rename. The old value of the option is refused with an error ([#14](https://github.com/alk-innovations/billing-fr/issues/14)) ([ecfd109](https://github.com/alk-innovations/billing-fr/commit/ecfd109))
+
+### Features
+
+* **stripe:** decide the VAT again before each invoice, to replace Stripe Tax ([#13](https://github.com/alk-innovations/billing-fr/issues/13)) ([b6b7fcb](https://github.com/alk-innovations/billing-fr/commit/b6b7fcb))
+
+### Fixes
+
+* **superpdp:** declare sales to businesses abroad, which SUPER PDP refused as invoices. The adapter was tried in its sandbox for the first time ([#15](https://github.com/alk-innovations/billing-fr/issues/15)) ([cd83d33](https://github.com/alk-innovations/billing-fr/commit/cd83d33))
+
 ## 0.1.0 (2026-12-30)
 
 First version. The API may still change: see [stability](https://alk-innovations.github.io/billing-fr/project/roadmap#stability-before-1-0).
 
 ### Features
 
-* **tax:** decide the VAT of software and services sold from metropolitan France, to businesses and consumers in France, Monaco, the overseas territories, the European Union and elsewhere, with the official sources of each decision ([#2](https://github.com/alk-innovations/billing-fr/issues/2)) ([4bfa9ae](https://github.com/alk-innovations/billing-fr/commit/4bfa9ae))
+* **tax:** decide the VAT of software and services sold from European France, to businesses and consumers in France, Monaco, the overseas territories, the European Union and elsewhere, with the official sources of each decision ([#2](https://github.com/alk-innovations/billing-fr/issues/2)) ([4bfa9ae](https://github.com/alk-innovations/billing-fr/commit/4bfa9ae))
 * **stripe:** reuse tax rates, review the VAT of existing subscriptions before changing it, and leave Stripe Tax ([#3](https://github.com/alk-innovations/billing-fr/issues/3)) ([9fcf4f2](https://github.com/alk-innovations/billing-fr/commit/9fcf4f2))
 * **invoicing:** turn Stripe invoices and credit notes into checked CII files, and send each one once ([#4](https://github.com/alk-innovations/billing-fr/issues/4)) ([e8e7a26](https://github.com/alk-innovations/billing-fr/commit/e8e7a26))
 * **reporting:** say which sales and payments to report, and when ([#5](https://github.com/alk-innovations/billing-fr/issues/5)) ([ae517da](https://github.com/alk-innovations/billing-fr/commit/ae517da))
