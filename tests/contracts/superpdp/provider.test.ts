@@ -416,14 +416,12 @@ describe('sales to businesses abroad', () => {
   });
 
   it('recognizes one that was already declared', async () => {
-    const api = new FakeSuperPdp()
-      .sequence(DECLARE, () => failure(502), none)
-      .sequence(
-        DECLARED,
-        () => list([declaration(12, 'other')], true),
-        () => list([declaration(9, externalId)]),
-      );
-    const sent = await settle(connect(api).submitInvoice(foreign(), { externalId }));
+    const api = new FakeSuperPdp().always(DECLARE, none).sequence(
+      DECLARED,
+      () => list([declaration(12, 'other')], true),
+      () => list([declaration(9, externalId)]),
+    );
+    const sent = await connect(api).submitInvoice(foreign(), { externalId });
     expect(sent).toEqual({ providerReference: 'b2bint:9' });
     expect(api.calls.at(-1)?.query).toMatchObject({ ending_before_id: '12', order: 'desc' });
   });
@@ -443,11 +441,16 @@ describe('sales to businesses abroad', () => {
     ]);
   });
 
-  it('does not pretend that a sale was declared when it cannot be found', async () => {
-    const api = new FakeSuperPdp().always(DECLARE, none).always(DECLARED, () => list([]));
-    await expect(connect(api).submitInvoice(foreign(), { externalId })).rejects.toMatchObject({
-      code: 'SUBMISSION_OUTCOME_UNKNOWN',
-    });
+  it.each([
+    ['the connection fails', () => new TypeError('fetch failed'), () => list([])],
+    ['an earlier one cannot be found', none, () => list([])],
+    ['an earlier one cannot be looked for', none, () => failure(502)],
+  ])('does not say that nothing was sent when %s', async (_name, declare, search) => {
+    const api = new FakeSuperPdp().always(DECLARE, declare).always(DECLARED, search);
+    await expect(
+      settle(connect(api).submitInvoice(foreign(), { externalId })),
+    ).rejects.toMatchObject({ code: 'SUBMISSION_OUTCOME_UNKNOWN' });
+    expect(api.calls.filter(({ method }) => method === 'POST')).toHaveLength(1);
   });
 
   it.each([

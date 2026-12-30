@@ -188,15 +188,18 @@ export class SuperPdpProvider implements ElectronicInvoicingProvider, ReportingP
         method: 'POST',
         path: DECLARATIONS,
         body: json({ data: [toForeignSale(invoice, externalId)] }),
-        // One that exists already is ignored, and left out of the answer.
-        repeat: 'safe',
+        repeat: 'once',
         beforeSending,
       });
       return listOf(asRecord(body)['data'])[0];
     };
     const created = await send();
     if (created) return referenceOf(created);
-    const existing = await this.#findDeclaration(externalId);
+    // One that exists already is ignored, and left out of the answer. SUPER PDP has it: until it is
+    // found, no error may say that nothing was sent.
+    const existing = await this.#findDeclaration(externalId).catch((cause: unknown) => {
+      throw missingReference(cause);
+    });
     if (!existing) throw missingReference();
     if (existing['status'] !== 'error') return referenceOf(existing);
     // The administration rejected it. SUPER PDP asks to delete it, then to create it again.
@@ -512,11 +515,11 @@ function listOf(value: unknown): ApiRecord[] {
   return recordsOf(value);
 }
 
-const missingReference = () =>
+const missingReference = (cause?: unknown) =>
   new BillingFRError(
     'SUBMISSION_OUTCOME_UNKNOWN',
     'SUPER PDP accepted the document without giving its identifier.',
-    { remediation: 'Look for the document before sending it again.' },
+    { cause, remediation: 'Look for the document before sending it again.' },
   );
 
 function referenceOf(declaration: ApiRecord): { readonly providerReference: string } {

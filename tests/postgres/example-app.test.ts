@@ -11,6 +11,7 @@ import { createWorkflow } from '../../examples/app/workflow.ts';
 import { createExpressApp } from '../../examples/webhooks/express.ts';
 import type { StripeInvoiceDocument } from '../../src/invoicing/index.ts';
 import {
+  declaration,
   directoryEntries,
   FakeSuperPdp,
   invoiceEvent,
@@ -297,6 +298,9 @@ it('tries again when VIES does not answer', async () => {
     customer_address: { country: 'BE', postal_code: '1000', city: 'Bruxelles', line1: '1 rue' },
     customer_tax_ids: [{ type: 'eu_vat', value: 'BE0123456749' }],
   });
+  platform.always('POST /v1.beta/b2bint_invoices', () => ({
+    data: [declaration(9, 'own:test:in_1')],
+  }));
   vies = { errorWrappers: [{ error: 'MS_UNAVAILABLE' }] };
   await deliver(finalized);
   expect(await sales.find('in_1')).toBeNull();
@@ -305,7 +309,11 @@ it('tries again when VIES does not answer', async () => {
   expect(await sales.find('in_1')).toMatchObject({
     status: 'done',
     decision: { treatment: 'reverse_charge' },
+    providerReference: 'b2bint:9',
   });
+  // The sale is declared. Its payment is not, since no French VAT is due on it.
+  await deliver(paid);
+  expect(posts()).toEqual(['b2bint_invoices']);
 });
 
 it('reports a payment the way its invoice was sent, even if the customer joined the directory', async () => {
