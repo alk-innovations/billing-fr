@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.4.0](https://github.com/alk-innovations/billing-fr/compare/v0.3.0...v0.4.0) (2026-12-30)
+
+### Features
+
+* **tax:** let a seller accept a VAT number that VIES could not check, with `seller.euVatNumberCheckUnavailable: 'reverse_charge'`. The default stays `ask`: without the option, no decision changes. The decision then has the notice `VAT_NUMBER_NOT_CONFIRMED`. If the number turns out to be wrong, the seller owes the VAT (Regulation (EU) No 282/2011, article 18) ([#22](https://github.com/alk-innovations/billing-fr/issues/22)) ([2c49784](https://github.com/alk-innovations/billing-fr/commit/2c49784))
+* **tax:** tell an outage of VIES from a check that nobody made (`not_checked`) and from a refusal of the requests of the seller (`request_refused`) ([#22](https://github.com/alk-innovations/billing-fr/issues/22)) ([2c49784](https://github.com/alk-innovations/billing-fr/commit/2c49784))
+
+### Fixes
+
+* **tax:** ask the validator again when the validation given to `TaxResolver` is `unavailable` ([#22](https://github.com/alk-innovations/billing-fr/issues/22)) ([2c49784](https://github.com/alk-innovations/billing-fr/commit/2c49784))
+
+### Tax rules
+
+No rate and no treatment changes.
+
 ## [0.3.0](https://github.com/alk-innovations/billing-fr/compare/v0.2.0...v0.3.0) (2026-12-30)
 
 ### Features
