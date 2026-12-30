@@ -144,3 +144,12 @@ jobs:
             sleep 30
           done
           node scripts/test-package.ts "$RUNNER_TEMP/alk-innovations-billing-fr-$version.tgz"
+
+  site:
+    name: Site
+    needs: publish
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/docs.yml
