@@ -11,7 +11,7 @@ Pas de dates : c’est un petit projet. Dites-nous ce qui compte pour vous dans
 ## Avant la 1.0
 
 - Observer comment arrivent les refus, les rejets et les réponses de l’administration avec SUPER PDP.
-- Donner la TVA collectée par pays et par taux, pour la déclaration française et le guichet unique (OSS).
+- Comparer les [totaux pour les déclarations de TVA](../reporting/vat-returns.md) avec des déclarations réellement déposées.
 - Ajouter les taux de 2027 et la loi de finances pour 2027 dès leur publication.
 - Faire relire les règles de TVA par un professionnel de la fiscalité.
 - Avoir deux vraies applications en production pendant trois mois, sans changement incompatible.

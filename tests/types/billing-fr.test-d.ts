@@ -2,6 +2,7 @@ import type { Stripe } from 'stripe';
 import { expectTypeOf, test } from 'vitest';
 import { BillingFR, type PreparedInvoice } from '../../src/index.ts';
 import { loadStripePayments } from '../../src/invoicing/index.ts';
+import { loadStripeVatReturn } from '../../src/stripe/index.ts';
 
 declare const stripe: Stripe;
 declare const prepared: PreparedInvoice;
@@ -18,6 +19,9 @@ test('the client of the Stripe SDK is accepted, and its types are kept', () => {
     .parameter(0)
     .toEqualTypeOf<Stripe.Subscription>();
   expectTypeOf(loadStripePayments).toBeCallableWith(stripe, 'in_1');
+  const january = { start: '2027-01-01', end: '2027-01-31' } as const;
+  expectTypeOf(typed.vatReturn).toBeCallableWith(january);
+  expectTypeOf(loadStripeVatReturn).toBeCallableWith(stripe, { ...january, vatDueOn: 'receipt' });
 });
 
 test('an external tax engine must be given', () => {

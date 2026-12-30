@@ -50,3 +50,6 @@ export function addDays(date: CalendarDate, days: number): CalendarDate {
   value.setUTCDate(value.getUTCDate() + days);
   return value.toISOString().slice(0, 10);
 }
+
+/** The later of two days. */
+export const laterOf = (a: CalendarDate, b: CalendarDate): CalendarDate => (a > b ? a : b);

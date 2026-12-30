@@ -82,8 +82,9 @@ est alors négative.
 
 ## L’argent que Stripe ne connaît pas {#money-stripe-does-not-know-about}
 
-Un virement reçu ailleurs, le solde client, un litige : Stripe ne les liste pas parmi les paiements de la
-facture. Déclarez-les avec un identifiant et une date qui ne changent jamais : un autre appel avec le même
+Un virement reçu ailleurs et jamais noté dans Stripe, le solde client, un litige : Stripe ne les liste pas parmi
+les paiements de la facture. Une facture que vous avez marquée comme payée hors de Stripe y figure, au jour où vous
+l’avez marquée. Déclarez-les avec un identifiant et une date qui ne changent jamais : un autre appel avec le même
 identifiant et une autre date répond `conflict`, et ne déclare rien. Testez le `status` de la réponse.
 
 ```ts

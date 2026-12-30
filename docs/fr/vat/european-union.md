@@ -47,7 +47,7 @@ Par défaut, la décision le demande. Avec `euBusinessWithoutVatNumber: 'charge_
 un particulier, ce que le règlement 282/2011 permet pour les services électroniques. L’option n’a pas d’effet
 sur `professional_service`.
 
-## Particuliers
+## Particuliers {#consumers}
 
 Le lieu d’imposition dépend de votre situation. C’est donc à vous de l’indiquer :
 
@@ -88,7 +88,8 @@ console.log(exceedsEuConsumerThreshold({ previousYear: 420_000, currentYear: 999
 // true
 ```
 
-Les montants sont en centimes, HT.
+Les montants sont en centimes, HT. Avec Stripe, la bibliothèque peut [additionner ces
+totaux](../reporting/vat-returns.md#watch-the-eur-10-000-threshold) à partir de vos factures.
 
 ### Preuves de localisation {#evidence-of-location}
 

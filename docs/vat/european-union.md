@@ -88,7 +88,8 @@ console.log(exceedsEuConsumerThreshold({ previousYear: 420_000, currentYear: 999
 // true
 ```
 
-Amounts are in cents, without VAT.
+Amounts are in cents, without VAT. With Stripe, the library can [add up these
+totals](../reporting/vat-returns.md#watch-the-eur-10-000-threshold) from your invoices.
 
 ### Evidence of location
 

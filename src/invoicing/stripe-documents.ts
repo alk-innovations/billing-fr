@@ -178,11 +178,43 @@ export interface LoadStripeDocumentOptions {
   readonly stripeAccount?: string | null;
 }
 
-/** @internal */
-export async function collect<Item>(items: AsyncIterable<Item>): Promise<Item[]> {
+/**
+ * Reads a whole list. Each item is kept once: Stripe repeats the last invoice payment of a page at the
+ * top of the next one.
+ *
+ * @internal
+ */
+export async function collect<Item extends { readonly id?: string | undefined }>(
+  items: AsyncIterable<Item>,
+): Promise<Item[]> {
   const all: Item[] = [];
-  for await (const item of items) all.push(item);
+  const seen = new Set<string>();
+  for await (const item of items) {
+    if (item.id !== undefined) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+    }
+    all.push(item);
+  }
   return all;
+}
+
+const AT_ONCE = 4;
+
+/**
+ * Runs few requests at a time: Stripe limits them, and the payments of the application share the limit.
+ *
+ * @internal
+ */
+export async function inBatches<Item, Result>(
+  items: readonly Item[],
+  run: (item: Item) => Promise<Result>,
+): Promise<Result[]> {
+  const results: Result[] = [];
+  for (let index = 0; index < items.length; index += AT_ONCE) {
+    results.push(...(await Promise.all(items.slice(index, index + AT_ONCE).map(run))));
+  }
+  return results;
 }
 
 /** @internal */
@@ -196,7 +228,7 @@ export async function loadTaxRates(
       (line.taxes ?? []).flatMap(({ tax_rate_details: details }) => details?.tax_rate ?? []),
     ),
   );
-  return Promise.all([...ids].map((id) => stripe.taxRates.retrieve(id, {}, options)));
+  return inBatches([...ids], (id) => stripe.taxRates.retrieve(id, {}, options));
 }
 
 const requestOptions = (options: LoadStripeDocumentOptions): StripeRequestOptionsLike =>

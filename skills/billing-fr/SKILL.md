@@ -195,7 +195,15 @@ Use `billing.webhooks.receive` in the endpoint, with the **raw** body, and `bill
 a worker. Never call Stripe or a platform from the endpoint. Setup, PostgreSQL tables and handlers are
 in [references/webhooks.md](references/webhooks.md).
 
-## 8. Test
+## 8. VAT returns
+
+`billing.vatReturn({ start, end, vatDueOn })` adds up the VAT to declare from Stripe. It only reads, and files
+nothing. Ask the seller whether they pay VAT on receipt (`'receipt'`, the rule for services) or on invoicing
+(`'debit'`). Always show `issues`: these documents are not in the totals. For consumers in other member states, the
+same page shows how to watch the EUR 10,000 threshold:
+<https://alk-innovations.github.io/billing-fr/reporting/vat-returns.md>.
+
+## 9. Test
 
 Write these tests with invented data, then run the test suite and the typecheck of the project. Ready
 examples are in [references/testing.md](references/testing.md).
@@ -207,7 +215,7 @@ examples are in [references/testing.md](references/testing.md).
 - The same webhook delivered twice: processed once.
 - A decision that is not determined: no subscription is created.
 
-## 9. Before you finish
+## 10. Before you finish
 
 - [ ] Typecheck and tests pass.
 - [ ] No fallback rate anywhere: search for `?? 0`, `|| 0`, `?? 20` near `rate`.

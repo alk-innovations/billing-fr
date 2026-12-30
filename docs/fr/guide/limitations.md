@@ -34,6 +34,9 @@ description: Ce que la bibliothèque ne fait pas, et les hypothèses à vérifie
 | Jour où un paiement est considéré comme encaissé | Elle retient le jour où Stripe le marque comme payé. Aucun texte officiel ne tranche pour les cartes et les prélèvements. Vous pouvez passer un autre jour. |
 | Paiement partiel d’une facture à plusieurs taux | Elle le répartit au prorata. La loi demande la répartition sans donner la méthode. |
 | Mention pour les ventes sans TVA française | Certaines n’ont pas de formulation officielle. Elles sont marquées `suggested`. |
+| Ventes en Guyane, à Mayotte et dans les collectivités d’outre-mer dans la déclaration française | Ligne E2, avec les autres ventes sans TVA française. |
+| Client sans adresse, dans les déclarations de TVA | Compté dans le pays dont la TVA a été facturée. |
+| Ventes impayées du guichet unique à partir de 2027 | Dues à la fin du service, comme le dit la directive. Le texte français qui l’applique n’a pas encore été trouvé. |
 | Guyane, Mayotte et collectivités d’outre-mer dans l’e-reporting | Déclarées comme des ventes à l’étranger. La règle est marquée `inferred`. |
 
 ## Non couvert
@@ -43,7 +46,9 @@ description: Ce que la bibliothèque ne fait pas, et les hypothèses à vérifie
   qu’aucune TVA française n’est due, et rien sur ce que vous pourriez devoir là-bas.
 - Le crédit d’un passage à une offre moins chère, pour une vente faite avec Stripe Tax ou sans aucun taux : Stripe
   lui donne le nouveau taux. Voir [comment l’éviter](../stripe/migration.md).
-- Les rapports pour vos déclarations de TVA, en France et au guichet unique (OSS).
+- Le dépôt de vos déclarations de TVA, et vos achats. La bibliothèque [additionne la TVA de vos
+  ventes](../reporting/vat-returns.md) pour la France et le guichet unique (OSS). Elle signale ce qu’elle n’a pas pu
+  compter, mais ne voit jamais les litiges.
 - Les vendeurs établis hors de France européenne, ou qui ne facturent pas la TVA.
 - Les paiements des ventes à des entreprises à l’étranger. Aucun n’est à déclarer, car vous ne devez pas de TVA
   française dessus.

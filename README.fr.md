@@ -113,7 +113,7 @@ celle dont vous avez besoin.
 | TVA | `/tax` | Décide le régime, le taux et la mention à porter sur la facture, avec les textes officiels |
 | Stripe | `/stripe` | Réutilise les Tax Rates, relit les abonnements avant de les modifier |
 | Factures | `/invoicing` | Transforme factures et avoirs Stripe en fichiers CII vérifiés, et envoie chacun une seule fois |
-| Déclarations | `/reporting` | Dit ce qui doit être transmis à l’administration fiscale, et quand |
+| Déclarations | `/reporting` | Dit ce qui doit être transmis à l’administration fiscale, et quand. Additionne vos déclarations de TVA |
 | Webhooks | `/webhooks` | Vérifie, enregistre et traite les événements une seule fois, même dans le désordre |
 | Stockage | `/postgres` | Conserve webhooks et envois dans PostgreSQL |
 | Plateforme | `/superpdp` | Se connecte à SUPER PDP. Essayé dans son bac à sable, pas encore en production |
@@ -180,7 +180,7 @@ les entreprises à Monaco, les organismes publics, et les particuliers taxés da
 - **Pas une plateforme agréée.** Il vous faut un contrat avec l’une d’elles pour envoyer vos factures.
 - **Rien n’a encore été envoyé en production.** La TVA, les factures et SUPER PDP sont testés dans les vrais bacs à
   sable de Stripe et de SUPER PDP, avec des clients inventés.
-- **Pas encore de rapport pour vos déclarations de TVA.**
+- **Les déclarations de TVA sont calculées, pas déposées**, et seulement pour vos ventes.
 - Factures électroniques en euros uniquement.
 
 [Lire toutes les limites](https://alk-innovations.github.io/billing-fr/fr/guide/limitations).

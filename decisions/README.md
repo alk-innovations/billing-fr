@@ -18,3 +18,4 @@ holds is not rewritten: a new one replaces it and links back.
 | [0011](0011-a-name-and-an-api-without-stripe.md) | A name and an API that do not depend on Stripe |
 | [0012](0012-inclusive-vocabulary.md) | European France, in words and in code |
 | [0013](0013-declare-sales-abroad.md) | Declare sales to businesses abroad, do not deliver them |
+| [0014](0014-vat-returns-from-stripe.md) | Add up VAT returns from Stripe, on demand |

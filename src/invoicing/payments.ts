@@ -9,6 +9,7 @@ import { allocateAmount, type MinorUnits, sumAmounts } from '../core/money.ts';
 import type { StripeRequestOptionsLike } from '../stripe/types.ts';
 import { documentId } from './document-id.ts';
 import type { ElectronicInvoice } from './model.ts';
+import { collect } from './stripe-documents.ts';
 
 /** Money received for a sale, or given back when negative. */
 export interface ReportedPayment {
@@ -133,9 +134,11 @@ const idOf = (value: Expandable) => (typeof value === 'string' ? value : value.i
  * Reads the payments of an invoice and their refunds from Stripe, oldest first. Refunds are
  * negative. Only reads.
  *
- * What Stripe does not record as a payment is not returned: money received outside Stripe, the
- * credit balance of the customer, and disputes, including a SEPA direct debit returned by the bank.
- * Add those yourself.
+ * An invoice you marked as paid outside Stripe counts on the day you marked it.
+ *
+ * What Stripe does not record as a payment is not returned: the credit balance of the customer, money
+ * given back outside Stripe, and disputes, including a SEPA direct debit returned by the bank. Add
+ * those yourself.
  *
  * When one payment intent pays several invoices, Stripe does not say which one a refund is for. It is
  * returned for the invoice that was paid first, and for no other, so that it is counted once.
@@ -148,7 +151,7 @@ export async function loadStripePayments(
   const request = options.stripeAccount ? { stripeAccount: options.stripeAccount } : {};
   const found: StripePayment[] = [];
   const params = { invoice: invoiceId, status: 'paid', limit: 100 } as const;
-  for await (const item of stripe.invoicePayments.list(params, request)) {
+  for (const item of await collect(stripe.invoicePayments.list(params, request))) {
     const { paid_at: paidAt } = item.status_transitions;
     if (!item.amount_paid || paidAt === null) continue;
     found.push({
