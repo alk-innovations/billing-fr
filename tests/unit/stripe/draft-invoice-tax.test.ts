@@ -64,7 +64,7 @@ describe('DraftInvoiceTax', () => {
     expect(await percentages(stripe, id)).toEqual([8.5]);
 
     const again = await drafts.plan(id, decide('GP'));
-    expect(again).toMatchObject({ status: 'up_to_date', linesToClear: [] });
+    expect(again).toMatchObject({ status: 'up_to_date', linesToChange: [] });
     const writes = stripe.writes.length;
     expect(await drafts.apply(again)).toEqual({ changed: false });
     expect(stripe.writes).toHaveLength(writes);
@@ -100,7 +100,7 @@ describe('DraftInvoiceTax', () => {
       details: { issues: 'LINE_TAX_RATES_WOULD_BE_REPLACED' },
     });
     const plan = await drafts.plan(id, decide('FR', '75001'), { replaceLineTaxRates: true });
-    expect(plan).toMatchObject({ status: 'change', linesToClear: ['il_book'] });
+    expect(plan).toMatchObject({ status: 'change', linesToChange: ['il_book'] });
     await drafts.apply(plan);
     expect(await percentages(stripe, id)).toEqual([20, 20]);
   });
@@ -193,9 +193,128 @@ describe('DraftInvoiceTax', () => {
     const { stripe, drafts } = setup();
     const { id } = stripe.addInvoice({ lines: [{ id: 'il_trial', amount: 0 }] });
     expect((await drafts.plan(id, decide('GP'))).status).toBe('up_to_date');
+    const priced = await drafts.plan(id, decide('GP'), { taxBehavior: 'exclusive' });
+    expect(priced.status).toBe('change');
     const empty = stripe.addInvoice({ lines: [], default_tax_rates: [manualRate()] });
     const plan = await drafts.plan(empty.id, decide('GP'));
     expect(plan).toMatchObject({ status: 'change', taxBehavior: 'exclusive' });
+  });
+
+  it('never says that an empty draft without a rate is right', async () => {
+    const { stripe, drafts } = setup();
+    const { id } = stripe.addInvoice({ lines: [] });
+    expect(codes(await drafts.plan(id, decide('FR', '75001')))).toEqual([
+      'PRICE_TAX_BEHAVIOR_UNKNOWN',
+    ]);
+    await drafts.apply(await drafts.plan(id, decide('GP'), { taxBehavior: 'exclusive' }));
+    expect(stripe.invoiceStore.get(id)?.default_tax_rates).toMatchObject([{ percentage: 8.5 }]);
+    const issued = stripe.addInvoice({ lines: [], status: 'paid' });
+    expect((await drafts.plan(issued.id, decide('GP'))).status).toBe('up_to_date');
+  });
+
+  it('asks what a price contains when only some lines say it', async () => {
+    const { stripe, drafts } = setup();
+    const { id } = stripe.addInvoice({
+      lines: [
+        { id: 'il_1', amount: 1000, rates: [manualRate()] },
+        { id: 'il_2', amount: 12000 },
+      ],
+    });
+    const options = { replaceLineTaxRates: true };
+    expect(codes(await drafts.plan(id, decide('FR', '75001'), options))).toEqual([
+      'PRICE_TAX_BEHAVIOR_UNKNOWN',
+    ]);
+    const plan = await drafts.plan(id, decide('FR', '75001'), {
+      ...options,
+      taxBehavior: 'exclusive',
+    });
+    expect(plan).toMatchObject({ status: 'change', linesToChange: ['il_2'] });
+  });
+
+  it('follows the rate that Checkout put on every item', async () => {
+    const { stripe, drafts } = setup();
+    const paris = decide('FR', '75001');
+    if (paris.status !== 'determined') return expect.unreachable();
+    const ours = await new StripeTaxRates({ stripe }).ensure(paris, 'exclusive');
+    const { id } = stripe.addInvoice({
+      lines: [
+        { id: 'il_1', amount: 1000, rates: [ours] },
+        { id: 'il_2', amount: 500, rates: [ours] },
+      ],
+    });
+    await drafts.apply(await drafts.plan(id, decide('GP')));
+    expect(await percentages(stripe, id)).toEqual([8.5, 8.5]);
+
+    // The seller chose this one: it may be the rate of the product.
+    const book = stripe.addInvoice({
+      lines: [{ id: 'il_b', amount: 9, rates: [manualRate({ id: 'txr_book', percentage: 5.5 })] }],
+    });
+    expect(codes(await drafts.plan(book.id, decide('GP')))).toEqual([
+      'LINE_TAX_RATES_WOULD_BE_REPLACED',
+    ]);
+  });
+
+  it('keeps the VAT of a sale that is given back', async () => {
+    const { stripe, drafts } = setup();
+    const { id } = stripe.addInvoice({
+      default_tax_rates: [manualRate()],
+      lines: [
+        { id: 'il_unused', amount: -6129, proration: true },
+        { id: 'il_remaining', amount: 2452, proration: true },
+        { id: 'il_next', amount: 4000 },
+      ],
+    });
+    const plan = await drafts.plan(id, decide('GP'));
+    expect(plan).toMatchObject({
+      status: 'change',
+      linesToChange: ['il_remaining', 'il_next'],
+      creditsToKeep: [{ id: 'il_unused', taxRate: manualRate().id }],
+    });
+    await drafts.apply(plan);
+    expect(await percentages(stripe, id)).toEqual([20, 8.5, 8.5]);
+    expect((await drafts.plan(id, decide('GP'))).status).toBe('up_to_date');
+  });
+
+  it('asks a person when the VAT of a credit cannot be kept', async () => {
+    const { stripe, drafts } = setup();
+    const automatic = manualRate({ id: 'txr_auto' });
+    const { id } = stripe.addInvoice({
+      automatic_tax: { enabled: true },
+      lines: [
+        { id: 'il_unused', amount: -6129, proration: true, automatic },
+        { id: 'il_next', amount: 4000, automatic },
+      ],
+    });
+    const options = { replaceStripeTax: true };
+    expect(codes(await drafts.plan(id, decide('GP'), options))).toEqual(['CREDIT_AT_ANOTHER_RATE']);
+    // Same VAT as before: nothing to keep.
+    expect((await drafts.plan(id, decide('FR', '75001'), options)).status).toBe('change');
+  });
+
+  it('finishes a change that was interrupted', async () => {
+    const { stripe, drafts } = setup();
+    const lines = Array.from({ length: 70 }, (_, index) => ({
+      id: `il_${index}`,
+      amount: 100,
+      rates: [manualRate()],
+    }));
+    const { id } = stripe.addInvoice({ default_tax_rates: [manualRate()], lines });
+    const plan = await drafts.plan(id, decide('GP'));
+    const { updateLines } = stripe.invoices;
+    let calls = 0;
+    stripe.invoices.updateLines = async (...args) => {
+      calls += 1;
+      stripe.failNextUpdateLines = calls === 2;
+      return updateLines(...args);
+    };
+    await expect(drafts.apply(plan)).rejects.toThrow('Stripe is down');
+    expect(new Set(await percentages(stripe, id))).toEqual(new Set([8.5, 20]));
+
+    const rest = await drafts.plan(id, decide('GP'));
+    expect(rest).toMatchObject({ status: 'change', issues: [] });
+    expect(rest.linesToChange).toHaveLength(20);
+    await drafts.apply(rest);
+    expect(new Set(await percentages(stripe, id))).toEqual(new Set([8.5]));
   });
 
   it('refuses a plan when the invoice or the rule changed', async () => {
@@ -218,12 +337,17 @@ describe('DraftInvoiceTax', () => {
     expect(stripe.writes).toEqual([]);
   });
 
-  it('clears long invoices in several requests, on the right account', async () => {
+  it('changes long invoices in several requests, on the right account', async () => {
     const { stripe, drafts } = setup('acct_1');
     const lines = Array.from({ length: 70 }, (_, index) => ({ id: `il_${index}`, amount: 100 }));
     const { id } = stripe.addInvoice({ default_tax_rates: [manualRate()], lines });
     await drafts.apply(await drafts.plan(id, decide('GP')));
-    expect(stripe.writes.slice(-2)).toEqual(['invoices.updateLines 50', 'invoices.updateLines 20']);
+    expect(stripe.writes).toEqual([
+      'taxRates.create',
+      'invoices.updateLines 50',
+      'invoices.updateLines 20',
+      'invoices.update',
+    ]);
     expect(new Set(stripe.requestOptions.map((options) => options?.stripeAccount))).toEqual(
       new Set(['acct_1']),
     );

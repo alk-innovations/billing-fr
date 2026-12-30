@@ -330,10 +330,8 @@ describe.skipIf(!key)('Stripe sandbox', () => {
       await stripe.invoices.addLines(id, { lines: Array.from({ length }, () => line) });
     }
     const decision = await decide(customer.id);
-    const refused = await adapter.draftInvoices.plan(id, decision);
-    expect(refused.issues.map(({ code }) => code)).toEqual(['LINE_TAX_RATES_WOULD_BE_REPLACED']);
-    const plan = await adapter.draftInvoices.plan(id, decision, { replaceLineTaxRates: true });
-    expect(plan.linesToClear).toHaveLength(60);
+    const plan = await adapter.draftInvoices.plan(id, decision);
+    expect(plan.linesToChange).toHaveLength(60);
     await adapter.draftInvoices.apply(plan);
 
     const issued = await stripe.invoices.finalizeInvoice(id);

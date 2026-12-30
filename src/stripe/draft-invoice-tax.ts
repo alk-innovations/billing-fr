@@ -7,6 +7,7 @@ import type { TaxManagement } from './configuration.ts';
 import {
   isTaxRateFor,
   type StripeTaxRates,
+  TAX_RATE_METADATA_KEY,
   type TaxBehavior,
   type TaxRateLookup,
 } from './tax-rates.ts';
@@ -25,6 +26,11 @@ export interface StripeDraftInvoiceLineLike {
   readonly id: string;
   readonly amount: number;
   readonly taxes: readonly StripeTaxAmountLike[] | null;
+  /** Says whether the line is a proration. */
+  readonly parent?: {
+    readonly subscription_item_details?: { readonly proration?: boolean } | null;
+    readonly invoice_item_details?: { readonly proration?: boolean } | null;
+  } | null;
 }
 
 /** The part of the Stripe client used by {@link DraftInvoiceTax}. */
@@ -47,7 +53,7 @@ export interface DraftInvoiceTaxClient {
     ): Promise<unknown>;
     updateLines(
       id: string,
-      params: { lines: { id: string; tax_rates: '' }[] },
+      params: { lines: { id: string; tax_rates: string[] }[] },
       options?: StripeRequestOptionsLike,
     ): Promise<unknown>;
   };
@@ -67,6 +73,7 @@ export type DraftInvoiceTaxIssueCode =
   | 'STRIPE_TAX_ENABLED'
   | 'CUSTOMER_TAX_EXEMPT'
   | 'LINE_TAX_RATES_WOULD_BE_REPLACED'
+  | 'CREDIT_AT_ANOTHER_RATE'
   | 'PRICE_TAX_BEHAVIOR_UNKNOWN'
   | 'PRICE_TAX_BEHAVIOR_MIXED'
   | 'PRICE_TAX_BEHAVIOR_CONFLICT';
@@ -105,8 +112,13 @@ export interface DraftInvoiceTaxPlan {
   };
   /** Tax rate to use, or `null` when the plan is blocked before that. */
   readonly taxRate: TaxRateLookup | null;
-  /** Lines that do not follow the rate of the invoice yet. */
-  readonly linesToClear: readonly string[];
+  /** Lines that do not charge the right VAT yet. */
+  readonly linesToChange: readonly string[];
+  /**
+   * Credits of a proration, and the tax rate they keep: they give back a part of a sale that was made
+   * at that rate.
+   */
+  readonly creditsToKeep: readonly { readonly id: string; readonly taxRate: string }[];
   readonly issues: readonly Issue<DraftInvoiceTaxIssueCode>[];
   /** State the plan was made from. `apply` refuses to run if it changed. */
   readonly basedOn: string;
@@ -146,6 +158,11 @@ const MESSAGES: Readonly<Record<DraftInvoiceTaxIssueCode, readonly [string, stri
     'Some lines have their own tax rates, different from the decision.',
     'Check why, then pass replaceLineTaxRates: true to use one rate for the whole invoice.',
   ],
+  CREDIT_AT_ANOTHER_RATE: [
+    'lines',
+    'The invoice gives back a part of an earlier sale, whose VAT was different and cannot be kept.',
+    'Set the tax rate of each line yourself. The credit must keep the VAT that was charged.',
+  ],
   PRICE_TAX_BEHAVIOR_UNKNOWN: [
     'lines',
     'The lines do not say whether their price contains the VAT.',
@@ -172,10 +189,20 @@ interface Draft {
   readonly invoice: StripeDraftInvoiceLike;
   /** Lines that cost something: a free one, such as a trial, has no VAT to get right. */
   readonly lines: readonly StripeDraftInvoiceLineLike[];
+  /** Nothing was invoiced yet, not even for free. */
+  readonly isEmpty: boolean;
 }
 
 const behaviorOf = (rate: StripeTaxRateLike): TaxBehavior =>
   rate.inclusive ? 'inclusive' : 'exclusive';
+
+const behaviorsOf = ({ taxes }: StripeDraftInvoiceLineLike) =>
+  (taxes ?? []).map(({ tax_behavior: behavior }) => behavior);
+
+/** What Stripe gives back for the unused time of a previous price. */
+const isCredit = ({ amount, parent }: StripeDraftInvoiceLineLike) =>
+  amount < 0 &&
+  Boolean(parent?.subscription_item_details?.proration || parent?.invoice_item_details?.proration);
 
 const rateIdsOf = (line: StripeDraftInvoiceLineLike) =>
   (line.taxes ?? []).flatMap(({ tax_rate_details: details }) => details?.tax_rate ?? []);
@@ -216,16 +243,18 @@ export class DraftInvoiceTax {
     options: PlanDraftInvoiceTaxOptions = {},
   ): Promise<DraftInvoiceTaxPlan> {
     const draft = await this.#read(invoiceId);
-    const { invoice, lines } = draft;
+    const { invoice } = draft;
+    const lines = draft.lines.filter((line) => !isCredit(line));
+    const credits = draft.lines.filter(isCredit);
     const rates = new Map(
-      (await loadTaxRates(this.#stripe, lines, this.#requestOptions)).map((rate) => [
+      (await loadTaxRates(this.#stripe, draft.lines, this.#requestOptions)).map((rate) => [
         rate.id,
         rate,
       ]),
     );
     const managedBy = managementOf(draft);
     const { default_tax_rates: defaultRates } = invoice;
-    const defaultIds = new Set(defaultRates.map(({ id }) => id));
+    const exempt = isTaxExempt(invoice);
 
     /** Whether tax rates are exactly the one the decision calls for. */
     const fits = (candidates: readonly (StripeTaxRateLike | undefined)[]) => {
@@ -237,29 +266,61 @@ export class DraftInvoiceTax {
         isTaxRateFor(rate, decision, behaviorOf(rate))
       );
     };
-    const isRight = (line: StripeDraftInvoiceLineLike) =>
-      fits(rateIdsOf(line).map((id) => rates.get(id)));
+    const isRight = (line: StripeDraftInvoiceLineLike) => {
+      const ids = rateIdsOf(line);
+      // Stripe hides the rates of a customer it exempts.
+      return exempt && ids.length === 0 ? true : fits(ids.map((id) => rates.get(id)));
+    };
     const isCurrent =
       managedBy !== 'stripe_tax' &&
       lines.every(isRight) &&
-      // A line added later takes the rate of the invoice.
-      (defaultRates.length === 0 || fits(defaultRates));
+      // A line added later takes the rate of the invoice. Without one, it would have no VAT.
+      (defaultRates.length > 0
+        ? fits(defaultRates)
+        : lines.length > 0 ||
+          invoice.status !== 'draft' ||
+          !(draft.isEmpty || options.taxBehavior));
 
-    const statedByLines = lines.flatMap(({ taxes }) =>
-      (taxes ?? []).map(({ tax_behavior: behavior }) => behavior),
-    );
-    const stated = new Set(statedByLines.length > 0 ? statedByLines : defaultRates.map(behaviorOf));
+    const stated = new Set(lines.flatMap(behaviorsOf));
+    if (stated.size === 0) for (const rate of defaultRates) stated.add(behaviorOf(rate));
+    const someAreSilent =
+      !exempt && defaultRates.length === 0 && lines.some((line) => behaviorsOf(line).length === 0);
+    // At 0%, the customer pays the same amount either way.
+    const isFree = decision.status === 'determined' && decision.treatment !== 'taxable';
+    const assumed = options.taxBehavior ?? (isFree ? 'exclusive' : null);
     const [only] = stated;
     const taxBehavior =
-      stated.size === 1 && (only === 'inclusive' || only === 'exclusive')
-        ? only
-        : stated.size === 0
-          ? (options.taxBehavior ?? null)
+      stated.size === 0
+        ? assumed
+        : stated.size === 1 && (only === 'inclusive' || only === 'exclusive')
+          ? someAreSilent && !assumed
+            ? null
+            : only
           : null;
-    // Clearing a line that already follows the invoice changes nothing. Stripe does not tell them apart.
-    const linesToClear = isCurrent ? [] : lines.filter((line) => !isRight(line));
+
+    const wrongLines = isCurrent ? [] : lines.filter((line) => !isRight(line));
+    const expectedIds = new Set(defaultRates.map(({ id }) => id));
+    if (defaultRates.length === 0) {
+      // Checkout puts the rate on the items. When it is one of ours, and the same everywhere, it was
+      // the VAT of the customer, not a choice made for one product.
+      const inUse = new Set(wrongLines.flatMap(rateIdsOf));
+      const [id = ''] = inUse;
+      if (inUse.size === 1 && rates.get(id)?.metadata?.[TAX_RATE_METADATA_KEY]) expectedIds.add(id);
+    }
     const hasOwnRate = (line: StripeDraftInvoiceLineLike) =>
-      managedBy === 'tax_rates' && rateIdsOf(line).some((id) => !defaultIds.has(id));
+      managedBy === 'tax_rates' && rateIdsOf(line).some((id) => !expectedIds.has(id));
+
+    // It gives back a part of an earlier sale, with the VAT that was charged then.
+    const otherCredits = isCurrent
+      ? []
+      : credits.filter((line) => !fits(rateIdsOf(line).map((id) => rates.get(id))));
+    const creditsToKeep = otherCredits.flatMap((line) => {
+      const [taxRate, ...others] = rateIdsOf(line);
+      // Stripe refuses the rates that Stripe Tax made, and has no way to say "no rate".
+      return taxRate && others.length === 0 && managedBy === 'tax_rates'
+        ? { id: line.id, taxRate }
+        : [];
+    });
 
     const issues: Issue<DraftInvoiceTaxIssueCode>[] = [];
     if (invoice.status !== 'draft' && !isCurrent) issues.push(issue('INVOICE_NOT_DRAFT'));
@@ -268,7 +329,7 @@ export class DraftInvoiceTax {
     }
     if (decision.status !== 'determined') {
       issues.push(issue('TAX_NOT_DETERMINED'));
-    } else if (decision.treatment === 'taxable' && isTaxExempt(invoice)) {
+    } else if (decision.treatment === 'taxable' && exempt) {
       issues.push(issue('CUSTOMER_TAX_EXEMPT'));
     }
     if (!isCurrent) {
@@ -277,13 +338,12 @@ export class DraftInvoiceTax {
       else if (options.taxBehavior && options.taxBehavior !== taxBehavior) {
         issues.push(issue('PRICE_TAX_BEHAVIOR_CONFLICT'));
       }
-      if (
-        decision.status === 'determined' &&
-        !options.replaceLineTaxRates &&
-        linesToClear.some(hasOwnRate)
-      ) {
+    }
+    if (decision.status === 'determined') {
+      if (!options.replaceLineTaxRates && wrongLines.some(hasOwnRate)) {
         issues.push(issue('LINE_TAX_RATES_WOULD_BE_REPLACED'));
       }
+      if (creditsToKeep.length < otherCredits.length) issues.push(issue('CREDIT_AT_ANOTHER_RATE'));
     }
 
     return {
@@ -295,22 +355,23 @@ export class DraftInvoiceTax {
         managedBy,
         percentages:
           managedBy === 'tax_rates'
-            ? [...new Set([...rates.values()].map((r) => r.percentage))]
+            ? [...new Set([...rates.values()].map((rate) => rate.percentage))]
             : [],
       },
       taxRate:
         decision.status === 'determined' && taxBehavior && !isCurrent
           ? await this.#taxRates.find(decision, taxBehavior)
           : null,
-      linesToClear: linesToClear.map(({ id }) => id),
+      linesToChange: wrongLines.map(({ id }) => id),
+      creditsToKeep,
       issues,
       basedOn: fingerprint(draft),
     };
   }
 
   /**
-   * Applies a plan: the whole invoice uses the new tax rate. Safe to call again if it fails halfway,
-   * after a new plan.
+   * Applies a plan: the invoice uses the new tax rate, except for the credits of a proration. If it
+   * fails halfway, plan again and apply the new plan.
    *
    * Throws `TAX_PLAN_STALE` if the invoice was issued, or if its VAT or its lines changed since the
    * plan was made, and `TAX_DECISION_NOT_APPLICABLE` if the plan is blocked. Does nothing when the
@@ -335,6 +396,22 @@ export class DraftInvoiceTax {
       );
     }
     const taxRate = await this.#taxRates.ensure(decision, taxBehavior);
+    // The lines come first: if a request fails, a new plan still finds the rate they had in common.
+    // Without tax rates, there is nothing on the lines to change.
+    const lines =
+      plan.current.managedBy === 'tax_rates'
+        ? [
+            ...plan.linesToChange.map((id) => ({ id, tax_rates: [taxRate.id] })),
+            ...plan.creditsToKeep.map((credit) => ({ id: credit.id, tax_rates: [credit.taxRate] })),
+          ]
+        : [];
+    for (let start = 0; start < lines.length; start += LINES_PER_REQUEST) {
+      await this.#stripe.invoices.updateLines(
+        invoiceId,
+        { lines: lines.slice(start, start + LINES_PER_REQUEST) },
+        this.#requestOptions,
+      );
+    }
     await this.#stripe.invoices.update(
       invoiceId,
       {
@@ -343,19 +420,6 @@ export class DraftInvoiceTax {
       },
       this.#requestOptions,
     );
-    // After Stripe Tax, no line has a rate of its own. Otherwise, a line may hide one.
-    const lines = plan.current.managedBy === 'tax_rates' ? plan.linesToClear : [];
-    for (let start = 0; start < lines.length; start += LINES_PER_REQUEST) {
-      await this.#stripe.invoices.updateLines(
-        invoiceId,
-        {
-          lines: lines
-            .slice(start, start + LINES_PER_REQUEST)
-            .map((id) => ({ id, tax_rates: '' as const })),
-        },
-        this.#requestOptions,
-      );
-    }
     return { changed: true };
   }
 
@@ -364,7 +428,11 @@ export class DraftInvoiceTax {
       this.#stripe.invoices.retrieve(id, {}, this.#requestOptions),
       collect(this.#stripe.invoices.listLineItems(id, { limit: 100 }, this.#requestOptions)),
     ]);
-    return { invoice, lines: lines.filter(({ amount }) => amount !== 0) };
+    return {
+      invoice,
+      lines: lines.filter(({ amount }) => amount !== 0),
+      isEmpty: lines.length === 0,
+    };
   }
 }
 
@@ -382,18 +450,15 @@ const isTaxExempt = ({ customer_tax_exempt: exempt }: StripeDraftInvoiceLike) =>
   exempt === 'exempt' || exempt === 'reverse';
 
 /** What a plan depends on, in a form that can be compared and stored. */
-function fingerprint({ invoice, lines }: Draft): string {
+function fingerprint({ invoice, lines, isEmpty }: Draft): string {
   return JSON.stringify([
     invoice.status,
     invoice.automatic_tax.enabled,
     isTaxExempt(invoice),
+    isEmpty,
     invoice.default_tax_rates.map(({ id }) => id),
     lines
-      .map((line) => [
-        line.id,
-        rateIdsOf(line),
-        (line.taxes ?? []).map(({ tax_behavior: behavior }) => behavior),
-      ])
+      .map((line) => [line.id, isCredit(line), rateIdsOf(line), behaviorsOf(line)])
       .sort(([a], [b]) => String(a).localeCompare(String(b))),
   ]);
 }

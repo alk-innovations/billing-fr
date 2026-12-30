@@ -174,7 +174,11 @@ as a draft for about an hour. Ask the seller before turning it on.
 import type { TaxDecision } from '@alk-innovations/billing-fr/tax';
 
 export async function reviewDraft(invoiceId: string, today: TaxDecision) {
+  const { status } = await stripe.invoices.retrieve(invoiceId);
+  if (status !== 'draft') return;
   const plan = await billing.draftInvoices.plan(invoiceId, today);
+  // Not moved to Billing FR yet.
+  if (plan.current.managedBy === 'stripe_tax') return;
   if (plan.status === 'change') await billing.draftInvoices.apply(plan);
   // Keeps Stripe from issuing an invoice with the wrong VAT. Tell someone.
   if (plan.status === 'blocked') await stripe.invoices.update(invoiceId, { auto_advance: false });

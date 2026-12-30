@@ -54,14 +54,12 @@ import type { TaxDecision } from '@alk-innovations/billing-fr/tax';
 export async function updateSessionVat(sessionId: string, forThisAddress: TaxDecision) {
   if (forThisAddress.status !== 'determined') return { status: 'ask', forThisAddress } as const;
   const { id: taxRate } = await billing.taxRates.ensure(forThisAddress, 'exclusive');
-  const { data: lines } = await stripe.checkout.sessions.listLineItems(sessionId);
-  const session = await stripe.checkout.sessions.update(sessionId, {
-    line_items: lines.map(({ id, quantity }) => ({
-      id,
-      quantity: quantity ?? 1,
-      tax_rates: [taxRate],
-    })),
-  });
+  // Every line, not only the first page: Stripe removes the ones that are left out.
+  const items = [];
+  for await (const { id, quantity } of stripe.checkout.sessions.listLineItems(sessionId)) {
+    items.push({ id, quantity: quantity ?? 1, tax_rates: [taxRate] });
+  }
+  const session = await stripe.checkout.sessions.update(sessionId, { line_items: items });
   return { status: 'updated', total: session.amount_total } as const;
 }
 ```

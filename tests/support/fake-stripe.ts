@@ -25,6 +25,7 @@ export interface FakeInvoiceLine {
   readonly id: string;
   readonly amount: number;
   readonly rates?: readonly StripeTaxRateLike[];
+  readonly proration?: boolean;
   /** What Stripe Tax answers. */
   readonly automatic?: StripeTaxRateLike;
 }
@@ -125,6 +126,7 @@ export class FakeStripe implements SubscriptionTaxClient<FakeSubscription>, Draf
   };
 
   readonly invoiceStore = new Map<string, FakeInvoice>();
+  failNextUpdateLines = false;
   readonly knownRates = new Map<string, StripeTaxRateLike>();
 
   readonly invoices = {
@@ -138,10 +140,17 @@ export class FakeStripe implements SubscriptionTaxClient<FakeSubscription>, Draf
       return iterate(
         invoice.lines.map((line): StripeDraftInvoiceLineLike => {
           const own = line.rates?.length ? line.rates : invoice.default_tax_rates;
-          const applied = invoice.automatic_tax.enabled ? [line.automatic ?? []].flat() : own;
+          // Stripe hides the rates of a customer it exempts.
+          const exempt = invoice.customer_tax_exempt !== 'none';
+          const applied = exempt
+            ? []
+            : invoice.automatic_tax.enabled
+              ? [line.automatic ?? []].flat()
+              : own;
           return {
             id: line.id,
             amount: line.amount,
+            parent: { subscription_item_details: { proration: line.proration ?? false } },
             taxes: applied.map((rate) => ({
               amount: Math.round((line.amount * rate.percentage) / 100),
               tax_behavior: rate.inclusive ? 'inclusive' : 'exclusive',
@@ -169,17 +178,24 @@ export class FakeStripe implements SubscriptionTaxClient<FakeSubscription>, Draf
     },
     updateLines: async (
       id: string,
-      params: { lines: { id: string; tax_rates: '' }[] },
+      params: { lines: { id: string; tax_rates: string[] }[] },
       options?: StripeRequestOptionsLike,
     ) => {
       this.requestOptions.push(options);
       if (params.lines.length > 50) throw new Error('Array lines exceeded maximum 50 elements.');
       this.writes.push(`invoices.updateLines ${params.lines.length}`);
       const before = this.#invoice(id);
-      const cleared = new Set(params.lines.map((line) => line.id));
+      if (this.failNextUpdateLines) {
+        this.failNextUpdateLines = false;
+        throw new Error('Stripe is down');
+      }
+      const changed = new Map(params.lines.map((line) => [line.id, line.tax_rates]));
       this.invoiceStore.set(id, {
         ...before,
-        lines: before.lines.map((line) => (cleared.has(line.id) ? { ...line, rates: [] } : line)),
+        lines: before.lines.map((line) => {
+          const ids = changed.get(line.id);
+          return ids ? { ...line, rates: ids.map((rateId) => this.#rate(rateId)) } : line;
+        }),
       });
     },
   };

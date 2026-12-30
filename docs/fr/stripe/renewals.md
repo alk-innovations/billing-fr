@@ -19,7 +19,11 @@ est aujourd’hui, puis :
 import type { TaxDecision } from '@alk-innovations/billing-fr/tax';
 
 export async function reviewDraft(invoiceId: string, today: TaxDecision) {
+  const { status } = await stripe.invoices.retrieve(invoiceId);
+  if (status !== 'draft') return;
   const plan = await billing.draftInvoices.plan(invoiceId, today);
+  // Not moved to Billing FR yet.
+  if (plan.current.managedBy === 'stripe_tax') return;
   if (plan.status === 'change') await billing.draftInvoices.apply(plan);
   if (plan.status === 'blocked') {
     // Stripe does not issue it anymore. Turn auto_advance back on once the VAT is right.
@@ -32,6 +36,9 @@ export async function reviewDraft(invoiceId: string, today: TaxDecision) {
 `plan` ne fait que lire. `apply` fixe le taux de la facture, après avoir vérifié que c’est toujours le même
 brouillon. L’abonnement garde son propre taux : [changez-le aussi](./subscriptions.md), sinon le prochain
 renouvellement repartira de l’ancien.
+
+Un crédit pour du temps non utilisé garde la TVA de la vente qu’il rembourse : un client facturé à 20 % à Paris
+récupère 20 %, même après avoir déménagé en Guadeloupe. Le reste de la facture prend le nouveau taux.
 
 L’[application complète](../integrations/workers.md) le fait, et laisse de côté les abonnements encore gérés par
 Stripe Tax. Si la TVA ne peut pas être décidée dans l’heure, par exemple parce que VIES est en panne, la facture
@@ -72,6 +79,7 @@ si les prix contiennent la TVA.
 | `STRIPE_TAX_ENABLED` | Stripe Tax est activé | [Le remplacer](./migration.md), ou passer `replaceStripeTax: true` |
 | `CUSTOMER_TAX_EXEMPT` | `tax_exempt` empêche toute TVA | Le mettre à `none` |
 | `LINE_TAX_RATES_WOULD_BE_REPLACED` | Une ligne a son propre taux | Vérifier pourquoi, puis passer `replaceLineTaxRates: true` |
-| `PRICE_TAX_BEHAVIOR_UNKNOWN` | Rien ne dit si les prix contiennent la TVA | Passer `taxBehavior` |
+| `CREDIT_AT_ANOTHER_RATE` | Un crédit avait une autre TVA, calculée par Stripe Tax ou absente, que Stripe ne peut pas garder | Fixer vous-même le taux de chaque ligne |
+| `PRICE_TAX_BEHAVIOR_UNKNOWN` | Rien ne dit si certains prix contiennent la TVA | Passer `taxBehavior` |
 | `PRICE_TAX_BEHAVIOR_CONFLICT` | `taxBehavior` dit le contraire des lignes | Ne pas le passer |
 | `PRICE_TAX_BEHAVIOR_MIXED` | Certains prix contiennent la TVA, d’autres non | Fixer vous-même le taux de chaque ligne |
