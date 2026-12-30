@@ -64,8 +64,11 @@ A payment is split over the VAT rates of the invoice, in proportion to their amo
 for the split without giving the method: this one is an assumption.
 
 The cents always add up: for each payment, and at each rate for all the payments of an invoice. `previousAmount` does
-this, and `payments` fills it. Refunds are rounded one by one, since an earlier one can still fail: several partial
-refunds can differ from the invoice by a cent at some rates.
+this, and `payments` fills it.
+
+The refund of a whole payment gives back the same cents at each rate. If you report it yourself, for example after a lost
+dispute, pass `previousAmount: payment.previousAmount + payment.amount`. Partial refunds are rounded one by one, since an
+earlier one can still fail: they can differ from the payment by a cent at some rates.
 
 An invoice may hold a credit at another rate, for example after a customer moved. Its share is negative.
 

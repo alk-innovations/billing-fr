@@ -135,7 +135,10 @@ export interface StripePayment extends PaymentInput {
   readonly type: 'payment' | 'refund';
   /** Day Stripe marked it as paid. Replace it if you count another day, such as the payout. */
   readonly date: CalendarDate;
-  /** Always 0 for a refund, which is rounded alone: an earlier refund can still fail. */
+  /**
+   * For the refund of a whole payment, what was received including it: the same cents go back at each
+   * rate. 0 for the refund of a part, which is rounded alone because an earlier refund can still fail.
+   */
   readonly previousAmount: MinorUnits;
 }
 
@@ -193,7 +196,7 @@ export async function loadStripePayments(
         id: refund.id,
         date: calendarDateFromUnixSeconds(refund.created),
         amount: -refund.amount,
-        previousAmount: 0,
+        previousAmount: refund.amount === item.amount_paid ? previousAmount : 0,
       });
     }
     if (refunds.length === 0) continue;

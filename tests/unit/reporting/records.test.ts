@@ -341,6 +341,23 @@ describe('loadStripePayments', () => {
     ]);
   });
 
+  it('gives back the same cents at each rate when a whole payment is refunded', async () => {
+    const payments = [
+      paid('inpay_1', '2027-09-01', 4351, { payment_intent: 'pi_1' }),
+      paid('inpay_2', '2027-09-02', 4351, { payment_intent: 'pi_2' }),
+    ];
+    const refund = { id: 're_2', amount: 4351, created: at('2027-09-03'), status: 'succeeded' };
+    const stripe: StripePaymentsClient = {
+      invoicePayments: { list: ({ payment }) => iterate(payment ? payments.slice(1) : payments) },
+      refunds: { list: (params) => iterate(params.payment_intent === 'pi_2' ? [refund] : []) },
+    };
+    const [, second, back] = (await loadStripePayments(stripe, 'in_1')).map(
+      (item) => toReportedPayment(mixed, item).breakdown,
+    );
+    expect(second).toHaveLength(2);
+    expect(back).toEqual(second?.map(({ rate, amount }) => ({ rate, amount: -amount })));
+  });
+
   it('counts the refund of a payment of several invoices once', async () => {
     const intent = { payment_intent: 'pi_1' };
     const all = {
