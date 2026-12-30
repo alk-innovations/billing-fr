@@ -29,7 +29,7 @@ give tax advice: have your configuration confirmed by your accountant.
 
 A business that:
 
-- is established in **mainland France or Corsica** and charges VAT;
+- is established in **European France**, meaning the Hexagon or Corsica, and charges VAT;
 - sells **software subscriptions or services**, not goods;
 - bills with **Stripe Billing**, in euros, for everything beyond the VAT decision.
 

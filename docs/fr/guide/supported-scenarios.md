@@ -17,7 +17,7 @@ description: Ce qui est couvert, jusqu’où cela a été vérifié, et ce qui e
 
 | Vendeur | Statut |
 |---|---|
-| Établi en France hexagonale ou en Corse, facturant la TVA | ✅ |
+| Établi en France européenne, facturant la TVA | ✅ |
 | En franchise en base de TVA | ⛔ |
 | Établi outre-mer, à Monaco ou à l’étranger | ⛔ |
 
@@ -25,7 +25,7 @@ description: Ce qui est couvert, jusqu’où cela a été vérifié, et ce qui e
 
 | Client | Professionnel | Particulier ou organisme non assujetti |
 |---|---|---|
-| France hexagonale et Corse | ✅ 20 % | ✅ 20 % |
+| France européenne | ✅ 20 % | ✅ 20 % |
 | Monaco | ✅ 20 %, sans autoliquidation | ✅ 20 % |
 | Guadeloupe, Martinique, La Réunion | ✅ 8,5 % | ✅ 8,5 %, ou 20 % si vous le choisissez, jusqu’à fin 2026 |
 | Guyane, Mayotte | ✅ Pas de TVA | ✅ Pas de TVA |
@@ -43,7 +43,7 @@ entreprises qui ne facturent pas la TVA. Voir [les clients](../vat/customers.md)
 contredisent, les territoires de l’Union qui ont un taux régional.
 
 ⛔ Non pris en charge : les biens, les sessions de formation, les livres numériques, les ventes à taux
-réduit, et le travail fait par des personnes pour des particuliers hors de France hexagonale, de Corse et de
+réduit, et le travail fait par des personnes pour des particuliers hors de France européenne et de
 Monaco.
 
 ## Stripe

@@ -42,7 +42,7 @@ description: What the library does not do, and the assumptions you should check.
 - The credit of a downgrade, for a sale made with Stripe Tax or without any tax rate: Stripe gives it the new rate.
   See [how to avoid it](../stripe/migration.md).
 - Reports for your VAT returns, in France and for the One Stop Shop.
-- Sellers outside mainland France and Corsica, or that do not charge VAT.
+- Sellers outside European France, or that do not charge VAT.
 - Purchases, self-billing, factoring, invoices issued by a third party.
 - Payments that Stripe does not record: bank transfers received elsewhere, customer balance, disputes.
   You can [report them yourself](../reporting/payments.md#money-stripe-does-not-know-about).

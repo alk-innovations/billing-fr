@@ -1,11 +1,11 @@
 ---
 title: France et Monaco
-description: Le même taux en France hexagonale, en Corse et à Monaco, facturé par le vendeur.
+description: Le même taux en France européenne et à Monaco, facturé par le vendeur.
 ---
 
 # France et Monaco
 
-## France hexagonale et Corse
+## France européenne
 
 20 %, pour les professionnels comme pour les particuliers. Le code postal est obligatoire, car `FR` seul ne
 distingue pas Paris de Pointe-à-Pitre. La Corse a son propre code, et le même taux pour les services :
@@ -23,7 +23,7 @@ console.log(resolveTerritory({ country: 'FR', postalCode: '20000' }));
 
 ## Monaco
 
-Pour la TVA, Monaco est traité comme la France hexagonale. Une vente à un professionnel de Monaco est une
+Pour la TVA, Monaco est traité comme la France européenne. Une vente à un professionnel de Monaco est une
 vente intérieure :
 
 - le taux est de **20 %** ;

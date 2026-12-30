@@ -44,7 +44,7 @@ description: Ce que la bibliothèque ne fait pas, et les hypothèses à vérifie
 - Le crédit d’un passage à une offre moins chère, pour une vente faite avec Stripe Tax ou sans aucun taux : Stripe
   lui donne le nouveau taux. Voir [comment l’éviter](../stripe/migration.md).
 - Les rapports pour vos déclarations de TVA, en France et au guichet unique (OSS).
-- Les vendeurs établis hors de France hexagonale et de Corse, ou qui ne facturent pas la TVA.
+- Les vendeurs établis hors de France européenne, ou qui ne facturent pas la TVA.
 - Les achats, l’autofacturation, l’affacturage, les factures émises par un tiers.
 - Les paiements que Stripe n’enregistre pas : virements bancaires reçus ailleurs, solde du client, litiges.
   Vous pouvez [les déclarer vous-même](../reporting/payments.md#money-stripe-does-not-know-about).

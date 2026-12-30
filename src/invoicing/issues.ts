@@ -60,7 +60,7 @@ export const ISSUES = {
   REQUIRED: ['error', 'The value is missing.', 'Provide it.'],
   SELLER_NOT_FRENCH: [
     'error',
-    'The seller must be in mainland France or Corsica.',
+    'The seller must be in European France.',
     'Other sellers are not supported.',
   ],
   INVOICE_NUMBER_INVALID: [

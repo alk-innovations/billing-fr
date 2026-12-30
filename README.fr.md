@@ -136,7 +136,7 @@ flowchart LR
 
 | Client situé | Entreprise | Particulier |
 |---|---|---|
-| France hexagonale, Corse, Monaco | 20 % | 20 % |
+| France européenne, Monaco | 20 % | 20 % |
 | Guadeloupe, Martinique, La Réunion | 8,5 % | 8,5 % |
 | Guyane, Mayotte | Pas de TVA | Pas de TVA |
 | Saint-Barthélemy, Saint-Martin, Saint-Pierre-et-Miquelon, Polynésie française, Wallis-et-Futuna, Nouvelle-Calédonie, Terres australes | Pas de TVA française | Pas de TVA française |
@@ -174,7 +174,7 @@ les entreprises à Monaco, les organismes publics, et les particuliers taxés da
 
 ## Limites
 
-- **Vendeurs établis en France hexagonale ou en Corse**, qui facturent la TVA, pour des logiciels et des
+- **Vendeurs établis en France européenne** (Hexagone et Corse), qui facturent la TVA, pour des logiciels et des
   services. Les autres reçoivent un refus explicite.
 - **Version 0.x** : l’API peut changer entre deux versions mineures.
 - **Pas une plateforme agréée.** Il vous faut un contrat avec l’une d’elles pour envoyer vos factures.

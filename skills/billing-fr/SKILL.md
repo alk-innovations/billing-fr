@@ -46,7 +46,7 @@ Then choose with the person:
 
 ## 2. Ask what only the seller knows
 
-- Established in mainland France or Corsica, and charging VAT? Otherwise the library does not apply: stop.
+- Established in European France, and charging VAT? Otherwise the library does not apply: stop.
 - What is sold: an automated service (`saas`), or work done by people (`professional_service`)? The library
   covers nothing else.
 - Consumers in other member states? Then `seller.euConsumerSales` must say where they are taxed.

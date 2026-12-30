@@ -1,4 +1,4 @@
-# 12. Mainland France, in words and in code
+# 12. European France, in words and in code
 
 Date: 2026-12-30
 
@@ -10,17 +10,17 @@ the overseas territories, and inclusion is a value of ALK Innovations.
 
 ## Decision
 
-- We write "mainland France" in English and "France hexagonale" in French. Corsica is named when it matters.
-- "Mainland France" alone does not include Corsica for every reader. When a sentence says who is supported,
-  it names both.
-- Public identifiers follow: rules `fr-mainland` and `overseas-consumer-mainland-rate`, territory group
-  `mainland_france`, and the option `overseasConsumerRate: 'mainland'`.
+- We write "European France" in English and "France européenne" in French: the Hexagon and Corsica. The words
+  only say where a place is, and the pages that readers open first explain them.
+- We tried the usual words for the mainland first. They leave Corsica out, which had to be named each time.
+- Public identifiers follow: rules `fr-european` and `overseas-consumer-european-rate`, territory group
+  `european_france`, and the option `overseasConsumerRate: 'european_france'`.
 - `tests/unit/vocabulary.test.ts` refuses the older words. An exact quotation of a law would be the only
   reason to make an exception.
 
 ## Consequences
 
 - Version 0.2.0 breaks code that compares these identifiers or sets that option. No decision changes:
-  same treatments, same rates. An
-  unknown value of the option is refused with an error that names the new one.
+  same treatments, same rates. An unknown value of
+  the option is refused with an error that names the new one.
 - Readers who search the official texts must know the older word. The legal references still link to them.

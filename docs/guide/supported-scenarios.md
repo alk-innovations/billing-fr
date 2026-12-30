@@ -17,7 +17,7 @@ description: What is covered, how far it was verified, and what is refused.
 
 | Seller | Status |
 |---|---|
-| Established in mainland France or Corsica, charging VAT | ✅ |
+| Established in European France, charging VAT | ✅ |
 | Under the small business exemption (*franchise en base*) | ⛔ |
 | Established in an overseas territory, in Monaco or abroad | ⛔ |
 
@@ -25,7 +25,7 @@ description: What is covered, how far it was verified, and what is refused.
 
 | Customer | Business | Consumer or non-taxable body |
 |---|---|---|
-| Mainland France and Corsica | ✅ 20% | ✅ 20% |
+| European France | ✅ 20% | ✅ 20% |
 | Monaco | ✅ 20%, no reverse charge | ✅ 20% |
 | Guadeloupe, Martinique, Réunion | ✅ 8.5% | ✅ 8.5%, or 20% if you choose so until the end of 2026 |
 | French Guiana, Mayotte | ✅ No VAT | ✅ No VAT |
@@ -43,7 +43,7 @@ Also covered: sole traders, associations, public bodies, businesses that do not 
 disagrees, territories of the Union with a regional rate.
 
 ⛔ Unsupported: goods, training events, e-books, sales with a reduced rate, and work done by people for
-consumers outside mainland France, Corsica and Monaco.
+consumers outside European France and Monaco.
 
 ## Stripe
 

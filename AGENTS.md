@@ -61,7 +61,7 @@ STRIPE_SECRET_KEY=… pnpm test:sandbox    # bills invented customers in a Strip
 - Public API: named exports, no `any`, TSDoc with an example, a type test in `tests/types`.
 - Test data is invented. No real SIREN, customer, invoice or key.
 - Everything is in English, except `docs/fr`, `README.fr.md` and the sentences printed on invoices.
-- Say "mainland France" and "France hexagonale", in names too. Older words for it put the overseas
+- Say "European France" and "France européenne", in names too. Older words put the overseas
   territories second, and a test refuses them.
 
 ## Change a tax rule
