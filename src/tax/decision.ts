@@ -14,7 +14,7 @@ import type { VatNumberValidation } from './validation/vat-number-validator.ts';
  * - `saas`: an electronically supplied service, automated and with minimal human intervention:
  *   subscriptions, hosting, downloads.
  * - `professional_service`: work done by people, such as consulting, onboarding or development. Only
- *   covered when the customer is a taxable person, or is in mainland France or Monaco.
+ *   covered when the customer is a taxable person, or is in mainland France, Corsica or Monaco.
  *
  * Both are taxed at the standard rate. Goods, training events, e-books and other services with their
  * own place or rate are not covered.

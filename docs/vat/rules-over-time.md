@@ -39,7 +39,7 @@ The rules on electronic invoicing stay in the CGI for now.
 
 ## Limits
 
-- For mainland France, Monaco and the businesses of the overseas departments, rules start on
+- For mainland France, Corsica, Monaco and the businesses of the overseas departments, rules start on
   1 January 2014. All the others start on 1 July 2021. Before, the answer is `unsupported`, with
   `DATE_NOT_SUPPORTED`.
 - `rulesVersion` identifies the set of rules that decided. Store it with the decision.

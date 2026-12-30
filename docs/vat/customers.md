@@ -28,7 +28,7 @@ activity, even though they charge no VAT.
 | `individual` | Not taxable |
 | `individual` with a VAT number, or with a VAT status of a taxable person | Contradictory: ask |
 
-`unknown` only blocks the decision when the answer changes the VAT. In mainland France the rate is
+`unknown` only blocks the decision when the answer changes the VAT. In mainland France and Corsica the rate is
 the same for everyone:
 
 ```ts run

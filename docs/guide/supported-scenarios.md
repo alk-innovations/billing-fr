@@ -45,7 +45,7 @@ Also covered: sole traders, associations, public bodies, businesses that do not 
 disagrees, territories of the Union with a regional rate.
 
 ⛔ Unsupported: goods, training events, e-books, sales with a reduced rate, and work done by people for
-consumers outside mainland France and Monaco.
+consumers outside mainland France, Corsica and Monaco.
 
 ## Stripe
 

@@ -1,4 +1,5 @@
 import { type CalendarDate, toCalendarDate } from '../core/dates.ts';
+import { BillingFRError } from '../core/errors.ts';
 import { type CustomerClassification, classifyCustomer } from './classifications/customer.ts';
 import type {
   DeterminedTaxDecision,
@@ -130,7 +131,7 @@ function decide(
     return unsupported(
       context,
       'SERVICE_NOT_SUPPORTED_FOR_CUSTOMER',
-      'Professional services to a non-taxable customer are only covered in mainland France and Monaco: elsewhere their place depends on the exact service.',
+      'Professional services to a non-taxable customer are only covered in mainland France, Corsica and Monaco: elsewhere their place depends on the exact service.',
     );
   }
   const rule = candidates.find(
@@ -355,7 +356,7 @@ function isLocationContradicted(customer: TaxCustomer, territory: Territory): bo
 }
 
 /**
- * Decides how a sale made by a seller of mainland France is taxed.
+ * Decides how a sale made by a seller of mainland France or Corsica is taxed.
  *
  * Pure and synchronous: no network call, no clock, no configuration read from elsewhere. The same
  * input always gives the same decision.
@@ -400,7 +401,15 @@ export function resolveVat(input: TaxInput): TaxDecision {
     return unsupported(
       context,
       'SELLER_NOT_SUPPORTED',
-      'Only sellers established in mainland France that charge VAT are supported.',
+      'Only sellers established in mainland France or Corsica that charge VAT are supported.',
+    );
+  }
+  if (!['local', 'mainland'].includes(seller.overseasConsumerRate ?? 'local')) {
+    // Falling through would blame the date of the sale, and leave the VAT undecided.
+    throw new BillingFRError(
+      'INVALID_CONFIGURATION',
+      "seller.overseasConsumerRate must be 'local' or 'mainland'.",
+      { remediation: 'Since version 0.2.0, the 20% rate is chosen with the value `mainland`.' },
     );
   }
   if (input.serviceType !== 'saas' && input.serviceType !== 'professional_service') {

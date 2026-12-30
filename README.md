@@ -176,7 +176,7 @@ businesses in Monaco, public bodies, and consumers taxed in another member state
 
 ## Limits
 
-- **Sellers in mainland France** who charge VAT, for software and services. Others get an explicit
+- **Sellers in mainland France or Corsica** who charge VAT, for software and services. Others get an explicit
   refusal.
 - **Version 0.x**: the API may change between minor versions.
 - **Not an approved platform** (*plateforme agréée*). You need a contract with one to send invoices.

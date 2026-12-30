@@ -208,6 +208,19 @@ describe('customer status', () => {
     expect(resolve({ type: null, ...at('NC') })).toMatchObject({ customerStatus: 'unknown' });
   });
 
+  it('refuses a choice of overseas rate it does not know, instead of blaming the date', () => {
+    const resolveWith = (overseasConsumerRate: unknown) =>
+      resolve(
+        { type: 'individual', ...at('RE') },
+        { seller: { ...seller, overseasConsumerRate } as unknown as typeof seller },
+      );
+    expect(() => resolveWith('continental')).toThrow(
+      expect.objectContaining({ code: 'INVALID_CONFIGURATION' }),
+    );
+    // A column that was never filled in.
+    expect(resolveWith(null)).toMatchObject({ status: 'determined', rate: 8.5 });
+  });
+
   it('asks for the status when it changes the rate', () => {
     const decision = resolve(association(), {
       seller: { ...seller, overseasConsumerRate: 'mainland' },

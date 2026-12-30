@@ -45,7 +45,7 @@ entreprises qui ne facturent pas la TVA. Voir [les clients](../vat/customers.md)
 contredisent, les territoires de l’Union qui ont un taux régional.
 
 ⛔ Non pris en charge : les biens, les sessions de formation, les livres numériques, les ventes à taux
-réduit, et le travail fait par des personnes pour des particuliers hors de France hexagonale et de
+réduit, et le travail fait par des personnes pour des particuliers hors de France hexagonale, de Corse et de
 Monaco.
 
 ## Stripe
