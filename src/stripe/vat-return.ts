@@ -49,7 +49,7 @@ export interface StripeListedCreditNoteLike extends StripeCreditNoteLike {
 
 /** A payment of an invoice, as `invoicePayments.list` returns it. */
 export interface StripeListedPaymentLike extends StripeInvoicePaymentLike {
-  readonly invoice: string | { readonly id: string };
+  readonly invoice: string | { readonly id?: string };
 }
 
 /** A refund, as `refunds.list` returns it. */
@@ -154,8 +154,8 @@ export interface StripeVatReturn extends VatReturn {
 
 const DAY = 86_400;
 
-const idOf = (value: string | { readonly id: string }) =>
-  typeof value === 'string' ? value : value.id;
+const idOf = (value: string | { readonly id?: string }) =>
+  typeof value === 'string' ? value : (value.id ?? '');
 const startOf = (date: CalendarDate) => Date.parse(`${date}T00:00:00Z`) / 1000;
 
 /** Code of the territory of an address, or `null` when it does not say. */
@@ -420,7 +420,7 @@ export async function loadStripeVatReturn(
 
   const notes = new Map<string, StripeListedCreditNoteLike[]>();
   for (const note of creditNotes) {
-    const invoiceId = typeof note.invoice === 'string' ? note.invoice : (note.invoice.id ?? '');
+    const invoiceId = idOf(note.invoice);
     notes.set(invoiceId, [...(notes.get(invoiceId) ?? []), note]);
     const date = dayOf(note);
     if (!known.has(invoiceId) && isInPeriod(date)) older.add(invoiceId);
