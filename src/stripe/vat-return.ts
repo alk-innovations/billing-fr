@@ -31,8 +31,6 @@ import { OTHER_EU_MEMBER_STATES, resolveTerritory } from '../tax/territories/ter
 import { TAX_RATE_METADATA_KEY } from './tax-rates.ts';
 import type { StripeAddressLike, StripeRequestOptionsLike, StripeTaxRateLike } from './types.ts';
 
-type Expandable = string | { readonly id: string };
-
 /** An invoice, as `invoices.list` returns it. */
 export interface StripeListedInvoiceLike extends StripeInvoiceLike {
   readonly status_transitions: StripeInvoiceLike['status_transitions'] & {
@@ -50,19 +48,13 @@ export interface StripeListedCreditNoteLike extends StripeCreditNoteLike {
 
 /** A payment of an invoice, as `invoicePayments.list` returns it. */
 export interface StripeListedPaymentLike extends StripeInvoicePaymentLike {
-  readonly invoice: Expandable;
+  readonly invoice: string | { readonly id: string };
 }
 
 /** A refund, as `refunds.list` returns it. */
 export interface StripeListedRefundLike extends StripeRefundLike {
-  readonly payment_intent: Expandable | null;
-  readonly charge: Expandable | null;
-}
-
-/** Instants, in Unix seconds. */
-interface CreatedRange {
-  readonly gte: number;
-  readonly lt: number;
+  readonly payment_intent: string | { readonly id: string } | null;
+  readonly charge: string | { readonly id: string } | null;
 }
 
 /** The part of the Stripe client used by {@link loadStripeVatReturn}. Pass your `Stripe` instance. */
@@ -74,20 +66,20 @@ export interface StripeVatReturnClient {
       options?: StripeRequestOptionsLike,
     ): Promise<StripeListedInvoiceLike>;
     list(
-      params: { created: CreatedRange; limit: number },
+      params: { created: { gte: number; lt: number }; limit: number },
       options?: StripeRequestOptionsLike,
     ): AsyncIterable<StripeListedInvoiceLike>;
   };
   readonly creditNotes: {
     list(
-      params: { created: CreatedRange; limit: number },
+      params: { created: { gte: number; lt: number }; limit: number },
       options?: StripeRequestOptionsLike,
     ): AsyncIterable<StripeListedCreditNoteLike>;
   };
   readonly invoicePayments: {
     list(
       params: {
-        created?: CreatedRange;
+        created?: { gte: number; lt: number };
         invoice?: string;
         payment?: { type: 'payment_intent'; payment_intent: string };
         status: 'paid';
@@ -99,7 +91,7 @@ export interface StripeVatReturnClient {
   readonly refunds: {
     list(
       params: {
-        created?: CreatedRange;
+        created?: { gte: number; lt: number };
         payment_intent?: string;
         charge?: string;
         limit: number;
@@ -173,7 +165,8 @@ async function inBatches<Item, Result>(
   return results;
 }
 
-const idOf = (value: Expandable) => (typeof value === 'string' ? value : value.id);
+const idOf = (value: string | { readonly id: string }) =>
+  typeof value === 'string' ? value : value.id;
 const startOf = (date: CalendarDate) => Date.parse(`${date}T00:00:00Z`) / 1000;
 
 /** Code of the territory of an address, or `null` when it does not say. */

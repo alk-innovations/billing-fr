@@ -470,7 +470,7 @@ function oneStopShopOf(entries: readonly VatEntry[]): VatReturn['oneStopShop'] {
 
 /**
  * Turnover with consumers of the other member states, without VAT, for
- * {@link exceedsEuConsumerThreshold}. Add your distance sales of goods, if you have any.
+ * `exceedsEuConsumerThreshold`. Add your distance sales of goods, if you have any.
  */
 export function euConsumerTurnover(
   entries: readonly VatEntry[],

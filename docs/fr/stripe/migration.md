@@ -19,8 +19,8 @@ Monaco, de Guadeloupe, de Martinique et de La Réunion, alors qu’elle est due.
 | Applique l’autoliquidation | Pareil, et seulement avec un [numéro de TVA vérifié](../vat/vat-numbers.md) |
 | Taxe les factures sans abonnement | [`billing.taxRates.ensure`](./renewals.md#an-invoice-without-a-subscription) |
 | Payment Links | Impossible : Stripe n’y accepte aucun taux. Utilisez [une page à vous](./checkout.md) qui ouvre Checkout |
-| Surveille le seuil de 10 000 € | [`exceedsEuConsumerThreshold`](../vat/european-union.md), avec vos propres totaux |
-| Rapports pour vos déclarations de TVA | Pas encore couvert. Stripe exporte les lignes de vos factures, avec leur taux |
+| Surveille le seuil de 10 000 € | [`euConsumerTurnover`](../reporting/vat-returns.md#watch-the-eur-10-000-threshold), à partir de vos factures. C’est vous qui lancez la vérification |
+| Rapports pour vos déclarations de TVA | [`billing.vatReturn`](../reporting/vat-returns.md), par ligne de la déclaration française et par pays du guichet unique |
 
 Vous pouvez aussi garder Stripe Tax et n’ajouter que la facturation électronique, avec
 [`managedBy: 'stripe_tax'`](./configuration.md#who-sets-the-vat). Les taxes hors de l’Union européenne ne sont

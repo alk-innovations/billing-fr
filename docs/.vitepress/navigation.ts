@@ -61,6 +61,7 @@ const SECTIONS: readonly Section[] = [
       ['reporting/sales', ['Reporting sales', 'Déclarer les ventes']],
       ['reporting/payments', ['Reporting payments', 'Déclarer les paiements']],
       ['reporting/periods', ['Periods and deadlines', 'Périodes et échéances']],
+      ['reporting/vat-returns', ['VAT returns', 'Déclarations de TVA']],
     ],
   },
   {

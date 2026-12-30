@@ -18,8 +18,8 @@ Tax charges **no VAT** to customers in Monaco, Guadeloupe, Martinique and Réuni
 | Applies the reverse charge | Same, and only with a [verified VAT number](../vat/vat-numbers.md) |
 | Taxes invoices without a subscription | [`billing.taxRates.ensure`](./renewals.md#an-invoice-without-a-subscription) |
 | Payment Links | Not possible: Stripe accepts no tax rate there. Use [a page of yours](./checkout.md) that opens Checkout |
-| Watches the EUR 10,000 threshold | [`exceedsEuConsumerThreshold`](../vat/european-union.md), with your own totals |
-| Reports for your VAT returns | Not covered yet. Stripe exports the lines of your invoices, with their tax rates |
+| Watches the EUR 10,000 threshold | [`euConsumerTurnover`](../reporting/vat-returns.md#watch-the-eur-10-000-threshold), from your invoices. You run the check |
+| Reports for your VAT returns | [`billing.vatReturn`](../reporting/vat-returns.md), by line of the French return and by country of the One Stop Shop |
 
 You can also keep Stripe Tax and only add electronic invoices, with
 [`managedBy: 'stripe_tax'`](./configuration.md#who-sets-the-vat). Sales tax outside the European Union is

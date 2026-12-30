@@ -76,8 +76,8 @@ An invoice may hold a credit at another rate, for example after a customer moved
 
 ## Money Stripe does not know about
 
-A bank transfer received elsewhere, the customer balance, a dispute: Stripe does not list them as
-payments of the invoice. Report them with an identifier and a date that never change: another call with the
+A bank transfer received elsewhere and never recorded in Stripe, the customer balance, a dispute: Stripe does not
+list them as payments of the invoice. An invoice you marked as paid outside Stripe is listed, on the day you marked it. Report them with an identifier and a date that never change: another call with the
 same identifier and another date answers `conflict`, and reports nothing. Test the `status` of the answer.
 
 ```ts

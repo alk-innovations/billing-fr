@@ -117,7 +117,7 @@ you need.
 | VAT | `/tax` | Decides the treatment, the rate and the invoice wording, with official sources |
 | Stripe | `/stripe` | Reuses tax rates, reviews subscriptions before changing them |
 | Invoices | `/invoicing` | Turns Stripe invoices and credit notes into checked CII files, and sends each one once |
-| Reporting | `/reporting` | Says what must be sent to the tax administration, and when |
+| Reporting | `/reporting` | Says what must be sent to the tax administration, and when. Adds up your VAT returns |
 | Webhooks | `/webhooks` | Checks, stores and processes events, in order or not, once |
 | Stores | `/postgres` | Keeps webhooks and submissions in PostgreSQL |
 | Platform | `/superpdp` | Connects to SUPER PDP. Tried in its sandbox, not in production yet |
@@ -183,7 +183,7 @@ businesses in Monaco, public bodies, and consumers taxed in another member state
 - **Not an approved platform** (*plateforme agréée*). You need a contract with one to send invoices.
 - **Nothing was sent in production yet.** VAT, invoices and SUPER PDP are tested in the real sandboxes of Stripe
   and SUPER PDP, with invented customers.
-- **No report for your VAT returns** yet.
+- **VAT returns are added up, not filed**, and only for your sales.
 - Electronic invoices in euros only.
 
 [Read all the limitations](https://alk-innovations.github.io/billing-fr/guide/limitations).
