@@ -542,7 +542,7 @@ describe.skipIf(!key)('Stripe sandbox', () => {
         amounts: vat.entries
           .filter(({ saleId }) => own.includes(saleId))
           .map((e) => [e.jurisdiction, e.taxableAmount, e.taxAmount])
-          .sort((a, b) => Number(a[1]) - Number(b[1])),
+          .sort((a, b) => Number(a[2]) - Number(b[2])),
         issues: vat.issues.filter(({ documentId }) => own.includes(documentId)),
       };
     };
@@ -552,19 +552,19 @@ describe.skipIf(!key)('Stripe sandbox', () => {
       amounts: [
         ['FR', -1_000, -200],
         ['FR', -500, -100],
+        ['RE', 10_000, 850],
         ['FR', 5_000, 1_000],
         ['FR', 10_000, 2_000],
-        ['RE', 10_000, 850],
       ],
       issues: [],
     });
     expect(debit).toEqual({
       amounts: [
         ['FR', -1_000, -200],
+        ['RE', 10_000, 850],
         ['FR', 5_000, 1_000],
         ['FR', 7_000, 1_400],
         ['FR', 10_000, 2_000],
-        ['RE', 10_000, 850],
       ],
       // Stripe records no VAT on a credit note made for an amount.
       issues: [{ code: 'VAT_NOT_EXPLAINED', documentId: outside.id }],
