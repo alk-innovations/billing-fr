@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.4.0](https://github.com/alk-innovations/billing-fr/compare/v0.3.0...v0.4.0) (2026-12-31)
+
+### Features
+
+* **tax:** let a seller accept a VAT number during an outage of VIES, with `seller.euVatNumberCheckUnavailable: 'reverse_charge'`. The default stays `ask`: without the option, no rate and no treatment changes. The decision then has the notice `VAT_NUMBER_NOT_CONFIRMED`. If the number turns out to be wrong, the seller may owe the VAT (Regulation (EU) No 282/2011, article 18) ([#22](https://github.com/alk-innovations/billing-fr/issues/22)) ([2c49784](https://github.com/alk-innovations/billing-fr/commit/2c49784)), ([#25](https://github.com/alk-innovations/billing-fr/issues/25)) ([39902ac](https://github.com/alk-innovations/billing-fr/commit/39902ac))
+* **tax:** tell an outage of VIES from a check that nobody made (`not_checked`) and from a refusal of the requests of the seller (`request_refused`). These two are never accepted, nor is an answer that could not be understood ([#22](https://github.com/alk-innovations/billing-fr/issues/22)) ([2c49784](https://github.com/alk-innovations/billing-fr/commit/2c49784)), ([#25](https://github.com/alk-innovations/billing-fr/issues/25)) ([39902ac](https://github.com/alk-innovations/billing-fr/commit/39902ac))
+* **tax:** say in the `evidence` of a decision why a European VAT number was not checked ([#25](https://github.com/alk-innovations/billing-fr/issues/25)) ([39902ac](https://github.com/alk-innovations/billing-fr/commit/39902ac))
+
+### Fixes
+
+* **stripe:** change the VAT of a paused subscription with `subscriptions.apply`. Stripe refused the change, because the request always had a `proration_behavior` ([#24](https://github.com/alk-innovations/billing-fr/issues/24)) ([99bc4af](https://github.com/alk-innovations/billing-fr/commit/99bc4af))
+* **stripe:** a number that Stripe could not check has the reason `not_checked` instead of `service_unavailable`, because Stripe never asks again ([#25](https://github.com/alk-innovations/billing-fr/issues/25)) ([39902ac](https://github.com/alk-innovations/billing-fr/commit/39902ac))
+* **tax:** ask the validator again when the validation given to `TaxResolver` is `unavailable` ([#22](https://github.com/alk-innovations/billing-fr/issues/22)) ([2c49784](https://github.com/alk-innovations/billing-fr/commit/2c49784))
+* **invoicing:** accept invoices with lines of a few cents, whose VAT rounds to nothing. Some were refused ([#26](https://github.com/alk-innovations/billing-fr/issues/26)) ([748f1e4](https://github.com/alk-innovations/billing-fr/commit/748f1e4))
+
+### Tax rules
+
+No rate and no treatment changes.
+
 ## [0.3.0](https://github.com/alk-innovations/billing-fr/compare/v0.2.0...v0.3.0) (2026-12-30)
 
 ### Features
