@@ -21,7 +21,7 @@ import { euStandardRate, regionalRate } from './rules/rates.ts';
 import { TAX_RULES, TAX_RULES_VERSION, type TaxRule, territoryGroup } from './rules/rules.ts';
 import { resolveTerritory, type Territory } from './territories/territories.ts';
 import { type ParsedVatNumber, parseVatNumber } from './validation/identifiers.ts';
-import type { VatNumberValidation } from './validation/vat-number-validator.ts';
+import { isOutage, type VatNumberValidation } from './validation/vat-number-validator.ts';
 
 const NOTICES: Readonly<Record<TaxNoticeCode, string>> = {
   BOTH_VAT_NUMBERS_ON_INVOICE:
@@ -56,7 +56,7 @@ interface Context {
   readonly vatNumber: ParsedVatNumber | undefined;
   /** Validation of that very number. One about another number does not count. */
   readonly validation: VatNumberValidation | undefined;
-  /** The service could not check the number, and the seller takes it anyway. */
+  /** An outage kept the number from being checked, and the seller takes it anyway. */
   readonly acceptsUnchecked: boolean;
 }
 
@@ -288,7 +288,9 @@ function decideInEu(
         context,
         'VAT_NUMBER_VALIDATION_UNAVAILABLE',
         ['customer.vatNumberValidation'],
-        'The validation service could not answer, which proves nothing about the number. Try again later.',
+        isOutage(validation.reason)
+          ? 'The validation service could not answer, which proves nothing about the number. Try again later.'
+          : 'The VAT number was not checked, which proves nothing about it. Waiting may not be enough: the evidence has the reason.',
       );
     }
     if (vatNumber.country !== territory.code) {
@@ -461,7 +463,7 @@ export function resolveVat(input: TaxInput): TaxDecision {
   const acceptsUnchecked =
     territory.kind === 'eu' &&
     validation?.status === 'unavailable' &&
-    validation.reason !== 'not_checked' &&
+    isOutage(validation.reason) &&
     seller.euVatNumberCheckUnavailable === 'reverse_charge';
 
   const classification: CustomerClassification =
@@ -481,7 +483,7 @@ export function resolveVat(input: TaxInput): TaxDecision {
       basis: classification.status === 'unknown' ? null : classification.basis,
     });
   }
-  if (validation && (validation.status !== 'unavailable' || acceptsUnchecked)) {
+  if (validation && (validation.status !== 'unavailable' || territory.kind === 'eu')) {
     const { source, checkedAt } = validation;
     const common = { type: 'vat_number_validation', source, checkedAt } as const;
     evidence.push(
