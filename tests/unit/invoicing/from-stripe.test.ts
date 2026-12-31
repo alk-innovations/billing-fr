@@ -209,12 +209,19 @@ describe('prices and quantities', () => {
   });
 
   it('keeps every total of Stripe, whatever the lines', async () => {
-    const rates = [taxRate(20), taxRate(20, { inclusive: true }), taxRate(8.5), taxRate(5.5)];
+    const rates = [20, 8.5, 5.5].flatMap((percentage) => [
+      taxRate(percentage),
+      taxRate(percentage, { inclusive: true }),
+    ]);
     await fc.assert(
       fc.property(
         fc.array(
           fc.record({
-            amount: fc.integer({ min: 1, max: 5_000_000 }),
+            // Small lines are where rounding goes wrong.
+            amount: fc.oneof(
+              fc.integer({ min: 1, max: 9 }),
+              fc.integer({ min: 1, max: 5_000_000 }),
+            ),
             quantity: fc.integer({ min: 1, max: 999 }),
             discountPercent: fc.integer({ min: 0, max: 100 }),
             rate: fc.constantFrom(...rates),
@@ -262,6 +269,32 @@ describe('rounding', () => {
     ]);
     expect(result.invoice?.lines.map(({ netAmount }) => netAmount)).toEqual([1000, 3001]);
     expect(result.invoice?.totals.includingVat).toBe(4801);
+  });
+
+  describe('when the VAT of small lines rounds to nothing', () => {
+    const inclusive = taxRate(20, { inclusive: true });
+    const overseas = taxRate(8.5, { inclusive: true });
+
+    it.each([
+      [
+        'with a price that contains the VAT',
+        [{ amount: 1, rate: inclusive }, { amount: 2 }, { amount: 1 }],
+      ],
+      ['in another order', [{ amount: 1 }, { amount: 1, rate: inclusive }, { amount: 2 }]],
+      [
+        'on lines that cancel each other out',
+        [{ amount: 1001 }, { amount: 1001 }, { amount: -1999 }, { amount: 1, rate: inclusive }],
+      ],
+      // 6 cents contain 0.47 cent of VAT, but 8.5% of 6 cents are 0.51 cent.
+      ['at 8.5%, on a price that contains it', [{ amount: 6, rate: overseas }]],
+    ])('keeps the total of Stripe, %s', (_, inputs) => {
+      const document = invoiceDocument(inputs);
+      const { lines, totals, vatBreakdown } = valid(document);
+      expect(totals.includingVat).toBe(document.invoice.total);
+      expect(lines.map(({ netAmount }) => netAmount)).toEqual(inputs.map(({ amount }) => amount));
+      expect(vatBreakdown).toHaveLength(1);
+      expect(vatBreakdown[0]?.category).toBe('S');
+    });
   });
 
   it('refuses a larger one', () => {
@@ -327,13 +360,15 @@ describe('VAT that is not charged', () => {
   });
 
   it('does not count a rate that Stripe did not apply', () => {
-    const waived = (amount: number, reason: string) => {
-      const document = invoiceDocument([{ amount, reason }], {
+    const waived = (amount: number, reason: string, ...others: number[]) => {
+      const inputs = [amount, ...others].map((value) => ({ amount: value, reason }));
+      const total = amount + others.reduce((sum, value) => sum + value, 0);
+      const document = invoiceDocument(inputs, {
         ...abroad,
         customer_tax_exempt: 'reverse',
         customer_tax_ids: [{ type: 'eu_vat', value: 'BE0123456789' }],
-        total: amount,
-        amount_remaining: amount,
+        total,
+        amount_remaining: total,
       });
       const zero = <Tax extends { amount: number }>(tax: Tax) => ({ ...tax, amount: 0 });
       return {
@@ -355,6 +390,9 @@ describe('VAT that is not charged', () => {
         invoice: { vatBreakdown: [{ category: 'AE', rate: '0', taxAmount: 0 }] },
       });
     }
+    // The line of a cent alone would not tell.
+    const small = map(waived(2000, 'customer_exempt', 1), { scope: 'B2BINT' });
+    expect(small.invoice?.vatBreakdown).toMatchObject([{ category: 'AE', taxableAmount: 2001 }]);
     // 20% of 2 cents is charged, and rounds to nothing.
     expect(map(waived(2, 'standard_rated'), { scope: 'B2C' }).invoice?.vatBreakdown).toMatchObject([
       { category: 'S', rate: '20', taxAmount: 0 },
@@ -392,6 +430,32 @@ describe('VAT that is not charged', () => {
       { category: 'AE', exemptionReason: 'Autoliquidation' },
       { category: 'S', rate: '8.5' },
     ]);
+    // Stripe does not tax the sale of today. It tells nothing about a credit of a cent.
+    const { invoice, ...document } = invoiceDocument([
+      { amount: -1, proration: true },
+      { amount: 2000 },
+    ]);
+    const zero = <Tax extends { amount: number }>(tax: Tax) => ({ ...tax, amount: 0 });
+    const untaxed = {
+      ...document,
+      lines: document.lines.map((line) => ({ ...line, taxes: (line.taxes ?? []).map(zero) })),
+      invoice: {
+        ...invoice,
+        customer_tax_exempt: 'exempt',
+        total: 1999,
+        amount_remaining: 1999,
+        total_taxes: (invoice.total_taxes ?? []).map(zero),
+      },
+    };
+    expect(map(untaxed, { taxDecision: decide('US') })).toMatchObject({
+      status: 'valid',
+      invoice: {
+        lines: [
+          { netAmount: -1, vat: { category: 'S', rate: '20' } },
+          { netAmount: 2000, vat: { category: 'G' } },
+        ],
+      },
+    });
     // Any other negative line, such as a discount, belongs to the sale of today.
     expect(codes(map(invoiceDocument([{ amount: -500 }, now]), { taxDecision }))).toEqual([
       'VAT_DIFFERS_FROM_DECISION',

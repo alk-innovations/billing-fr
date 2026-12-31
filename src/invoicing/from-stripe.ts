@@ -113,7 +113,12 @@ interface TaxContext {
   readonly rates: ReadonlyMap<string, StripeTaxRateLike>;
   readonly decision: DeterminedTaxDecision | undefined;
   readonly customerTaxExempt: string | null | undefined;
+  /** Taxes of the sale of today that Stripe did not apply, by {@link taxKey}. */
+  readonly waived: ReadonlySet<string>;
 }
+
+const taxKey = (tax: StripeTaxAmountLike) =>
+  `${tax.tax_rate_details?.tax_rate}:${tax.taxability_reason}`;
 
 const percentageOf = (rate: StripeTaxRateLike) => rate.effective_percentage ?? rate.percentage;
 
@@ -125,9 +130,10 @@ export function chargedRate(
   const percentage = rate ? percentageOf(rate) : 0;
   // Stripe can keep the rate on the line without applying it, for a customer it does not tax. A tax
   // of a fraction of a cent also gives zero, but is charged.
+  const taxOn = tax?.tax_behavior === 'inclusive' ? taxInInclusiveAmount : taxOnExclusiveAmount;
   const isWaived =
     tax?.taxability_reason === 'reverse_charge' ||
-    (tax?.amount === 0 && taxOnExclusiveAmount(tax.taxable_amount ?? 0, percentage) !== 0);
+    (tax?.amount === 0 && taxOn(tax.taxable_amount ?? 0, percentage) !== 0);
   return percentage > 0 && !isWaived ? formatDecimal(parseDecimal(percentage)) : null;
 }
 
@@ -149,7 +155,9 @@ export function treatmentWithoutVat(
 /** VAT of a Stripe tax amount, or `undefined` when nothing says why no VAT is charged. */
 function vatOf(tax: StripeTaxAmountLike | undefined, context: TaxContext): LineVat | undefined {
   const rate = context.rates.get(tax?.tax_rate_details?.tax_rate ?? '');
-  const charged = chargedRate(tax, rate);
+  // A line of a cent does not tell if its rate was applied. A larger one of the document does.
+  const isWaived = tax?.amount === 0 && context.waived.has(taxKey(tax));
+  const charged = isWaived ? null : chargedRate(tax, rate);
   if (charged !== null) return { category: 'S', rate: charged };
   const treatment =
     context.decision?.treatment ?? treatmentWithoutVat(tax, rate, context.customerTaxExempt);
@@ -174,10 +182,10 @@ function draftLine(
   context: TaxContext,
 ): DraftLine {
   const taxes = source.taxes ?? [];
-  // The decision is about the sale of today, not the one that is given back.
+  // The decision and the other lines are about the sale of today, not the one that is given back.
   const vat = vatOf(
     taxes[0],
-    isProrationCredit(source) ? { ...context, decision: undefined } : context,
+    isProrationCredit(source) ? { ...context, decision: undefined, waived: new Set() } : context,
   );
   const discounts = sumAmounts((source.discount_amounts ?? []).map(({ amount }) => amount));
   const inclusiveTax = sumAmounts(
@@ -449,8 +457,10 @@ export function mapStripeDocument(
   if (facts.hasShipping) issues.push(invoiceIssue('SHIPPING_UNSUPPORTED', 'shipping'));
 
   const { taxDecision } = options;
+  const rates = new Map(document.taxRates.map((rate) => [rate.id, rate]));
   const context: TaxContext = {
-    rates: new Map(document.taxRates.map((rate) => [rate.id, rate])),
+    rates,
+    waived: waivedTaxes(document.lines, rates),
     decision: taxDecision,
     customerTaxExempt: document.invoice.customer_tax_exempt,
   };
@@ -489,7 +499,7 @@ export function mapStripeDocument(
   if (issueDate === null || hasErrors(issues)) return { status: 'invalid', invoice: null, issues };
 
   const groups = groupByVat(drafts, vats as LineVat[]);
-  const taxByKey = taxTotals(facts, context);
+  const taxByKey = taxTotals(facts, context, drafts);
   const vatBreakdown = [...groups.values()].map(({ vat, lines }): VatBreakdown => {
     const stripeTax = taxByKey.get(vatKey(vat));
     adjustRounding(lines, drafts, stripeTax?.taxableAmount ?? null, issues);
@@ -560,11 +570,34 @@ function groupByVat(drafts: readonly DraftLine[], vats: readonly LineVat[]): Map
   return groups;
 }
 
+function waivedTaxes(
+  lines: readonly (StripeInvoiceLineLike | StripeCreditNoteLineLike)[],
+  rates: ReadonlyMap<string, StripeTaxRateLike>,
+): Set<string> {
+  return new Set(
+    lines
+      .filter((line) => !isProrationCredit(line))
+      .flatMap((line) => line.taxes ?? [])
+      .filter((tax) => {
+        const rate = rates.get(tax.tax_rate_details?.tax_rate ?? '');
+        return tax.amount === 0 && chargedRate(tax, rate) === null;
+      })
+      .map(taxKey),
+  );
+}
+
 /** Tax amounts of the document by VAT rate. Several Stripe rates may have the same percentage. */
-function taxTotals(facts: DocumentFacts, context: TaxContext) {
+function taxTotals(facts: DocumentFacts, context: TaxContext, drafts: readonly DraftLine[]) {
+  const charged = new Map<string, LineVat>();
+  for (const { source, vat } of drafts) {
+    const tax = source.taxes?.[0];
+    if (tax && vat?.category === 'S') charged.set(taxKey(tax), vat);
+  }
   const totals = new Map<string, { taxAmount: MinorUnits; taxableAmount: MinorUnits | null }>();
   for (const tax of facts.taxes) {
-    const vat = vatOf(tax, context);
+    // The VAT of small lines can round to nothing on each one, and so on their sum. The lines then
+    // say if the rate was applied.
+    const vat = (tax.amount === 0 && charged.get(taxKey(tax))) || vatOf(tax, context);
     if (!vat) continue;
     const before = totals.get(vatKey(vat)) ?? { taxAmount: 0, taxableAmount: 0 };
     totals.set(vatKey(vat), {
