@@ -351,6 +351,9 @@ describe('businesses in other member states', () => {
       expect(decision).toMatchObject({
         status: 'missing_information',
         reasonCode: 'VAT_NUMBER_VALIDATION_UNAVAILABLE',
+        evidence: expect.arrayContaining([
+          expect.objectContaining({ status: 'unavailable', reason: 'member_state_unavailable' }),
+        ]),
       });
     }
   });
@@ -420,6 +423,11 @@ describe('businesses in other member states', () => {
       ).toMatchObject({
         status: 'missing_information',
         reasonCode: 'VAT_NUMBER_VALIDATION_UNAVAILABLE',
+        // The only place where the caller of a resolver finds what to do.
+        evidence: expect.arrayContaining([
+          expect.objectContaining({ type: 'vat_number_validation', status: 'unavailable', reason }),
+        ]),
+        message: expect.not.stringContaining('Try again later'),
       });
     });
 

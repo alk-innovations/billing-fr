@@ -67,7 +67,7 @@ export interface SellerTaxProfile {
    *   number again later.
    *
    * The reasons `not_checked`, `request_refused` and `unexpected_response` are not outages: they
-   * last until somebody acts, so the decision stays `missing_information`.
+   * can last until somebody acts, so the decision stays `missing_information`.
    */
   readonly euVatNumberCheckUnavailable?: 'ask' | 'reverse_charge';
   /**
@@ -179,7 +179,7 @@ export type TaxEvidence =
       readonly consultationNumber: string | null;
     }
   | {
-      /** The number could not be checked, and the seller accepted it. */
+      /** The number could not be checked. Only for a customer of another member state. */
       readonly type: 'vat_number_validation';
       readonly status: 'unavailable';
       readonly source: string;

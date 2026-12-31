@@ -50,13 +50,13 @@ number of the country of the customer is accepted as if it were confirmed. A num
 whose format is wrong, is still refused.
 
 Only an outage counts, because it ends by itself. With these reasons, the decision stays
-`missing_information` until somebody acts:
+`missing_information`, because waiting may not be enough:
 
 | Reason | What happened |
 |---|---|
 | `not_checked` | Nobody has checked the number yet |
 | `request_refused` | VIES refuses your requests: your own VAT number is unknown to it, or your IP address is blocked |
-| `unexpected_response` | The answer could not be understood |
+| `unexpected_response` | The answer could not be understood: a page of maintenance, or a service that changed |
 
 ```ts run
 import { resolveVat } from '@alk-innovations/billing-fr/tax';
@@ -96,8 +96,8 @@ Two precautions:
 
 - **Remember the real answers.** The library keeps nothing. If VIES refuses a number today and is down at the
   renewal, that number would be accepted. [Pass the last answer instead](#use-your-own-service).
-- **Watch the reason** that the validator returns. With `request_refused` or `unexpected_response`, no number is
-  checked any more, and sales to European businesses wait until you act.
+- **Watch the reason**, kept in the `evidence` of the decision. With `request_refused` or `unexpected_response`,
+  sales to European businesses wait.
 
 ## Use your own service
 

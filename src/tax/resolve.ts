@@ -288,7 +288,9 @@ function decideInEu(
         context,
         'VAT_NUMBER_VALIDATION_UNAVAILABLE',
         ['customer.vatNumberValidation'],
-        'The validation service could not answer, which proves nothing about the number. Try again later.',
+        isOutage(validation.reason)
+          ? 'The validation service could not answer, which proves nothing about the number. Try again later.'
+          : 'The VAT number was not checked, which proves nothing about it. Waiting may not be enough: the evidence has the reason.',
       );
     }
     if (vatNumber.country !== territory.code) {
@@ -481,7 +483,7 @@ export function resolveVat(input: TaxInput): TaxDecision {
       basis: classification.status === 'unknown' ? null : classification.basis,
     });
   }
-  if (validation && (validation.status !== 'unavailable' || acceptsUnchecked)) {
+  if (validation && (validation.status !== 'unavailable' || territory.kind === 'eu')) {
     const { source, checkedAt } = validation;
     const common = { type: 'vat_number_validation', source, checkedAt } as const;
     evidence.push(

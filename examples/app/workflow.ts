@@ -53,8 +53,10 @@ export function createWorkflow(dependencies: Dependencies): Workflow {
       decision.status === 'missing_information' &&
       decision.reasonCode === 'VAT_NUMBER_VALIDATION_UNAVAILABLE'
     ) {
-      // Nobody can fix this one. It is worth another try.
-      throw new Error('The VAT number could not be checked yet.');
+      const check = decision.evidence.find(({ type }) => type === 'vat_number_validation');
+      const reason = check && 'reason' in check ? check.reason : 'unknown';
+      // An outage ends by itself: it is worth another try. `request_refused` lasts until you act.
+      throw new Error(`The VAT number could not be checked yet: ${reason}.`);
     }
     return decision;
   }

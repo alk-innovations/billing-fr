@@ -50,13 +50,13 @@ pays du client est accepté comme s’il était confirmé. Un numéro que VIES r
 refusé.
 
 Seule une panne compte, car elle finit d’elle-même. Avec les raisons suivantes, la décision reste
-`missing_information` tant que personne n’agit :
+`missing_information`, car attendre peut ne pas suffire :
 
 | Raison | Ce qui s’est passé |
 |---|---|
 | `not_checked` | Personne n’a encore vérifié le numéro |
 | `request_refused` | VIES refuse vos demandes : il ne connaît pas votre propre numéro de TVA, ou votre adresse IP est bloquée |
-| `unexpected_response` | La réponse n’a pas pu être comprise |
+| `unexpected_response` | La réponse n’a pas pu être comprise : une page de maintenance, ou un service qui a changé |
 
 ```ts run
 import { resolveVat } from '@alk-innovations/billing-fr/tax';
@@ -96,8 +96,8 @@ Deux précautions :
 
 - **Gardez les vraies réponses.** La bibliothèque ne retient rien. Si VIES refuse un numéro aujourd’hui et ne
   répond pas au renouvellement, ce numéro serait accepté. [Passez plutôt la dernière réponse](#use-your-own-service).
-- **Surveillez la raison** que renvoie le validateur. Avec `request_refused` ou `unexpected_response`, plus aucun
-  numéro n’est vérifié, et les ventes aux entreprises européennes attendent que vous agissiez.
+- **Surveillez la raison**, gardée dans le champ `evidence` de la décision. Avec `request_refused` ou
+  `unexpected_response`, les ventes aux entreprises européennes attendent.
 
 ## Utiliser votre propre service {#use-your-own-service}
 
