@@ -394,10 +394,29 @@ describe('businesses in other member states', () => {
       });
     });
 
-    it('wait while nobody has checked the number yet', () => {
-      const pending = { ...unanswered('DE123456789'), reason: 'not_checked' as const };
+    it.each([
+      'service_unavailable',
+      'member_state_unavailable',
+      'rate_limited',
+      'timeout',
+      'network_error',
+    ] as const)('get the reverse charge during an outage (%s)', (reason) => {
+      const validation = { ...unanswered('DE123456789'), reason };
       expect(
-        resolve({ ...german, vatNumberValidation: pending }, { seller: accepting }),
+        resolve({ ...german, vatNumberValidation: validation }, { seller: accepting }),
+      ).toMatchObject({ status: 'determined', treatment: 'reverse_charge' });
+    });
+
+    // These last until somebody acts. Accepting them would switch the check off for every customer.
+    it.each([
+      'not_checked',
+      'request_refused',
+      'unexpected_response',
+      'a_reason_of_your_own_validator' as 'not_checked',
+    ] as const)('wait when it is not an outage (%s)', (reason) => {
+      const validation = { ...unanswered('DE123456789'), reason };
+      expect(
+        resolve({ ...german, vatNumberValidation: validation }, { seller: accepting }),
       ).toMatchObject({
         status: 'missing_information',
         reasonCode: 'VAT_NUMBER_VALIDATION_UNAVAILABLE',

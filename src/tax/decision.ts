@@ -57,14 +57,17 @@ export interface SellerTaxProfile {
    */
   readonly euBusinessWithoutVatNumber?: 'ask' | 'charge_vat';
   /**
-   * What to do with a well-formed VAT number of another member state when the validation service
-   * was asked and could not answer.
+   * What to do with a well-formed VAT number of another member state during an outage of the
+   * validation service.
    *
    * - `ask` (default): the decision is `missing_information`.
-   * - `reverse_charge`: accept the number as if it were confirmed, unless the reason is
-   *   `not_checked`. Art. 18(1) of Regulation 282/2011 only protects a seller who obtained the
-   *   confirmation: if the number turns out to be wrong, you may owe the VAT. The decision has the
-   *   notice `VAT_NUMBER_NOT_CONFIRMED`: check the number again later.
+   * - `reverse_charge`: accept the number as if it were confirmed. Art. 18(1) of Regulation
+   *   282/2011 only protects a seller who obtained the confirmation: if the number turns out to be
+   *   wrong, you may owe the VAT. The decision has the notice `VAT_NUMBER_NOT_CONFIRMED`: check the
+   *   number again later.
+   *
+   * The reasons `not_checked`, `request_refused` and `unexpected_response` are not outages: they
+   * last until somebody acts, so the decision stays `missing_information`.
    */
   readonly euVatNumberCheckUnavailable?: 'ask' | 'reverse_charge';
   /**

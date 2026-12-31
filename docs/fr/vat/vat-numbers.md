@@ -47,7 +47,16 @@ conservée, facturer la TVA et corriger plus tard avec un avoir, ou accepter le 
 
 Avec `euVatNumberCheckUnavailable: 'reverse_charge'`, une panne n’arrête plus la vente : un numéro bien formé du
 pays du client est accepté comme s’il était confirmé. Un numéro que VIES refuse, ou dont le format est faux, reste
-refusé. Un numéro que personne n’a encore vérifié (`not_checked`) l’est aussi.
+refusé.
+
+Seule une panne compte, car elle finit d’elle-même. Avec les raisons suivantes, la décision reste
+`missing_information` tant que personne n’agit :
+
+| Raison | Ce qui s’est passé |
+|---|---|
+| `not_checked` | Personne n’a encore vérifié le numéro |
+| `request_refused` | VIES refuse vos demandes : il ne connaît pas votre propre numéro de TVA, ou votre adresse IP est bloquée |
+| `unexpected_response` | La réponse n’a pas pu être comprise |
 
 ```ts run
 import { resolveVat } from '@alk-innovations/billing-fr/tax';
@@ -87,14 +96,14 @@ Deux précautions :
 
 - **Gardez les vraies réponses.** La bibliothèque ne retient rien. Si VIES refuse un numéro aujourd’hui et ne
   répond pas au renouvellement, ce numéro serait accepté. [Passez plutôt la dernière réponse](#use-your-own-service).
-- **Surveillez la raison**, gardée dans le champ `evidence` de la décision. Avec `request_refused`, VIES refuse vos
-  demandes : il ne connaît pas votre propre numéro de TVA, ou votre adresse IP est bloquée. Plus aucun numéro n’est
-  vérifié tant que vous n’avez pas agi.
+- **Surveillez la raison** que renvoie le validateur. Avec `request_refused` ou `unexpected_response`, plus aucun
+  numéro n’est vérifié, et les ventes aux entreprises européennes attendent que vous agissiez.
 
 ## Utiliser votre propre service {#use-your-own-service}
 
 Tout objet qui a une méthode `validate` convient. Celui-ci interroge VIES, et reprend sa dernière réponse sur le
-même numéro pendant une panne :
+même numéro pendant une panne. Il cherche avec `answer.vatNumber`, qui n’a ni espace ni point, quoi qu’ait saisi le
+client :
 
 ```ts
 import { type VatNumberValidator, ViesVatNumberValidator } from '@alk-innovations/billing-fr/tax';
@@ -104,7 +113,7 @@ const vies = new ViesVatNumberValidator({ requesterVatNumber: 'FR88100000009' })
 export const remembering: VatNumberValidator = {
   async validate(vatNumber) {
     const answer = await vies.validate(vatNumber);
-    if (answer.status === 'unavailable') return (await validations.find(vatNumber)) ?? answer;
+    if (answer.status === 'unavailable') return (await validations.find(answer.vatNumber)) ?? answer;
     await validations.save(answer);
     return answer;
   },

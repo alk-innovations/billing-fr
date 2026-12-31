@@ -47,7 +47,16 @@ VAT and correct it later with a credit note, or accept the number.
 
 With `euVatNumberCheckUnavailable: 'reverse_charge'`, an outage no longer stops the sale: a well-formed
 number of the country of the customer is accepted as if it were confirmed. A number that VIES refuses, or
-whose format is wrong, is still refused. So is a number that nobody has checked yet (`not_checked`).
+whose format is wrong, is still refused.
+
+Only an outage counts, because it ends by itself. With these reasons, the decision stays
+`missing_information` until somebody acts:
+
+| Reason | What happened |
+|---|---|
+| `not_checked` | Nobody has checked the number yet |
+| `request_refused` | VIES refuses your requests: your own VAT number is unknown to it, or your IP address is blocked |
+| `unexpected_response` | The answer could not be understood |
 
 ```ts run
 import { resolveVat } from '@alk-innovations/billing-fr/tax';
@@ -87,14 +96,13 @@ Two precautions:
 
 - **Remember the real answers.** The library keeps nothing. If VIES refuses a number today and is down at the
   renewal, that number would be accepted. [Pass the last answer instead](#use-your-own-service).
-- **Watch the reason**, kept in the `evidence` of the decision. With `request_refused`, VIES refuses your
-  requests: your own VAT number is unknown to it, or your IP address is blocked. No number is checked any more
-  until you act.
+- **Watch the reason** that the validator returns. With `request_refused` or `unexpected_response`, no number is
+  checked any more, and sales to European businesses wait until you act.
 
 ## Use your own service
 
 Any object with a `validate` method works. This one asks VIES, and uses its last answer about the same number
-during an outage:
+during an outage. It searches with `answer.vatNumber`, which has no spaces or dots, whatever the customer typed:
 
 ```ts
 import { type VatNumberValidator, ViesVatNumberValidator } from '@alk-innovations/billing-fr/tax';
@@ -104,7 +112,7 @@ const vies = new ViesVatNumberValidator({ requesterVatNumber: 'FR88100000009' })
 export const remembering: VatNumberValidator = {
   async validate(vatNumber) {
     const answer = await vies.validate(vatNumber);
-    if (answer.status === 'unavailable') return (await validations.find(vatNumber)) ?? answer;
+    if (answer.status === 'unavailable') return (await validations.find(answer.vatNumber)) ?? answer;
     await validations.save(answer);
     return answer;
   },

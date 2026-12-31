@@ -4,6 +4,7 @@
  * - `not_checked`: nobody has asked yet, or the check is still running.
  * - `request_refused`: the service answers others but refuses your requests, for example because
  *   your own VAT number is unknown to it or your IP address is blocked. It lasts until you act.
+ * - `unexpected_response`: the answer could not be understood. It lasts if the service changed.
  * - The others are outages, and end by themselves.
  */
 export type VatNumberUnavailableReason =
@@ -15,6 +16,22 @@ export type VatNumberUnavailableReason =
   | 'timeout'
   | 'network_error'
   | 'unexpected_response';
+
+const OUTAGES: Readonly<Record<VatNumberUnavailableReason, boolean>> = {
+  not_checked: false,
+  request_refused: false,
+  service_unavailable: true,
+  member_state_unavailable: true,
+  rate_limited: true,
+  timeout: true,
+  network_error: true,
+  unexpected_response: false,
+};
+
+/** Whether the service will answer again without anybody acting. */
+export function isOutage(reason: VatNumberUnavailableReason): boolean {
+  return OUTAGES[reason] === true;
+}
 
 /**
  * Outcome of checking a VAT number. `unavailable` proves nothing: it must be read neither as valid
