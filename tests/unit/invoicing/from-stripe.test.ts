@@ -430,6 +430,32 @@ describe('VAT that is not charged', () => {
       { category: 'AE', exemptionReason: 'Autoliquidation' },
       { category: 'S', rate: '8.5' },
     ]);
+    // Stripe does not tax the sale of today. It tells nothing about a credit of a cent.
+    const { invoice, ...document } = invoiceDocument([
+      { amount: -1, proration: true },
+      { amount: 2000 },
+    ]);
+    const zero = <Tax extends { amount: number }>(tax: Tax) => ({ ...tax, amount: 0 });
+    const untaxed = {
+      ...document,
+      lines: document.lines.map((line) => ({ ...line, taxes: (line.taxes ?? []).map(zero) })),
+      invoice: {
+        ...invoice,
+        customer_tax_exempt: 'exempt',
+        total: 1999,
+        amount_remaining: 1999,
+        total_taxes: (invoice.total_taxes ?? []).map(zero),
+      },
+    };
+    expect(map(untaxed, { taxDecision: decide('US') })).toMatchObject({
+      status: 'valid',
+      invoice: {
+        lines: [
+          { netAmount: -1, vat: { category: 'S', rate: '20' } },
+          { netAmount: 2000, vat: { category: 'G' } },
+        ],
+      },
+    });
     // Any other negative line, such as a discount, belongs to the sale of today.
     expect(codes(map(invoiceDocument([{ amount: -500 }, now]), { taxDecision }))).toEqual([
       'VAT_DIFFERS_FROM_DECISION',

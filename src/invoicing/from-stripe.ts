@@ -113,7 +113,7 @@ interface TaxContext {
   readonly rates: ReadonlyMap<string, StripeTaxRateLike>;
   readonly decision: DeterminedTaxDecision | undefined;
   readonly customerTaxExempt: string | null | undefined;
-  /** Taxes of the lines that Stripe did not apply, by {@link taxKey}. */
+  /** Taxes of the sale of today that Stripe did not apply, by {@link taxKey}. */
   readonly waived: ReadonlySet<string>;
 }
 
@@ -182,10 +182,10 @@ function draftLine(
   context: TaxContext,
 ): DraftLine {
   const taxes = source.taxes ?? [];
-  // The decision is about the sale of today, not the one that is given back.
+  // The decision and the other lines are about the sale of today, not the one that is given back.
   const vat = vatOf(
     taxes[0],
-    isProrationCredit(source) ? { ...context, decision: undefined } : context,
+    isProrationCredit(source) ? { ...context, decision: undefined, waived: new Set() } : context,
   );
   const discounts = sumAmounts((source.discount_amounts ?? []).map(({ amount }) => amount));
   const inclusiveTax = sumAmounts(
@@ -571,11 +571,12 @@ function groupByVat(drafts: readonly DraftLine[], vats: readonly LineVat[]): Map
 }
 
 function waivedTaxes(
-  lines: readonly { readonly taxes?: readonly StripeTaxAmountLike[] | null }[],
+  lines: readonly (StripeInvoiceLineLike | StripeCreditNoteLineLike)[],
   rates: ReadonlyMap<string, StripeTaxRateLike>,
 ): Set<string> {
   return new Set(
     lines
+      .filter((line) => !isProrationCredit(line))
       .flatMap((line) => line.taxes ?? [])
       .filter((tax) => {
         const rate = rates.get(tax.tax_rate_details?.tax_rate ?? '');
