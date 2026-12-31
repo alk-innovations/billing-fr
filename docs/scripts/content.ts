@@ -184,8 +184,8 @@ export const DECISIONS: {
       fr: 'Personne n’a vérifié le numéro de TVA. Utilisez un validateur.',
     },
     VAT_NUMBER_VALIDATION_UNAVAILABLE: {
-      en: 'The service did not answer. This proves nothing: try again later.',
-      fr: 'Le service n’a pas répondu. Cela ne prouve rien : réessayez plus tard.',
+      en: 'The number was not checked, which proves nothing. The `evidence` has the reason: wait for the end of an outage, or act.',
+      fr: 'Le numéro n’a pas été vérifié, ce qui ne prouve rien. Le champ `evidence` donne la raison : attendez la fin d’une panne, ou agissez.',
     },
     EU_CONSUMER_SALES_NOT_CONFIGURED: {
       en: 'Say in `seller.euConsumerSales` where your sales to European consumers are taxed.',

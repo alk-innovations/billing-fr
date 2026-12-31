@@ -25,9 +25,8 @@ function stripeValidation(taxId: StripeTaxIdLike): VatNumberValidation {
       return { ...common, status: 'valid' };
     case 'unverified':
       return { ...common, status: 'invalid' };
-    case 'unavailable':
-      return { ...common, status: 'unavailable', reason: 'service_unavailable' };
     default:
+      // Even after an outage: Stripe never asks again, so it does not end by itself.
       return { ...common, status: 'unavailable', reason: 'not_checked' };
   }
 }

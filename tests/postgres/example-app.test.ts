@@ -316,6 +316,18 @@ it('tries again when VIES does not answer', async () => {
   expect(posts()).toEqual(['b2bint_invoices']);
 });
 
+it('asks for someone when VIES refuses the requests of the seller', async () => {
+  customer = {
+    ...customer,
+    address: { country: 'BE', postal_code: '1000' },
+    tax_ids: { data: [{ type: 'eu_vat', value: 'BE0123456749' }], has_more: false },
+  };
+  vies = { errorWrappers: [{ error: 'IP_BLOCKED' }] };
+  await deliver(finalized);
+  expect(await sales.find('in_1')).toMatchObject({ status: 'review', decision: null });
+  expect(posts()).toEqual([]);
+});
+
 it('reports a payment the way its invoice was sent, even if the customer joined the directory', async () => {
   isRegistered = false;
   hasRefund = false;

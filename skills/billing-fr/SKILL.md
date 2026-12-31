@@ -51,7 +51,7 @@ Then choose with the person:
   covers nothing else.
 - Consumers in other member states? Then `seller.euConsumerSales` must say where they are taxed.
 - Businesses in other member states? Then ask what to do without a valid VAT number
-  (`seller.euBusinessWithoutVatNumber`), and when VIES cannot answer (`seller.euVatNumberCheckUnavailable`). Both
+  (`seller.euBusinessWithoutVatNumber`), and during an outage of VIES (`seller.euVatNumberCheckUnavailable`). Both
   stop the sale by default. Accepting a number without a check puts the VAT at the seller's risk: say so.
 - Do the prices contain the VAT (`inclusive`) or not (`exclusive`)? Use the answer for new tax rates. Do not pass
   `taxBehavior` to a plan unless it asks for it.
