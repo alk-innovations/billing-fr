@@ -1,12 +1,14 @@
 /**
  * Why there is no answer.
  *
- * - `not_checked`: nobody has asked yet, or the check is still running.
+ * - `not_checked`: nobody has asked yet, the check is still running, or Stripe could not check the
+ *   number and never asks again.
  * - `request_refused`: the service answers others but refuses your requests, for example because
  *   your own VAT number is unknown to it or your IP address is blocked. It lasts until you act.
  * - `unexpected_response`: the answer could not be understood. It may be a page of maintenance, or
  *   a service that changed.
- * - The others are outages, and end by themselves.
+ * - The others are outages, and end by themselves. `network_error` and `timeout` can also come from
+ *   your own network, and then last until you act.
  */
 export type VatNumberUnavailableReason =
   | 'not_checked'

@@ -54,7 +54,7 @@ Seule une panne compte, car elle finit d’elle-même. Avec les raisons suivante
 
 | Raison | Ce qui s’est passé |
 |---|---|
-| `not_checked` | Personne n’a encore vérifié le numéro |
+| `not_checked` | Personne n’a encore vérifié le numéro, ou Stripe n’a pas pu et ne redemande jamais |
 | `request_refused` | VIES refuse vos demandes : il ne connaît pas votre propre numéro de TVA, ou votre adresse IP est bloquée |
 | `unexpected_response` | La réponse n’a pas pu être comprise : une page de maintenance, ou un service qui a changé |
 
@@ -97,7 +97,9 @@ Deux précautions :
 - **Gardez les vraies réponses.** La bibliothèque ne retient rien. Si VIES refuse un numéro aujourd’hui et ne
   répond pas au renouvellement, ce numéro serait accepté. [Passez plutôt la dernière réponse](#use-your-own-service).
 - **Surveillez la raison**, gardée dans le champ `evidence` de la décision. Avec `request_refused` ou
-  `unexpected_response`, les ventes aux entreprises européennes attendent.
+  `unexpected_response`, les ventes aux entreprises européennes attendent. `network_error` et `timeout` comptent
+  comme des pannes, mais peuvent aussi venir de votre réseau, par exemple d’un pare-feu qui bloque VIES : aucun
+  numéro n’est alors vérifié, et tous sont acceptés.
 
 ## Utiliser votre propre service {#use-your-own-service}
 
@@ -135,8 +137,7 @@ export const taxCustomer = toTaxCustomer(customer, { useStripeVerification: true
 |---|---|
 | `verified` | `valid` |
 | `unverified` | `invalid` |
-| `unavailable` | `unavailable` |
-| `pending` ou aucun | `unavailable`, avec la raison `not_checked` |
+| `unavailable`, `pending` ou aucun | `unavailable`, avec la raison `not_checked` |
 
 Sans validateur et sans cette option, une entreprise d’un autre État membre reste à
 `VAT_NUMBER_NOT_VALIDATED`. La bibliothèque ne suppose jamais qu’un numéro est valide, sauf si vous

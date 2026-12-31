@@ -88,12 +88,8 @@ describe('toTaxCustomer', () => {
     // Stripe does not say when it checked: no date is made up.
     expect(read('verified')).toMatchObject({ status: 'valid', source: 'stripe', checkedAt: null });
     expect(read('unverified')).toMatchObject({ status: 'invalid' });
-    expect(read('unavailable')).toMatchObject({
-      status: 'unavailable',
-      reason: 'service_unavailable',
-    });
-    // Stripe has not asked yet, which is not an outage.
-    for (const status of ['pending', null]) {
+    // Stripe never asks again, so an outage of one day would last forever.
+    for (const status of ['unavailable', 'pending', null]) {
       expect(read(status)).toMatchObject({ status: 'unavailable', reason: 'not_checked' });
     }
     const own = { status: 'valid', vatNumber: 'BE0123456789', checkedAt: 'x', source: 'vies' };

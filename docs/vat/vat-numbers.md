@@ -54,7 +54,7 @@ Only an outage counts, because it ends by itself. With these reasons, the decisi
 
 | Reason | What happened |
 |---|---|
-| `not_checked` | Nobody has checked the number yet |
+| `not_checked` | Nobody has checked the number yet, or Stripe could not and never asks again |
 | `request_refused` | VIES refuses your requests: your own VAT number is unknown to it, or your IP address is blocked |
 | `unexpected_response` | The answer could not be understood: a page of maintenance, or a service that changed |
 
@@ -97,7 +97,8 @@ Two precautions:
 - **Remember the real answers.** The library keeps nothing. If VIES refuses a number today and is down at the
   renewal, that number would be accepted. [Pass the last answer instead](#use-your-own-service).
 - **Watch the reason**, kept in the `evidence` of the decision. With `request_refused` or `unexpected_response`,
-  sales to European businesses wait.
+  sales to European businesses wait. `network_error` and `timeout` count as outages, but can also come from your
+  own network, such as a firewall that blocks VIES: no number is checked then, and all are accepted.
 
 ## Use your own service
 
@@ -134,8 +135,7 @@ export const taxCustomer = toTaxCustomer(customer, { useStripeVerification: true
 |---|---|
 | `verified` | `valid` |
 | `unverified` | `invalid` |
-| `unavailable` | `unavailable` |
-| `pending` or none | `unavailable`, with the reason `not_checked` |
+| `unavailable`, `pending` or none | `unavailable`, with the reason `not_checked` |
 
 Without a validator and without this option, a business of another member state stays at
 `VAT_NUMBER_NOT_VALIDATED`. The library never assumes that a number is valid, unless you

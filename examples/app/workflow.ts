@@ -54,8 +54,9 @@ export function createWorkflow(dependencies: Dependencies): Workflow {
       decision.reasonCode === 'VAT_NUMBER_VALIDATION_UNAVAILABLE'
     ) {
       const check = decision.evidence.find(({ type }) => type === 'vat_number_validation');
-      const reason = check && 'reason' in check ? check.reason : 'unknown';
-      // An outage ends by itself: it is worth another try. `request_refused` lasts until you act.
+      const reason = check && 'reason' in check ? check.reason : 'not_checked';
+      // An outage ends by itself: it is worth another try. These need someone.
+      if (reason === 'request_refused' || reason === 'unexpected_response') return decision;
       throw new Error(`The VAT number could not be checked yet: ${reason}.`);
     }
     return decision;
